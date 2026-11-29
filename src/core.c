@@ -54,6 +54,7 @@ char batch[BATCHMAX + 1];
 char workspace[EDITROWS * 40];
 unsigned int batchpos, batchlen;
 unsigned char batchstop;
+unsigned char errorlevel;
 char *args[MAXARGS];
 char parsebuf[LINE + MAXARGS];
 unsigned char argc;
@@ -93,7 +94,7 @@ const char *const commands[] = {
     "PRINT", "REM",    "REN",    "RUN",    "TYPE",  "VOL",      "VER",      "SET",
     "REBOOT", "ATTRIB", "FIND", "DISKINIT", "TAPECOPY", "SYSINFO", "KEY", "CD",
     "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK", "DATE", "TIME", "NLSFUNC",
-    "CHCP", "PROMPT", "MODE", "SUBST"};
+    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT"};
 
 /* Clear the screen and reset the shell cursor to its top-left corner. */
 void clear(void)
@@ -206,6 +207,7 @@ void error(const char *s)
     }
     if (optionalheader)
         return;
+    errorlevel = 1;
     if (transfer_errors) {
         if (!strcmp(s, SYSOUT_PARTITION_NOT_FOUND) || !strcmp(s, SYSOUT_DIRECTORY_NOT_FOUND))
             s = SYSOUT_PATH_NOT_FOUND;
@@ -365,7 +367,7 @@ void batchcheck(void)
         return;
     batchstop = 0;
     if (yesno(SYSOUT_TERMINATE_BATCH))
-        batching = 0;
+        batching = batchdepth = 0;
     else
         aborted = 0;
     batchstop = 0;
@@ -758,7 +760,7 @@ __noinline void bank_runbatch(void)
 {
     int n;
     if (batching) {
-        say(SYSOUT_NESTED_BATCH);
+        error(SYSOUT_NESTED_BATCH);
         return;
     }
     if (!openread(&p1, 2))
@@ -769,17 +771,36 @@ __noinline void bank_runbatch(void)
         n = -1;
     channel_close(2);
     if (n < 0) {
-        say(SYS_BATCH_TOO_LARGE_OR_UNREADABLE);
+        error(SYS_BATCH_TOO_LARGE_OR_UNREADABLE);
         return;
     }
     batch[batchlen] = 0;
     batchpos = 0;
     batchstop = 0;
+    batch_reset();
     batching = 1;
 }
 
 #pragma code(hostdir_code)
 #pragma data(hostdir_data)
+/* Shared SID implementation for BEEP and CHOICE's invalid-key warning. */
+__noinline void bank_shell_beep(unsigned int ms)
+{
+    clock_t until;
+    POKE(0xd418, 15);
+    POKE(0xd400, 220);
+    POKE(0xd401, 28);
+    POKE(0xd402, 0);
+    POKE(0xd403, 8);
+    POKE(0xd405, 0);
+    POKE(0xd406, 0xf0);
+    POKE(0xd404, 0x41);
+    until = clock() + ((unsigned long)ms * CLOCKS_PER_SEC + 999) / 1000;
+    while (clock() < until)
+        if (stop()) break;
+    POKE(0xd404, 0);
+}
+
 
 /* Return free shell RAM after the linked end of global data and reserved regions. */
 static unsigned int freememory(void)
@@ -812,7 +833,6 @@ __noinline void bank_executecommand(char *s)
     char *tail, *end;
     unsigned char i, c;
     unsigned long ms;
-    clock_t until;
     int id;
     aborted = 0;
     copysuppress = 0;
@@ -836,12 +856,13 @@ __noinline void bank_executecommand(char *s)
         id = commandid(s);
         *tail = c;
         if (id == 7 || id == 17 || id == 23 || id == 15 || id == 30 || id == 37 ||
-            id == 38 || id == 41) {
+            id == 38 || id == 41 || id == 47) {
             ++tail;
             if (!strcmp(tail, "/?")) {
                 help(id);
                 return;
             }
+            if (id == 47) { choicecmd(tail); return; }
             if (id == 41) {
                 settingscmd(41, tail);
                 return;
@@ -912,6 +933,16 @@ __noinline void bank_executecommand(char *s)
             return;
         }
     switch (id) {
+    case 47:
+        args[0][0] = 0;
+        choicecmd(args[0]);
+        break;
+    case 44:
+    case 45:
+    case 46:
+    case 48:
+        error(SYSOUT_SYNTAX_ERR);
+        break;
     case 43:
         substcmd();
         break;
@@ -951,19 +982,7 @@ __noinline void bank_executecommand(char *s)
             error(SYSOUT_INVALID_DURATION);
             break;
         }
-        POKE(0xd418, 15);
-        POKE(0xd400, 220);
-        POKE(0xd401, 28);
-        POKE(0xd402, 0);
-        POKE(0xd403, 8);
-        POKE(0xd405, 0);
-        POKE(0xd406, 0xf0);
-        POKE(0xd404, 0x41);
-        until = clock() + (ms * CLOCKS_PER_SEC + 999) / 1000;
-        while (clock() < until)
-            if (stop())
-                break;
-        POKE(0xd404, 0);
+        bank_shell_beep(ms);
         break;
     case 1:
         volcmd(1);

@@ -22,7 +22,8 @@ this was made for fun and novelty.
 * Configuration via `AUTOEXEC.BAT` and `CONFIG.SYS`.
 * Peripheral clocks, modification timestamps and country-specific date/time and number
   conventions; see [date/time support](DATE-TIME.md).
-* Some batch file support, with RUN/STOP and a Y/N prompt to terminate a job.
+* [Batch scripting](BATCH.md) with parameters, variables, IF/ELSE, FOR, GOTO,
+  CHOICE, EXIT, and RUN/STOP with a Y/N prompt to terminate a job.
 * Supports 1541, 1541-II, 1570, 1571 and 1581, CMD HD/FD, SD2IEC and SoftIEC (Ultimate).
 * Supports partitions, subdirectories, and disk images on relevant storage devices.
 * Drives can be optionally displayed and addressed with DOS-style drive letters.
@@ -47,7 +48,7 @@ transferred from PCs.
 
 * No fastload or other disk access optimization routines are implemented; use KERNAL replacements such as JiffyDOS or DolphinDOS for improved speed.
 * Native programs cannot always return to the MCS-DOS shell.
-* Batch files do not support variables, conditionals, labels, or parameters.
+* Batch scripts are limited to 1 KB; see [batch scripting](BATCH.md) for syntax and limits.
 * No piping (`|` syntax) or input redirection (`<`).
 * Disk duplication is only supported between the same drive models.
 * Due to the shell's mixed-case mode, half of PETSCII's graphics characters do not display correctly.

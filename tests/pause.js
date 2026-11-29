@@ -52,6 +52,8 @@ static int tokenize(char *s) {argc=1;args[0]=s;return 1;}
 #define tapecopycmd() ((void)0)
 #define attribcmd() ((void)0)
 #define bootsplash(n) ((void)0)
+#define choicecmd(s) ((void)0)
+#define shell_beep(ms) ((void)0)
 ${fn('executecommand')}
 static int check(const char *text,const char *expected) {
     char command[65];strcpy(command,text);output[0]=0;reads=0;

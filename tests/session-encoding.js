@@ -7,7 +7,7 @@ fs.writeFileSync('build/test-session-encoding.c',`
 #include "../src/session-format.h"
 #include "../src/mount.h"
 static unsigned char fg,bg,bd,drive,echoon,histcount,histnext,envready;
-static unsigned char default_printer,driveids;
+static unsigned char default_printer,driveids,errorlevel;
 static char activecharset[17];
 static unsigned int envused;
 static char environment[${constant('ENVSIZE')}],prompttext[33],keybindings[256],working[24][128];
@@ -26,6 +26,8 @@ int main(void){
     envused=0;stateput(7,low);stateput(8,high);
     if(envused!=sizeof(environment))return 5;
     stateput(11,1);
+    stateput(12,255);
+    if(errorlevel!=255||statebyte(12)!=255)return 13;
     stateput(SESSION_CHARSET_OFFSET,67);stateput(SESSION_SUBST_OFFSET-1,0);
     stateput(SESSION_SUBST_OFFSET,9);stateput(SESSION_FONT_OFFSET-1,37);
     if(substitutions[0].dev!=9||substitutions[4].length!=37||statebyte(SESSION_SUBST_OFFSET)!=9)return 12;

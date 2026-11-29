@@ -63,6 +63,15 @@ No build is needed for `unit`; most tests compile temporary C fixtures from
 production function bodies and execute them in Oscar64's 6502 simulator. `image`
 needs a build but no emulator. The other groups need the tools indicated below.
 
+`batch-language` executes the production interpreter and expansion code in both
+ordinary and PETSCII compiler modes. It covers parameters, global variables,
+frozen block expansion, comparisons, labels, sequential loops, nested-loop
+rejection, directory-cache replacement, clock snapshots, CHOICE statuses and
+case sensitivity, quiet file-existence probes (including large streamed directories),
+and expanded-statement boundaries. The shell
+suite `batch-session` checks the corresponding ROM-bank and interactive paths
+in VICE; `implicit-batch` and `batch-interrupt-session` cover loading and RUN/STOP.
+
 `banking` compiles the production mapping helpers and representative resident
 gates with nested services. It checks argument forwarding, byte/word/pointer
 returns, restoration of cartridge and cartridge-disabled mappings, interrupt

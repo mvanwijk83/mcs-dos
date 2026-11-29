@@ -58,6 +58,8 @@ static unsigned char statebyte(unsigned int i)
             return default_printer;
         case 11:
             return driveids;
+        case 12:
+            return errorlevel;
         default:
             return 0;
         }
@@ -129,6 +131,9 @@ static void stateput(unsigned int i, unsigned char value)
             break;
         case 11:
             driveids = value != 0;
+            break;
+        case 12:
+            errorlevel = value;
             break;
         }
     } else if (i < SESSION_HISTORY_OFFSET)

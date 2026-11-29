@@ -786,7 +786,7 @@ __noinline void bank_renamecmd(void)
     }
     if (!mount_guard(&p1) || !mount_guard(&p2)) return;
     if (!sameplace(&p1, &p2)) {
-        say(SYSOUT_CANNOT_RENAME_ACROSS_DRIVES);
+        error(SYSOUT_CANNOT_RENAME_ACROSS_DRIVES);
         return;
     }
     if (!strcmp(p1.name, p2.name))

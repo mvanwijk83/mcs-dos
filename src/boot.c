@@ -507,6 +507,11 @@ __noinline void bank_setcmd(const char *s)
     memcpy(name, s, n);
     name[n] = 0;
     uppername(name, name);
+    if (!strcmp(name, "CD") || !strcmp(name, "DRIVE") || !strcmp(name, "VER") ||
+        !strcmp(name, "DATE") || !strcmp(name, "TIME")) {
+        error(SYSOUT_ENV_INVALID_VALUE);
+        return;
+    }
     strcpy(value, eq + 1);
     v = value;
     while (*v == ' ')
@@ -522,7 +527,7 @@ __noinline void bank_setcmd(const char *s)
     old = envget(name);
     size = old ? strlen(old) + strlen(name) + 2 : 0;
     if (envused - size + (len ? n + len + 2 : 0) > ENVSIZE) {
-        say(SYSOUT_ENV_FULL);
+        error(SYSOUT_ENV_FULL);
         return;
     }
     if (old) {
@@ -615,7 +620,7 @@ __noinline void bank_bootstart(void)
         cmddev[c] = 0;
     }
     drive = startupdevice;
-    quit = reboot = batching = batchstop = aborted = editprompt = pagelines = 0;
+    quit = reboot = batching = batchstop = batchdepth = batchio = errorlevel = aborted = editprompt = pagelines = 0;
     envready = 1;
     envused = histcount = histnext = cachevalid = count = cmdslot = 0;
     environment[0] = line[0] = 0;

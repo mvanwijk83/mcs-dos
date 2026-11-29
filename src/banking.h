@@ -20,6 +20,8 @@
 #define BANK_CLOCK 23
 #define BANK_LOCALE 24
 #define BANK_TIMESTAMP 25
+#define BANK_BATCH 26
+#define BANK_EXPAND 27
 #define BANK_NONE 255
 /* Shared with the low-RAM filesystem bridge. Hardware bank registers cannot
  * be read back. This byte describes the caller's mapping, even during I/O. */

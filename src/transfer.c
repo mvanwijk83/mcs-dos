@@ -223,7 +223,7 @@ __noinline int bank_copyfile(unsigned char moving)
     }
     cachevalid = 0;
     if (!ok) {
-        say(SYSOUT_COPY_NOT_COMPLETED);
+        error(SYSOUT_COPY_NOT_COMPLETED);
         return 0;
     }
     /* MOVE deletes the source only after the destination closes successfully. */

@@ -492,7 +492,7 @@ __noinline void bank_labelcmd(void)
     }
     if (argc == a + 1) {
         if (strlen(args[a]) > 16) {
-            say(SYSOUT_VOLUME_LABEL_TOO_LONG);
+            error(SYSOUT_VOLUME_LABEL_TOO_LONG);
             return;
         }
         filename(args[a], name);

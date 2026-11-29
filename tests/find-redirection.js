@@ -27,6 +27,7 @@ typedef struct {
 static Path p1, outputpath;
 static unsigned char argc, argquoted[MAXARGS], aborted, outputkind, outputused, outputfailed,
     outputcol, cachevalid, drive = 8;
+static unsigned char errorlevel;
 static unsigned char default_printer = 4;
 #define redirected (outputkind != OUTPUT_CONSOLE)
 static char line[160], parsebuf[160], rawparse[160], rawline[160], diskcmd[160], *args[MAXARGS];

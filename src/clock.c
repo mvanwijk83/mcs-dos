@@ -103,6 +103,17 @@ static unsigned char clock_select(unsigned char explicit, unsigned char *device,
     return RTC_NONE;
 }
 
+/* Quiet dynamic-variable read, sharing DATE/TIME's configured/default source. */
+__noinline unsigned char bank_clock_snapshot(DateTime *dt)
+{
+    unsigned char device, saved = errorlevel, quiet = optionalheader;
+    optionalheader = 1;
+    unsigned char result = clock_select(0, &device, dt);
+    optionalheader = quiet;
+    errorlevel = saved;
+    return result == RTC_OK;
+}
+
 static void clock_two(char *s, unsigned char value)
 {
     s[0] = '0' + value / 10; s[1] = '0' + value % 10;

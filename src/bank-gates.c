@@ -14,6 +14,96 @@
 } while (0)
 #define BANK_POP() bank_leave(__asm { pla; sta accu })
 
+__noinline void bank_batch_reset(void);
+__noinline void batch_reset(void)
+{
+    BANK_PUSH(BANK_BATCH);
+    bank_batch_reset();
+    BANK_POP();
+}
+
+__noinline void bank_batch_begin(void);
+__noinline void batch_begin(void)
+{
+    BANK_PUSH(BANK_BATCH);
+    bank_batch_begin();
+    BANK_POP();
+}
+
+__noinline void bank_batch_parameters(unsigned char implicit);
+__noinline void batch_parameters(unsigned char implicit)
+{
+    BANK_PUSH(BANK_BATCH);
+    bank_batch_parameters(implicit);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_batch_next(void);
+__noinline unsigned char batch_next(void)
+{
+    BANK_PUSH(BANK_BATCH);
+    unsigned char result = bank_batch_next();
+    BANK_POP();
+    /* Enumeration can end, jump or fail without yielding a command. */
+    if (!result && batchio) {
+        nav_finish();
+        batchio = 0;
+    }
+    return result;
+}
+
+__noinline unsigned char bank_shell_expand(const char *src, unsigned int length, char *dst, unsigned int capacity);
+__noinline unsigned char shell_expand(const char *src, unsigned int length, char *dst, unsigned int capacity)
+{
+    BANK_PUSH(BANK_EXPAND);
+    unsigned char result = bank_shell_expand(src, length, dst, capacity);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_batch_leaf(unsigned int begin, unsigned int end);
+__noinline unsigned char batch_leaf(unsigned int begin, unsigned int end)
+{
+    BANK_PUSH(BANK_EXPAND);
+    unsigned char result = bank_batch_leaf(begin, end);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_batch_for_next(unsigned char slot);
+__noinline unsigned char batch_for_next(unsigned char slot)
+{
+    BANK_PUSH(BANK_EXPAND);
+    unsigned char result = bank_batch_for_next(slot);
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_choicecmd(const char *text);
+__noinline void choicecmd(const char *text)
+{
+    BANK_PUSH(BANK_EXPAND);
+    bank_choicecmd(text);
+    BANK_POP();
+}
+
+__noinline void bank_shell_beep(unsigned int ms);
+__noinline void shell_beep(unsigned int ms)
+{
+    BANK_PUSH(BANK_HOSTDIR);
+    bank_shell_beep(ms);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_clock_snapshot(DateTime *dt);
+__noinline unsigned char clock_snapshot(DateTime *dt)
+{
+    BANK_PUSH(BANK_CLOCK);
+    unsigned char result = bank_clock_snapshot(dt);
+    BANK_POP();
+    return result;
+}
+
 __noinline unsigned char bank_imagekind(const char *name);
 /* Filename callers supply RAM-backed command, directory or UCI buffers. */
 __noinline unsigned char imagekind(const char *name)

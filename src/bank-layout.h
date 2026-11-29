@@ -64,3 +64,10 @@
 #pragma section(timestamp_code, 0)
 #pragma section(timestamp_data, 0)
 #pragma region(timestamp_bank, 0xa000, 0xc000, , 25, {timestamp_code, timestamp_data})
+
+#pragma section(batch_code, 0)
+#pragma section(batch_data, 0)
+#pragma region(batch_bank, 0xa000, 0xc000, , 26, {batch_code, batch_data})
+#pragma section(expand_code, 0)
+#pragma section(expand_data, 0)
+#pragma region(expand_bank, 0xa000, 0xc000, , 27, {expand_code, expand_data})

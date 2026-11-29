@@ -4,7 +4,7 @@ const fs = require('fs'), {functions} = require('./source');
 const harness = `
 static char volume[17]="TEST", diskid[3];
 static unsigned char io[256], idoff=10, ox, optionalheader, redirected;
-static unsigned char ready, ids, errors, failures, editprompt, transfer_errors;
+static unsigned char ready, ids, errors, failures, editprompt, transfer_errors, errorlevel;
 static const char *message;
 static unsigned char rootmetadata(unsigned char d,char *name,char *id) { return 0; }
 static void consoleout(const char *s) { ++errors; message=s; }
@@ -23,10 +23,11 @@ static unsigned char bam(unsigned char d) {
 }
 ${functions('volumeheader')}
 int main(void) {
+    errorlevel=7;
     volumeheader(8);
-    if(errors || ids || failures!=1 || optionalheader)return 1;
+    if(errors || ids || failures!=1 || optionalheader || errorlevel!=7)return 1;
     redirected=1;error("Normal error");
-    if(errors!=1 || redirected!=1)return 2;
+    if(errors!=1 || redirected!=1 || errorlevel!=1)return 2;
     ready=1;volumeheader(8);
     if(ids!=1 || strcmp(diskid,"MC") || optionalheader || errors!=1)return 3;
     volumeheader(0);

@@ -43,6 +43,6 @@ require('./shell')('implicit-batch', async ({disk, command, enter}) => {
     assert(!text.includes('CHILD-SHOULD-NOT-RUN'), text);
     await enter('cls');
     text = await enter('run test.bat /a 8192');
-    assert(text.includes(messages.SYSOUT_INVALID_SWITCH_BATCH.trim()) && !text.includes('BATCH-OK'), text);
+    assert(text.includes('BATCH-OK') && !text.includes(messages.SYSOUT_INVALID_SWITCH_BATCH.trim()), text);
     console.log('PASS implicit SEQ batches on disk/cartridge, quoted names, explicit RUN, missing files and nested-batch protection');
 }).catch(error => { console.error(error); process.exitCode = 1; });

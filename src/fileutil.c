@@ -447,11 +447,7 @@ __noinline void bank_runcmd(unsigned char implicit)
     unsigned long address;
     unsigned char n, batchfile;
     int found;
-    if (implicit && argc != 1) {
-        say(SYSOUT_BAD_CMD_OR_FILE_NAME);
-        return;
-    }
-    if (!implicit && argc != 2 && argc != 4) {
+    if (!implicit && argc < 2) {
         error(SYSOUT_SYNTAX_RUN);
         return;
     }
@@ -459,12 +455,18 @@ __noinline void bank_runcmd(unsigned char implicit)
         return;
     n = strlen(p1.name);
     batchfile = n >= 4 && !stricmp(p1.name + n - 4, ".BAT");
-    if (!implicit && batchfile) {
-        if (argc != 2) {
-            error(SYSOUT_INVALID_SWITCH_BATCH);
+    if (batchfile) {
+        if (batching) { error(SYSOUT_NESTED_BATCH); return; }
+        if (implicit && (found = findfile(&p1)) < 0) {
+            if (found == -1) error(SYSOUT_BAD_CMD_OR_FILE_NAME);
             return;
         }
         runbatch();
+        if (batching) batch_parameters(implicit);
+        return;
+    }
+    if ((implicit && argc != 1) || (!implicit && argc != 2 && argc != 4)) {
+        error(implicit ? SYSOUT_BAD_CMD_OR_FILE_NAME : SYSOUT_SYNTAX_RUN);
         return;
     }
     launchabsolute = 0;
@@ -488,15 +490,11 @@ __noinline void bank_runcmd(unsigned char implicit)
         if (!implicit)
             error(SYSOUT_FILE_NOT_FOUND);
         else if (found == -1)
-            say(SYSOUT_BAD_CMD_OR_FILE_NAME);
-        return;
-    }
-    if (implicit && batchfile) {
-        runbatch();
+            error(SYSOUT_BAD_CMD_OR_FILE_NAME);
         return;
     }
     if (implicit && directory_entries[found].type != CBM_T_PRG) {
-        say(SYSOUT_BAD_CMD_OR_FILE_NAME);
+        error(SYSOUT_BAD_CMD_OR_FILE_NAME);
         return;
     }
     strcpy(launchname, p1.name);

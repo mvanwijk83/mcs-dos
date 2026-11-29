@@ -25,6 +25,8 @@ static int readio(unsigned char lfn, void *buffer, unsigned int size) {
 }
 static void channel_close(unsigned char lfn) { ++closed; }
 static void say(const char *s) { ++messages; message = s; }
+#define error say
+static void batch_reset(void) {}
 ${fn('runbatch')}
 static void reset(unsigned int size) {
     memset(&storage, 0x5a, sizeof(storage));

@@ -4,7 +4,7 @@ fs.writeFileSync('build/test-batch-interrupt.c', `
 #include <string.h>
 #include <ctype.h>
 #define CH_STOP 3
-static unsigned char batching,batchstop,aborted,editprompt;
+static unsigned char batching,batchstop,batchdepth,aborted,editprompt;
 static unsigned char key,questions;
 static char output[100];
 static int getch(void) {return key;}
@@ -20,8 +20,8 @@ int main(void) {
     if(!batching||batchstop||aborted||questions!=1)return 3;
     if(strcmp(output,"Terminate batch job (Y/N)? N"))return 4;
     batchcheck();if(questions!=1)return 5;
-    key=CH_STOP;shell_getch();key='y';batchcheck();
-    if(batching||batchstop||questions!=2)return 6;
+    batchdepth=3;key=CH_STOP;shell_getch();key='y';batchcheck();
+    if(batching||batchdepth||batchstop||questions!=2)return 6;
     batching=1;batchstop=1;key=CH_STOP;batchcheck();
     if(!batching||batchstop||questions!=3)return 7;
     batchcheck();if(questions!=3)return 8;

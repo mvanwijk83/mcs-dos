@@ -188,7 +188,7 @@ __noinline void bank_editcmd(void)
             error(SYSOUT_INVALID_SWITCH);
             return;
         } else if (p1.name[0]) {
-            say(SYSOUT_TOO_MANY_PARAMS);
+            error(SYSOUT_TOO_MANY_PARAMS);
             return;
         } else if (!editpath(args[i]))
             return;
@@ -237,7 +237,7 @@ __noinline void bank_editcmd(void)
                 }
             channel_close(2);
             if (overflow || n < 0) {
-                say(SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE);
+                error(SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE);
                 return;
             }
         }
@@ -757,6 +757,7 @@ static unsigned char can_redirect(int id, unsigned char kind)
     case 32: /* MD can ask for a partition size */
     case 34: /* MOUNT */
     case 36: /* MAKEDISK */
+    case 47: /* CHOICE always owns the console */
         return kind == OUTPUT_CONSOLE;
     case 3:  /* COPY */
     case 4:  /* DEL */
@@ -787,6 +788,7 @@ __noinline void bank_execute(char *s)
     char *r, *op = 0, *input_op = 0, *target, *end;
     unsigned char quote = 0, append = 0, helping, kind, modifies = 0;
     int id, i;
+    errorlevel = 0;
     aborted = 0;
     subst_begin();
     /* KEY stores redirection text rather than opening its future destination. */

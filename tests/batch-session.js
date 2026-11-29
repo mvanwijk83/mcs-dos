@@ -43,6 +43,12 @@ require('./shell')('batch-language', async ({disk, command, enter, keys, until})
     text = await enter('goto missing');
     assert(!text.includes('Syntax error') && !text.includes('Label not found'), text);
     assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=1'));
+    await enter('missing');
+    text = await enter('exit');
+    assert(!text.includes('Syntax error'), text);
+    text = await enter('exit 19');
+    assert(!text.includes('Syntax error'), text);
+    assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=1'));
     text = await enter('echo DATE=[%DATE%] TIME=[%TIME%]');
     assert(text.includes('DATE=[] TIME=[]') && !text.includes('No clock'), text);
     text = await enter('echo STATUS=%ERRORLEVEL%');

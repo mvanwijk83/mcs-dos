@@ -500,8 +500,8 @@ __noinline void bank_setcmd(const char *s)
     while (n && s[n - 1] == ' ')
         --n;
     len = strlen(eq + 1);
-    if (!n || n > 8 || len > ENVVALUE) {
-        error(SYSOUT_ENV_INVALID_VALUE);
+    if (!n || n > 8) {
+        error(SYSOUT_ENV_INVALID_NAME);
         return;
     }
     memcpy(name, s, n);
@@ -509,6 +509,10 @@ __noinline void bank_setcmd(const char *s)
     uppername(name, name);
     if (!strcmp(name, "CD") || !strcmp(name, "DRIVE") || !strcmp(name, "VER") ||
         !strcmp(name, "DATE") || !strcmp(name, "TIME")) {
+        error(SYSOUT_ENV_INVALID_NAME);
+        return;
+    }
+    if (len > ENVVALUE) {
         error(SYSOUT_ENV_INVALID_VALUE);
         return;
     }

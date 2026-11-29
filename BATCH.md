@@ -97,7 +97,8 @@ error. Timeout switches are not implemented.
 
 `EXIT [n]` ends the batch and returns to the shell. The optional decimal number
 0–255 sets ERRORLEVEL; omitting it preserves the previous status. This spelling
-is an MCS-DOS extension. EXIT at the interactive prompt is an error.
+is an MCS-DOS extension. EXIT at the interactive prompt returns silently and
+preserves ERRORLEVEL, including when a number is supplied.
 
 Ordinary commands set ERRORLEVEL to zero on success and one on a reported
 failure. Successful IF/FOR/GOTO operations, skipped commands, labels and comments

@@ -456,8 +456,9 @@ __noinline unsigned char bank_batch_next(void)
         if (keyword(p, end, "FOR")) { if (!for_command(p + 3, end)) return 0; continue; }
         if (keyword(p, end, "GOTO")) { if (!jump(spaces(p + 4, end), end)) return 0; continue; }
         if (keyword(p, end, "EXIT")) {
+            if (!batching) continue;
             next = spaces(p + 4, end);
-            if (!batching || (next < end && (!number(&next, end, &value) || next != end)))
+            if (next < end && (!number(&next, end, &value) || next != end))
                 return batch_error(SYSOUT_SYNTAX_ERR);
             if (spaces(p + 4, end) < end) errorlevel = value;
             batching = batchdepth = 0;

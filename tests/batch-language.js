@@ -223,6 +223,10 @@ int main(void) {
     CHECK(65,batch_next()&&!aborted&&!strcmp(line,"ECHO AFTER-STOP"));
     strcpy(batchtext,"GOTO MISSING");batch_begin();batching=0;errorlevel=73;diagnostic[0]=output[0]=0;
     CHECK(66,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
+    strcpy(batchtext,"EXIT");batch_begin();batching=0;errorlevel=73;diagnostic[0]=output[0]=0;
+    CHECK(67,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
+    strcpy(batchtext,"EXIT 19");batch_begin();batching=0;
+    CHECK(68,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
     puts("PASS batch parameters, global variables, frozen blocks, conditions, labels, loops, cache replacement, CHOICE and bounded failures");
     return 0;
 }

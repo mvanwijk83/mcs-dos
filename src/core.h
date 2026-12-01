@@ -6,6 +6,7 @@
 
 #include "cart.h"
 #include "banking.h"
+#include "memory.h"
 #include "session.h"
 #include "storage.h"
 #include "host.h"
@@ -43,7 +44,6 @@ extern unsigned char batchstop;
 
 #define MAXFILES 296
 #define EDITROWS 24
-#define BATCHMAX 1024
 
 typedef struct Path {
     unsigned char dev; /* 0 is cartridge storage; disk devices are 8-30. */
@@ -66,7 +66,7 @@ Substitution *subst_find(unsigned char dev);
 Substitution *subst_check(unsigned char dev);
 void subst_begin(void);
 void subst_remove(unsigned char dev);
-const char *subst_cwd(unsigned char dev);
+void subst_cwd(unsigned char dev, char *dst);
 unsigned char subst_resolve(Path *p);
 unsigned char subst_guard(const Path *p, const char *message);
 unsigned char subst_root(const Path *p);
@@ -123,7 +123,9 @@ extern unsigned char io[256];
 extern unsigned char eof[16];
 extern unsigned char cmddev[2], cmdslot;
 extern unsigned char headertrack, labeloff, idoff, disktracks;
-extern char batch[BATCHMAX + 1];
+extern char *batch;
+unsigned char batch_allocate(unsigned int size, const char *name);
+void batch_commit(unsigned int size);
 extern char workspace[EDITROWS * 40];
 #define editbuf workspace
 extern unsigned int batchpos, batchlen;
@@ -198,7 +200,7 @@ unsigned char diroption(const char *s, unsigned char *flags);
 unsigned char dirdefaults(const char *s, unsigned char *flags);
 void settingscmd(unsigned char kind, const char *s);
 void setcmd(const char *s);
-unsigned char output_append(void);
+int output_append(void);
 unsigned char output_open(unsigned char kind, unsigned char append);
 void output_finish(void);
 unsigned char printer_device(const char *name);
@@ -207,7 +209,7 @@ extern unsigned char rawreadmask, rawreading;
 unsigned char raw_reader_open(const Path *p, unsigned char lfn);
 int raw_reader_read(unsigned char lfn, void *buffer, unsigned int size);
 void raw_reader_clone(void);
-unsigned char deletable(const Path *p);
+int deletable(const Path *p);
 int copyfile(unsigned char moving);
 unsigned char path(const char *s, Path *p);
 /* Channel services and shared file helpers. Success is nonzero unless a
@@ -225,7 +227,7 @@ unsigned char scratch(const Path *p);
 int preparewrite(const Path *p);
 unsigned char openreadtype(const Path *p, unsigned char lfn, unsigned char type);
 unsigned char openread(const Path *p, unsigned char lfn);
-unsigned char openwrite(const Path *p, unsigned char type);
+int openwrite(const Path *p, unsigned char type);
 unsigned char input(char *buf, unsigned int max, unsigned char mode);
 /* Command entry points consume args/argc and use the shared workspaces. */
 void dircmd(void);

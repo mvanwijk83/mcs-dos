@@ -50,8 +50,21 @@ if(!fs.readFileSync(`${out}/shell-prg.asm`).equals(fs.readFileSync(`${out}/shell
  throw Error('Resident and banked links disagree');
 for(const extension of ['prg','map','asm','lbl'])fs.copyFileSync(`${out}/shell-prg.${extension}`,`${out}/shell.${extension}`);
 const map=fs.readFileSync(`${out}/shell.map`,'utf8');
+const memoryHeader=fs.readFileSync('src/memory.h','utf8');
+const memoryLimit=name=>Number(memoryHeader.match(new RegExp('^#define '+name+' (0x[0-9a-f]+|[0-9]+)U?$', 'm'))[1]);
+const workspaceStart=memoryLimit('WORKSPACE_START'),workspaceEnd=memoryLimit('WORKSPACE_END');
+const hiddenStateBytes=memoryLimit('HIDDEN_STATE_SIZE');
+const region=name=>{
+ const m=map.match(new RegExp('^([0-9a-f]+) - ([0-9a-f]+) : BSS, '+name+'$', 'm'));
+ if(!m)throw Error('Missing RAM section: '+name);
+ return {start:parseInt(m[1],16),end:parseInt(m[2],16)};
+};
+const permanent=region('permanent'),hiddenState=region('hidden_state'),commandScratch=region('command_scratch');
+if(permanent.start!==workspaceEnd||permanent.end>0xa000)throw Error('Permanent state overlaps workspace');
+if(hiddenState.start!==0xa000||hiddenState.end-hiddenState.start!==hiddenStateBytes)throw Error('Hidden state layout mismatch');
+if(commandScratch.start!==0xc300||commandScratch.end>0xc700)throw Error('Command scratch overlaps driver stack');
 const bss=map.match(/^[\da-f]+ - ([\da-f]+) : BSS, bss/m);
-if(!bss||parseInt(bss[1],16)>0xa000) throw Error('Resident shell overlaps ROM window');
+if(!bss||parseInt(bss[1],16)>workspaceStart) throw Error('Resident shell overlaps fixed workspace');
 const code=map.match(/^([\da-f]+) - ([\da-f]+) : DATA, code/m);
 // Filesystem calls temporarily expose ROML too; resident services must be
 // below $8000 even though persistent data may extend through $9FFF.
@@ -135,11 +148,13 @@ for(let bank=0;bank<64;bank++)if(bank<=Math.max(...commandBanks.map(b=>b.bank))|
 }
 fs.writeFileSync(`${out}/MCS-DOS.crt`,Buffer.concat(packets));
 fs.writeFileSync(`${out}/SHA256SUMS.txt`,require('crypto').createHash('sha256').update(Buffer.concat(packets)).digest('hex')+'  MCS-DOS.crt\n');
-const bssEnd=parseInt(bss[1],16),residentBytes=bssEnd-0x0801;
+const bssEnd=parseInt(bss[1],16),residentBytes=workspaceStart-0x0801+0xa000-workspaceEnd+
+ (commandScratch.end-commandScratch.start)+hiddenStateBytes+1440;
 fs.writeFileSync(`${out}/layout.json`,JSON.stringify({buildNumber,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
- executableBytes,commandBanks,residentBytes,bssEnd,romWindow:{start:0xa000,end:0xc000},
+ executableBytes,commandBanks,residentBytes,bssEnd,workspace:{start:workspaceStart,end:workspaceEnd},
+ permanent,hiddenState,commandScratch,hiddenStateBytes,romWindow:{start:0xa000,end:0xc000},
  wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
- freeRam:0xa000-bssEnd+0x400,freeRanges:[[bssEnd,0xa000],[0xc300,0xc700]],
+ freeRam:workspaceEnd-workspaceStart,freeRanges:[[workspaceStart,workspaceEnd]],
  helpBank:10,helpBytes:help.length,filesystemVersion:3,used,fileBytes,available},null,2));
 fs.appendFileSync(countFile, '\n');
 console.log(`Built ${out}/MCS-DOS.crt (build ${buildNumber})`);

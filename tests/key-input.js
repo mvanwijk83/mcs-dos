@@ -23,7 +23,7 @@ const harness = `
 static unsigned char held,scan=64, ox=3,oy, histcount,histnext,editprompt,cachevalid=1,cachedev;
 static unsigned int count;
 static unsigned char rawline[RAWMAP];
-static char keybindings[256],shownline[40];
+static char keybindings[256],shownline[40],workspace[960];
 static void history_recall(char *buf,unsigned char slot) {buf[0]=0;}
 static unsigned char events[10],mods[10];
 static int used,reads,newlines;

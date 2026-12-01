@@ -19,6 +19,7 @@ ${mapping}
 ${macros}
 typedef struct Path { unsigned char dev; } Path;
 typedef struct HostRecord { unsigned char type; } HostRecord;
+typedef struct ImageLabel { unsigned char marker; } ImageLabel;
 static unsigned char failed, errors;
 static unsigned char writeanswer;
 static char text[] = "banked result";
@@ -32,6 +33,10 @@ __noinline unsigned char bank_softiec_list(const Path *p, HostRecord *records, u
 __noinline unsigned char bank_path(const char *s, Path *p);
 __noinline int bank_preparewrite(const Path *p);
 __noinline int bank_copyfile(unsigned char moving);
+__noinline int bank_openwrite(const Path *p, unsigned char type);
+__noinline int bank_deletable(const Path *p);
+__noinline int bank_output_append(void);
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
 ${gate('editcmd')}
 ${gate('imagekind')}
 ${gate('decimal')}
@@ -40,6 +45,10 @@ ${gate('softiec_list')}
 ${gate('path')}
 ${gate('preparewrite')}
 ${gate('copyfile')}
+${gate('openwrite')}
+${gate('deletable')}
+${gate('output_append')}
+${gate('makedisk_title')}
 __noinline unsigned char irq(void) {
     return __asm { php; pla; and #4; sta accu };
 }
@@ -88,10 +97,29 @@ __noinline int bank_copyfile(unsigned char moving) {
     if (BANK_CURRENT != BANK_TRANSFER || moving != 1) failed = 22;
     return writeanswer;
 }
+__noinline int bank_openwrite(const Path *p, unsigned char type) {
+    if (BANK_CURRENT != BANK_FILEMGMT || p->dev != 29 || type != 73) failed = 25;
+    if (imagekind(text) != 237 || BANK_CURRENT != BANK_FILEMGMT) failed = 26;
+    return writeanswer;
+}
+__noinline int bank_deletable(const Path *p) {
+    if (BANK_CURRENT != BANK_FILEMGMT || p->dev != 29) failed = 27;
+    return writeanswer;
+}
+__noinline int bank_output_append(void) {
+    if (BANK_CURRENT != BANK_TRANSFER) failed = 30;
+    return writeanswer;
+}
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title) {
+    if (BANK_CURRENT != BANK_STORAGE || label != text || id != text+2 || title->marker != 73) failed = 31;
+    if (imagekind(text) != 237 || BANK_CURRENT != BANK_STORAGE) failed = 32;
+    return writeanswer;
+}
 int main(void) {
     unsigned char i, j, k, sp, disabled;
     char longname[129];
     Path p;
+    ImageLabel title={73};
     memset(longname, 'x', 128); longname[128] = 0;
     for (i = 0; i < 2; ++i) {
         if (i) { __asm { sei } } else { __asm { cli } }
@@ -104,9 +132,13 @@ int main(void) {
             writeanswer = 0;
             if (preparewrite(&p)) return 20;
             if (copyfile(1)) return 23;
+            if (openwrite(&p,73) || deletable(&p)) return 28;
+            if (output_append() || makedisk_title(text,text+2,&title)) return 33;
             writeanswer = 1;
             if (!preparewrite(&p)) return 21;
             if (!copyfile(1)) return 24;
+            if (!openwrite(&p,73) || !deletable(&p)) return 29;
+            if (!output_append() || !makedisk_title(text,text+2,&title)) return 34;
             errors = 0;
             if (path(longname, &p) || errors != 1) return 18;
             if (failed) return failed;

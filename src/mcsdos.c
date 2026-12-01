@@ -1,8 +1,9 @@
-#include "core.h"
 #define MCS_DEFINE_LAYOUT
+#include "core.h"
 #include "memory.h"
 #include "bank-layout.h"
 #pragma compile("core.c")
+#pragma compile("memory.c")
 #pragma compile("banking.c")
 #pragma compile("bank-gates.c")
 #pragma compile("edit.c")
@@ -53,6 +54,7 @@ int main(void)
     if (!resume_requested)
         bootsplash(1);
 restart:
+    memory_reset();
     nav_reset();
     bootstart();
     if (resume_requested) {
@@ -66,6 +68,7 @@ restart:
     }
 again:
     while (!quit) {
+        if (!batching) batch_release();
         if (batching || batchdepth) {
             memset(rawline, 0, sizeof(rawline));
             stop();
@@ -100,6 +103,7 @@ again:
         execute(line);
         nav_finish();
         batchio = 0;
+        if (!batching) batch_release();
         /* Unwind the old batch before restarting startup processing. */
         if (reboot)
             goto restart;

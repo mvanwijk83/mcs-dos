@@ -2,10 +2,10 @@
 require('./setup');
 const fs = require('fs');
 const {functions} = require('./source');
-let code = 'static unsigned char noseparators,validate;\n' +
-           functions('decimal', 'allocated', 'reportoptions', 'memcmd', 'deletable',
+let code = 'static unsigned char noseparators,validate,ox;\n' +
+           functions('decimal', 'allocated', 'reportoptions', 'memory_address', 'memory_listing', 'memcmd', 'deletable',
                'delcmd', 'mounted_image_info', 'driveinfo', 'volcmd');
-code = code.replace(/static unsigned char deletable\(const Path \*p\)\s*\{[\s\S]*?\n\}/,
+code = code.replace(/static (?:unsigned char|int) deletable\(const Path \*p\)\s*\{[\s\S]*?\n\}/,
     'static unsigned char deletable(void *p) { return 1; }');
 const harness = `
 
@@ -31,7 +31,18 @@ static unsigned int count = 2;
 static unsigned int freeblocks = 660;
 static char BSSEnd;
 #define SHELL_STACK_SIZE 2048U
-static unsigned int freememory(void) { return 2000; }
+#define WORKSPACE_START 32768U
+#define WORKSPACE_END 40192U
+#define WORKSPACE_SIZE (WORKSPACE_END-WORKSPACE_START)
+#define HIDDEN_STATE_SIZE 3903U
+#define EDITROWS 24
+typedef struct {char data[1440];} History;
+#define MEMORY_SLOTS 8
+#define MEMORY_NONE 255
+#define MEMORY_RUN 1
+static struct {unsigned int start,size,bytes;char name[17];unsigned char kind,state;} memory_blocks[MEMORY_SLOTS];
+static unsigned int freebytes=2000;
+static unsigned int freememory(void) { return freebytes; }
 
 static struct {
     unsigned char dev; char name[17]; char dir[128];
@@ -229,6 +240,7 @@ ${code}
 static void reset(const char *a, const char *b)
 {
     out[0] = 0;
+    ox = 1;
     errors = prompts = deleted = noseparators = 0;
     freeblocks = 660;
     argc = 1;
@@ -270,7 +282,7 @@ int main(void)
     }
     reset(0, 0);
     memcmd();
-    if (errors || !strstr(out, "65,536 bytes total") || !strstr(out, "bytes reserved for system") ||
+    if (errors || !strstr(out, "65,536 bytes total") || !strstr(out, "bytes reserved for C64") ||
         strstr(out, "REU"))
         return 3;
     reset("/s", 0);
@@ -316,7 +328,7 @@ int main(void)
         return 25;
     reset("/C", 0);
     memcmd();
-    if (!errors || compactions != 3)
+    if (errors || compactions != 3)
         return 26;
     if (strstr(out, "Drive model"))
         return 28;
@@ -440,6 +452,29 @@ int main(void)
         driveinfo(9);
         if (!strstr(out, "Disk image:  11:\\\\@1\\\\GAME.D64\\n")) return 37;
     }
+    freebytes=WORKSPACE_SIZE;
+    reset(0,0);memcmd();
+    if(!strstr(out,"  0      bytes allocated in user space") || strstr(out,"Memory summary:")) return 41;
+    reset("/C",0);memcmd();
+    if(!strstr(out,"Modules using memory:\\n\\nStart End") ||
+       !strstr(out,"----\\nNone\\n\\nMemory summary:\\n\\n")) return 42;
+    freebytes=WORKSPACE_SIZE-1792;
+    reset("/C",0);
+    memory_blocks[0].start=0x9800;memory_blocks[0].size=1024;memory_blocks[0].bytes=1023;
+    strcpy(memory_blocks[0].name,"BUILD.BAT");memory_blocks[0].state=2;
+    memory_blocks[1].start=0x8000;memory_blocks[1].size=768;memory_blocks[1].bytes=768;
+    strcpy(memory_blocks[1].name,"TOOL.EXE");memory_blocks[1].state=1;
+    memcmd();
+    if(errors || !strstr(out,"$8000 $82FF    768 TOOL.EXE         run") ||
+       !strstr(out,"$9800 $9BFF  1,024 BUILD.BAT        wait")) return 39;
+    if(strstr(out,"TOOL.EXE")>strstr(out,"BUILD.BAT")) return 40;
+    if(strstr(out,"\\nNone\\n") || !strstr(out,"\\n\\nMemory summary:\\n\\n")) return 43;
+    { char *row=out;while(*row){char *end=strchr(row,10),*bytes=strstr(row," bytes ");
+      if(bytes && (!end||bytes<end) && (row[0]!=' '||row[1]!=' '||row[2]==' ')) return 44;
+      if(!end)break;row=end+1;} }
+
+    reset(0,0);memcmd();
+    if(!strstr(out,"  1,792  bytes allocated in user space") || strstr(out,"Modules using memory:")) return 45;
     return 0;
 }
 `;

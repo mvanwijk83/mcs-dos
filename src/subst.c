@@ -68,16 +68,17 @@ Substitution *subst_check(unsigned char dev)
 }
 
 /* The suffix is the logical current directory, relative to the alias root. */
-const char *subst_cwd(unsigned char dev)
+void subst_cwd(unsigned char dev, char *dst)
 {
     Substitution *s = subst_find(dev);
-    const char *dir = working[location_index(dev)];
+    char *dir = dst;
+    working_get(dev, dst);
     if (s) {
         dir += s->length;
         if (*dir == 0x5c)
             ++dir;
     }
-    return dir;
+    memmove(dst, dir, strlen(dir) + 1);
 }
 
 /* Normalize logical dot/parent components before calling this resident helper.
@@ -96,7 +97,7 @@ unsigned char subst_resolve(Path *p)
         error(SYSOUT_PATH_TOO_LONG);
         return 0;
     }
-    memcpy(full, working[location_index(s->dev)], n);
+    ram_read(full, working[location_index(s->dev)], n);
     if (n && p->dir[0])
         full[n++] = 0x5c;
     strcpy(full + n, p->dir);
@@ -177,7 +178,7 @@ __noinline void bank_substcmd(void)
             s = subst_check(dev);
             if (!s)
                 continue;
-            memcpy(target, working[location_index(dev)], s->length);
+            ram_read(target, working[location_index(dev)], s->length);
             target[s->length] = 0;
             displaypath(s->target, target, io);
             outs(drivename(dev));

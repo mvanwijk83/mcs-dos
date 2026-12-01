@@ -106,8 +106,17 @@ preserve it. CHOICE and EXIT supply their explicit statuses.
 
 ## Limits and implementation
 
-Source files are limited to 1,024 bytes. Each expanded statement is limited to
-256 bytes, including an entire parenthesized block and its nested statements.
+Batch source uses the shared RAM workspace, which starts at $8000. This build
+provides 7,424 contiguous bytes; a source file can use up to 7,423 bytes when
+nothing else is allocated, with one byte reserved for its terminator. The actual
+limit is the largest available workspace gap. Oversized files report Out of
+memory, and failed loads release their allocation. MEM /C lists loaded images;
+Normal completion, EXIT, fatal script errors, confirmed interruption and REBOOT
+release batch storage.
+Nested batch CALL remains unsupported.
+
+Each expanded statement is limited to 256 bytes, including an entire
+parenthesized block and its nested statements.
 Each executable command is limited to 127 characters. The interpreter has eight
 control frames (including the outer statement) and permits one active FOR loop.
 Sequential FOR loops are supported; nested FOR loops are not. Exceeding a limit

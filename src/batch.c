@@ -3,10 +3,13 @@
 #include "core.h"
 #pragma code(batch_code)
 #pragma data(batch_data)
-char batchtext[BATCHTEXT + 1], batchargs[LINE];
+#pragma bss(permanent)
+char batchtext[BATCHTEXT + 1];
 unsigned char batchraw[(BATCHTEXT + 7) / 8];
 unsigned char batchparam[10], batchdepth, batchio;
 BatchFrame batchframes[BATCHDEPTH];
+#pragma bss(bss)
+char batchargs[LINE];
 BatchLoop batchloops[BATCHLOOPS];
 
 static unsigned int spaces(unsigned int p, unsigned int end)

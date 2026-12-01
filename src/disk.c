@@ -161,13 +161,15 @@ __noinline unsigned char bank_bam(unsigned char dev)
  * the parent path and legacy IEC aliases already use PETSCII. */
 static void mounted_image_info(unsigned char dev)
 {
+    MountRecord saved;
     const MountRecord *record;
     const char *path, *leaf;
     unsigned int offset, prefix;
     unsigned char i, c, column, indent = sizeof(SYSOUT_CHKDSK_IMAGE) - 1;
-    for (i = 0; i < MOUNT_COUNT && mounts[i].dev != dev; ++i) {}
+    for (i = 0; i < MOUNT_COUNT && ram_byte(&mounts[i].dev) != dev; ++i) {}
     if (i == MOUNT_COUNT) return;
-    record = &mounts[i];
+    mount_get(i, &saved);
+    record = &saved;
     path = record->dir;
     if (record->type & MOUNT_NATIVE) {
         leaf = strrchr(path, 0x5c);
@@ -885,7 +887,7 @@ static unsigned char format_id(const char *diskid, char *id)
     return 0;
 }
 
-__noinline unsigned char bank_makedisk_title(const char *label, const char *id, ImageLabel *title)
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title)
 {
     if ((label && !format_label_valid(label)) || (id && !format_id(id, title->id)) ||
         !format_label(label, title->name) || (!id && !format_id(0, title->id)))

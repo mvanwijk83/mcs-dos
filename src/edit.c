@@ -44,12 +44,12 @@ __noinline void bank_keycmd(const char *s)
     unsigned char key, quoted, clearing;
     while (*s == ' ')
         ++s;
+    ram_read(table, keybindings, KEYBUFSIZE);
     if (!*s) {
         for (key = 1; key <= FUNCTIONKEYS; ++key)
-            bank_keyshow(keybindings, key);
+            bank_keyshow(table, key);
         return;
     }
-    memcpy(table, keybindings, KEYBUFSIZE);
     while (*s) {
         clearing = 0;
         if (!strnicmp(s, "/CLEAR", 6)) {
@@ -613,7 +613,8 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
         if (recall && !editprompt && c >= 133 && c <= 139) {
             const char *binding;
             n = c <= 136 ? (c - 133) * 2 + 1 : (c - 137) * 2 + 2;
-            binding = bank_keytext(keybindings, n);
+            ram_read(workspace, keybindings, KEYBUFSIZE);
+            binding = bank_keytext(workspace, n);
             if (*binding) {
                 strcpy(buf, binding);
                 memset(rawline, 0, sizeof(rawline));

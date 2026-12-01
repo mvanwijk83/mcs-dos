@@ -51,8 +51,10 @@ __noinline unsigned char bank_shell_expand(const char *src, unsigned int length,
                     else if (!strcmp(name, "VER")) v = VERSION;
                     else if (!strcmp(name, "CD")) {
                         strcpy(value, drivename(drive)); strcat(value, ":\\");
-                        if (subst_find(drive)) uppername(subst_cwd(drive), value + strlen(value));
-                        else displaypath(drive, working[location_index(drive)], value + strlen(value));
+                        v = value + strlen(value);
+                        subst_cwd(drive, (char *)v);
+                        if (subst_find(drive)) uppername(v, (char *)v);
+                        else displaypath(drive, v, (char *)v);
                         v = value;
                     } else if (!strcmp(name, "DATE") || !strcmp(name, "TIME")) {
                         if (!clockread) { clockread = clock_snapshot(&dt) ? 1 : 2; errorlevel = saved; }

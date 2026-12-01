@@ -436,7 +436,7 @@ __noinline unsigned char bank_output_open(unsigned char kind, unsigned char appe
 
 /* Redirected output is committed in closed chunks, so a directory listing or
  * source reader can switch locations without a live destination writer. */
-__noinline unsigned char bank_output_append(void)
+__noinline int bank_output_append(void)
 {
     unsigned char ok;
     char command[24];

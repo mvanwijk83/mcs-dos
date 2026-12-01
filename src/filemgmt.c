@@ -8,14 +8,14 @@ __noinline int bank_findfile(const Path *p);
 __noinline int bank_preparewrite(const Path *p);
 __noinline unsigned char bank_openreadtype(const Path *p, unsigned char lfn, unsigned char type);
 __noinline unsigned char bank_openread(const Path *p, unsigned char lfn);
-__noinline unsigned char bank_openwrite(const Path *p, unsigned char type);
+__noinline int bank_openwrite(const Path *p, unsigned char type);
 __noinline unsigned char bank_scratch(const Path *p);
 __noinline unsigned char bank_diroption(const char *s, unsigned char *flags);
 __noinline unsigned char bank_dirdefaults(const char *s, unsigned char *flags);
 __noinline int bank_dircompare(unsigned int a, unsigned int b, unsigned char flags);
 __noinline void bank_dircmd(void);
 __noinline void bank_copycmd(unsigned char moving);
-__noinline unsigned char bank_deletable(const Path *p);
+__noinline int bank_deletable(const Path *p);
 __noinline void bank_delcmd(void);
 __noinline void bank_attribcmd(void);
 __noinline void bank_concatcmd(void);
@@ -529,7 +529,7 @@ __noinline void bank_copycmd(unsigned char moving)
  * Check a file can be deleted; return zero for an unreadable or read-only file.
  *
  * p: Path or wildcard selection to inspect. */
-__noinline unsigned char bank_deletable(const Path *p)
+__noinline int bank_deletable(const Path *p)
 {
     struct DirectoryEntry ent;
     unsigned char r;
@@ -992,11 +992,12 @@ __noinline unsigned char bank_openread(const Path *p, unsigned char lfn)
     return bank_openreadtype(p, lfn, directory_entries[i].type);
 }
 
-/* Open the destination on logical file 3; replacement must already be approved.
+/* Word-sized bank results avoid Oscar64 byte-return epilogue miscompilation.
+ * Open the destination on logical file 3; replacement must already be approved.
  *
  * p: Destination path.
  * type: Commodore file type; return nonzero on success. */
-__noinline unsigned char bank_openwrite(const Path *p, unsigned char type)
+__noinline int bank_openwrite(const Path *p, unsigned char type)
 {
     char t = 's';
     if (!mount_guard(p)) return 0;

@@ -43,6 +43,7 @@ require('./shell')('editor-session', async session => {
     await keys('n');
     status((await keys('edit abcdefghijklmnop\\x0d', 1600))[24], 'ABCDEFGHIJKLMNOP');
     await keys('saved document\\x03y', 2500);
+    await session.until(text => text.endsWith('8:\\>'));
     let out = await keys('edit abcdefghijklmnop\\x0d', 1600);
     assert.equal(out[0], 'saved document');
     status(out[24], 'ABCDEFGHIJKLMNOP');

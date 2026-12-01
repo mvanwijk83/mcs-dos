@@ -5,7 +5,7 @@ typedef struct Substitution { unsigned char dev, target, length; } Substitution;
 #define subst_check(d) ((Substitution *)0)
 #define subst_begin() ((void)0)
 #define subst_remove(d) ((void)0)
-#define subst_cwd(d) working[location_index(d)]
+#define subst_cwd(d,p) strcpy(p,working[location_index(d)])
 #define subst_resolve(p) 1
 #define subst_guard(p,m) 1
 #define subst_root(p) 0

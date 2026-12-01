@@ -145,7 +145,7 @@ __noinline unsigned char bank_path(const char *s, Path *p)
         }
     }
     subst_check(p->dev);
-    strcpy(p->dir, subst_cwd(p->dev));
+    subst_cwd(p->dev, p->dir);
     if ((unsigned char)*s == 0x5c) {
         p->dir[0] = 0;
         ++s;
@@ -520,6 +520,7 @@ static unsigned char removenative(Path *p)
  * allocation rules. CMD's virtual root is deliberately navigation-only. */
 __noinline void bank_navcmd(unsigned char operation)
 {
+    char remembered[PATHSIZE];
     unsigned char i, recursive = 0, suppress = 0, changedrive = 0;
     unsigned long sectors = 0;
     char *target = 0, *end;
@@ -563,7 +564,7 @@ __noinline void bank_navcmd(unsigned char operation)
         }
         if (!bank_path_join(&navpath) || !select_ok(navpath.dev, navpath.dir))
             return;
-        strcpy(working[location_index(navpath.logical)], navpath.dir);
+        working_set(navpath.logical, navpath.dir);
         if (changedrive)
             drive = navpath.logical;
         return;
@@ -618,7 +619,8 @@ __noinline void bank_navcmd(unsigned char operation)
     strcpy(full, navpath.dir);
     if (!appendpart(full, navpath.name))
         return;
-    end = working[location_index(navpath.logical)];
+    working_get(navpath.logical, remembered);
+    end = remembered;
     i = strlen(full);
     if (!strncmp(end, full, i) && (!end[i] || (unsigned char)end[i] == 0x5c)) {
         error(SYSOUT_CANNOT_REMOVE_CURRENT_DIRECTORY);
@@ -664,6 +666,7 @@ syntax:
 __noinline void bank_nav_finish(void)
 {
     unsigned char i, dev;
+    char dir[PATHSIZE];
     Substitution *s;
     rawreadmask = rawreading = 0;
     touched[location_index(drive)] = 1;
@@ -672,12 +675,14 @@ __noinline void bank_nav_finish(void)
             continue;
         touched[i] = 0;
         dev = i ? i + 7 : 0;
+        working_get(dev, dir);
         s = subst_find(dev);
         if (s) {
             /* Never lose the target prefix or recover above the alias root. */
-            if (!location_select(s->target, working[i])) {
-                working[i][s->length] = 0;
-                if (!location_select(s->target, working[i]) && drive == dev)
+            if (!location_select(s->target, dir)) {
+                dir[s->length] = 0;
+                working_set(dev, dir);
+                if (!location_select(s->target, dir) && drive == dev)
                     drive = 0;
                 say(SYSOUT_WORKING_DIRECTORY_RESET);
             }
@@ -689,7 +694,7 @@ __noinline void bank_nav_finish(void)
                 drive = 0;
             continue;
         }
-        if (!location_select(dev, working[i])) {
+        if (!location_select(dev, dir)) {
             working[i][0] = 0;
             physicaldev = 255;
             if (!location_select(dev, "") && drive == dev)

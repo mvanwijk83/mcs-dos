@@ -12,7 +12,7 @@ const groups = {
         cartridge('commands', '--commands'), cartridge('find-files', '--find-redirection'),
         cartridge('delete-files', '--delete'), cartridge('initialize-disk', '--diskinit'),
         entry('device-settings'), entry('subst-session'), entry('datetime-session'), entry('input-history'), entry('key-session'), entry('key-scanner'), entry('implicit-batch'), entry('filename-completion'), entry('petscii-completion'), entry('sample-startup'),
-        entry('editor-session'), entry('batch-interrupt-session'), entry('batch-session'), entry('label-id-session'), entry('copy-wildcards'), entry('overwrite-refusal'), entry('find-vice'), entry('help-session'),
+        entry('editor-session'), entry('batch-interrupt-session'), entry('batch-session'), entry('workspace-session'), entry('label-id-session'), entry('copy-wildcards'), entry('overwrite-refusal'), entry('find-vice'), entry('help-session'),
         cartridge('cartridge-workflow', '--banked')
     ],
     storage: [

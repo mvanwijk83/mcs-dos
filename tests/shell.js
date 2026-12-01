@@ -65,10 +65,10 @@ module.exports = async function withShell(name, test, prepare) {
     }
     const monitor = require('./monitor');
     async function memory(first, last = first) {
-        if (first >= 0xe000)
+        if (first >= 0xe000 || (first >= 0xa000 && first < 0xc000))
             await command('bank ram');
         const bytes = await monitor.memory(command, first, last);
-        if (first >= 0xe000)
+        if (first >= 0xe000 || (first >= 0xa000 && first < 0xc000))
             await command('bank cpu');
         return bytes;
     }

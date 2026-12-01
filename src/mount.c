@@ -1,9 +1,16 @@
 /* Explicit media changes. The physical selection cache never owns a mount. */
 #include "core.h"
+#pragma bss(hidden_state)
 MountRecord mounts[MOUNT_COUNT];
 char mount_hostdir[128];
+#pragma bss(bss)
 unsigned char mount_bypass;
 static unsigned char sd_ready;
+
+void mount_get(unsigned char slot, MountRecord *dst)
+{
+    ram_read(dst, &mounts[slot], sizeof(*dst));
+}
 
 /* Image kinds describe names, independently of the underlying CBM file type. */
 #pragma code(mount_code)
@@ -39,11 +46,11 @@ const char *imagetype(const char *name, unsigned char type)
 }
 unsigned char mount_active(unsigned char dev)
 {
-    return dev && !mount_bypass && mounts[0].dev == dev;
+    return dev && !mount_bypass && ram_byte(&mounts[0].dev) == dev;
 }
 unsigned char mount_geometry(unsigned char dev)
 {
-    unsigned char type = mount_active(dev) ? mounts[0].type : 0;
+    unsigned char type = mount_active(dev) ? ram_byte(&mounts[0].type) : 0;
     return type <= 3 ? type : type == 8 ? 1 : 0;
 }
 void mount_invalidate(void) { sd_ready = 0; }
@@ -209,7 +216,11 @@ finish:
         if (!command(dev, request)) ok = 0;
         /* CP changes the physical selection behind the navigation cache. */
         nav_invalidate();
-        if (!location_select(dev, working[location_index(dev)])) ok = 0;
+        {
+            char remembered[PATHSIZE];
+            working_get(dev, remembered);
+            if (!location_select(dev, remembered)) ok = 0;
+        }
     }
     return ok;
 }
@@ -328,7 +339,11 @@ __noinline unsigned char bank_mount_select(unsigned char dev, const char *dir)
 {
     char component[17], request[24];
     unsigned char n;
-    if (!sd_ready && !sd_insert(&mounts[0])) return 0;
+    MountRecord record;
+    if (!sd_ready) {
+        mount_get(0, &record);
+        if (!sd_insert(&record)) return 0;
+    }
     if (!command(dev, "cd//")) return 0;
     while (*dir) {
         n = 0;
@@ -346,20 +361,23 @@ __noinline unsigned char bank_mount_select(unsigned char dev, const char *dir)
 __noinline unsigned char bank_mount_guard(const Path *p)
 {
     unsigned char i;
+    MountRecord record;
     const char *leaf;
     unsigned int prefix;
-    for (i = 0; i < MOUNT_COUNT; ++i)
+    for (i = 0; i < MOUNT_COUNT; ++i) {
+        mount_get(i, &record);
         /* SD2IEC paths now address the image, never the hidden host. An
          * identical spelling inside it must remain an ordinary file. */
-        if ((i || !mount_active(p->dev)) && mounts[i].dev && mounts[i].source == p->dev &&
-            !stricmp(mounts[i].name, p->name)) {
-            if (mounts[i].type & MOUNT_NATIVE) {
-                leaf = strrchr(mounts[i].dir, 0x5c);
-                prefix = leaf ? leaf - mounts[i].dir : 0;
-                if (strlen(p->dir) != prefix || strnicmp(mounts[i].dir, p->dir, prefix)) continue;
-            } else if (stricmp(mounts[i].dir, p->dir)) continue;
+        if ((i || !mount_active(p->dev)) && record.dev && record.source == p->dev &&
+            !stricmp(record.name, p->name)) {
+            if (record.type & MOUNT_NATIVE) {
+                leaf = strrchr(record.dir, 0x5c);
+                prefix = leaf ? leaf - record.dir : 0;
+                if (strlen(p->dir) != prefix || strnicmp(record.dir, p->dir, prefix)) continue;
+            } else if (stricmp(record.dir, p->dir)) continue;
             error(SYSOUT_MOUNT_IN_USE); return 0;
         }
+    }
     return 1;
 }
 static unsigned char target_device(const char *text, unsigned char *dev)
@@ -437,31 +455,31 @@ __noinline void bank_mountcmd(unsigned char unmount)
     if (outputkind == OUTPUT_FILE && outputpath.dev == dev) goto unavailable;
     model = drivemodel(dev, 0);
     if (model == DRIVE_SD2IEC) {
-        if (dev != drive || (mounts[0].dev && mounts[0].dev != dev)) {
+        if (dev != drive || (ram_byte(&mounts[0].dev) && ram_byte(&mounts[0].dev) != dev)) {
             goto unavailable;
         }
         slot = 0;
     } else {
         if (!ultimate_drive(dev)) goto unavailable;
-        slot = mounts[1].dev == dev ? 1 : mounts[2].dev == dev ? 2 : !mounts[1].dev ? 1 : 2;
+        slot = ram_byte(&mounts[1].dev) == dev ? 1 : ram_byte(&mounts[2].dev) == dev ? 2 : !ram_byte(&mounts[1].dev) ? 1 : 2;
     }
-    previous = mounts[slot];
+    mount_get(slot, &previous);
     if (unmount) {
         optionalheader = 1;
         ok = model == DRIVE_SD2IEC ? sd_leave(dev, 0) : softiec_mount(0, dev, 1);
         optionalheader = oldquiet;
         if (ok) {
             mounts[slot].dev = 0;
-            if (model == DRIVE_SD2IEC && previous.dev) strcpy(working[location_index(dev)], mount_hostdir);
+            if (model == DRIVE_SD2IEC && previous.dev) ram_string(working[location_index(dev)], mount_hostdir);
             else working[location_index(dev)][0] = 0;
             nav_invalidate(); print(SYSOUT_UNMOUNTED, drivename(dev));
         } else print(SYSOUT_CANNOT_UNMOUNT, drivename(dev));
         return;
     }
     /* Only MOUNT resolves a replacement relative to the hidden host directory. */
-    strcpy(cwd, working[location_index(dev)]);
+    working_get(dev, cwd);
     if (model == DRIVE_SD2IEC && previous.dev) {
-        strcpy(working[location_index(dev)], mount_hostdir); mount_bypass = 1;
+        ram_string(working[location_index(dev)], mount_hostdir); mount_bypass = 1;
     }
     optionalheader = 1;
     ok = mount_source(args[1], &p1, &next, model != DRIVE_SD2IEC);
@@ -498,14 +516,14 @@ __noinline void bank_mountcmd(unsigned char unmount)
             optionalheader = oldquiet;
             if (!ok) {
                 mounts[slot].dev = 0;
-                if (model == DRIVE_SD2IEC) strcpy(working[location_index(dev)], mount_hostdir);
+                if (model == DRIVE_SD2IEC) ram_string(working[location_index(dev)], mount_hostdir);
                 else working[location_index(dev)][0] = 0;
                 error(SYSOUT_MOUNT_RESTORE_FAILED);
             }
         }
         nav_invalidate(); goto failed;
     }
-    mounts[slot] = next;
+    memcpy(&mounts[slot], &next, sizeof(next));
     if (model == DRIVE_SD2IEC && !previous.dev) strcpy(mount_hostdir, cwd);
     working[location_index(dev)][0] = 0;
     nav_invalidate();
@@ -527,24 +545,26 @@ syntax:
 __noinline void bank_mount_restore(void)
 {
     unsigned char i, ok, quiet = optionalheader;
+    MountRecord record;
     sd_ready = 0;
     for (i = 0; i < MOUNT_COUNT; ++i) {
-        if (!mounts[i].dev) continue;
-        if ((mounts[i].dev < 8 || mounts[i].dev > 30) ||
-            mounts[i].source < 8 || mounts[i].source > 30 ||
-            !memchr(mounts[i].dir, 0, 128) || !memchr(mounts[i].name, 0, 17)) {
+        mount_get(i, &record);
+        if (!record.dev) continue;
+        if ((record.dev < 8 || record.dev > 30) ||
+            record.source < 8 || record.source > 30 ||
+            !memchr(record.dir, 0, 128) || !memchr(record.name, 0, 17)) {
             mounts[i].dev = 0; continue;
         }
         optionalheader = 1;
-        ok = i ? (ultimate_drive(mounts[i].dev) && ultimate_insert(&mounts[i])) : sd_insert(&mounts[i]);
+        ok = i ? (ultimate_drive(record.dev) && ultimate_insert(&record)) : sd_insert(&record);
         optionalheader = quiet;
         if (!ok) {
             if (!i) {
                 optionalheader = 1;
-                sd_leave(mounts[i].dev, 0);
+                sd_leave(record.dev, 0);
                 optionalheader = quiet;
             }
-            working[location_index(mounts[i].dev)][0] = 0;
+            working[location_index(record.dev)][0] = 0;
             mounts[i].dev = 0;
             error(SYSOUT_MOUNT_RESTORE_FAILED);
         }

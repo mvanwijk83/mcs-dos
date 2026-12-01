@@ -104,16 +104,20 @@ assert.equal(layout.tapeBufferBytes, 45056);
 assert.deepEqual(
     image.get('11:40960').subarray(0, layout.tapeBytes), fs.readFileSync(base + 'tape.bin'));
 assert.equal(layout.filesystemVersion, 3);
-assert.equal(layout.residentBytes, layout.bssEnd - 0x801);
+assert.equal(layout.residentBytes, layout.workspace.start - 0x801 + 0xa000 - layout.workspace.end +
+    960 + layout.hiddenStateBytes + 1440);
 assert.equal(layout.freeRam, layout.freeRanges.reduce((n, [a, b]) => n + b - a, 0));
-// Keep the 1 KiB command staging area and 256 bytes of resident headroom.
-assert(layout.freeRam >= 1280, 'banked shell must retain command staging and resident headroom');
-assert(layout.bssEnd <= 0xa000);
+assert.equal(layout.workspace.start, 0x8000, 'native program base stays fixed');
+assert(layout.freeRam >= 4096, 'contiguous workspace must retain at least 4 KiB');
+assert.equal(layout.freeRanges.length, 1);
+assert(layout.bssEnd <= layout.workspace.start);
+assert(layout.permanent.start >= layout.workspace.end);
+assert.equal(layout.hiddenState.end-layout.hiddenState.start, 3903);
 assert.deepEqual(layout.romWindow, {start: 0xa000, end: 0xc000});
 assert(layout.wedge > 0 && layout.wedge <= 0x1e0, 'wedge must not overlap resume token');
 assert.deepEqual(layout.sessionBanks, [48, 55]);
 assert.equal(layout.sessionBytes, 7743);
-assert.deepEqual(layout.freeRanges[1], [0xc300, 0xc700]);
+assert.deepEqual(layout.freeRanges[0], [layout.workspace.start, layout.workspace.end]);
 for (let bank = 48; bank <= 55; bank++)
     for (const address of [0x8000, 0xa000]) {
         const sector = image.get(bank + ':' + address);

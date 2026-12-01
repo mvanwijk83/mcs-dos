@@ -62,11 +62,11 @@ module.exports =
     }
     async function variable(name, n = 1) {
         const a = address(name);
-        if (a >= 0xe000) await command('bank ram');
+        if (a >= 0xe000 || (a >= 0xa000 && a < 0xc000)) await command('bank ram');
         try {
             return Buffer.from(await memory(a, a + n - 1));
         } finally {
-            if (a >= 0xe000) await command('bank cpu');
+            if (a >= 0xe000 || (a >= 0xa000 && a < 0xc000)) await command('bank cpu');
         }
     }
     async function settled(s, predicate) {

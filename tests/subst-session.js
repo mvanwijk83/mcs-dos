@@ -28,13 +28,13 @@ require('./shell')('subst-session', async ({disk, command, enter, keys, until}) 
     text = await fresh('vol d:');
     assert(text.includes('Volume in drive 11:') && text.includes('TEST'), text);
     const blocked = [
-        ['chkdsk d:', 'Cannot CHKDSK a SUBSTed or ASSIGNed\ndrive'],
+        ['chkdsk d:', 'Cannot CHKDSK a SUBSTed drive'],
         ['diskcopy d: 8:', 'Cannot copy a SUBSTed drive'],
         ['diskcopy 8: d:', 'Cannot copy a SUBSTed drive'],
         ['diskinit d:', 'Cannot initialize a SUBSTed drive'],
-        ['format d:', 'Cannot format a SUBSTed or ASSIGNed\ndrive'],
-        ['label d:', 'Cannot label a SUBSTed or ASSIGNed drive'],
-        ['label d: /i ab', 'Cannot label a SUBSTed or ASSIGNed drive'],
+        ['format d:', 'Cannot format a SUBSTed drive'],
+        ['label d:', 'Cannot label a SUBSTed drive'],
+        ['label d: /i ab', 'Cannot label a SUBSTed drive'],
         ['mount anything.d64 d:', 'Cannot mount to a SUBSTed drive'],
         ['unmount d:', 'Cannot unmount a SUBSTed drive']
     ];

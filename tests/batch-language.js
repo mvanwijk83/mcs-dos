@@ -51,7 +51,7 @@ void shell_beep(unsigned int ms) {++beeps;if(stopbeep)batchstop=aborted=1;}
 static const char *drivename(unsigned char d) {return d==8?"8":"9";}
 static unsigned char location_index(unsigned char d) {return d-7;}
 static unsigned char subst_find(unsigned char d) {return 0;}
-static const char *subst_cwd(unsigned char d) {return "";}
+static void subst_cwd(unsigned char d,char *dst) {strcpy(dst,working[d?d-7:0]);}
 static void displaypath(unsigned char d,const char *p,char *out) {strcpy(out,p);}
 static void pathdisplay(const Path *p,char *out) {strcpy(out,p->dir);}
 static char *envget(const char *name) {return !strcmp(name,"V")&&*env?env:(char *)0;}

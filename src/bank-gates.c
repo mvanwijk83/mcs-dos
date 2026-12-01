@@ -256,11 +256,11 @@ __noinline unsigned char host_select(unsigned char dev, const char *dir, unsigne
     return result;
 }
 
-__noinline unsigned char bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
-__noinline unsigned char makedisk_title(const char *label, const char *id, ImageLabel *title)
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
+__noinline int makedisk_title(const char *label, const char *id, ImageLabel *title)
 {
     BANK_PUSH(BANK_STORAGE);
-    unsigned char result = bank_makedisk_title(label, id, title);
+    int result = bank_makedisk_title(label, id, title);
     BANK_POP();
     return result;
 }
@@ -927,17 +927,17 @@ __noinline unsigned char openread(const Path *p, unsigned char lfn)
     return result;
 }
 
-__noinline unsigned char bank_openwrite(const Path *p, unsigned char type);
+__noinline int bank_openwrite(const Path *p, unsigned char type);
 
 /* Open the destination on logical file 3; replacement must already be approved.
  * Resident gate: restore the previous bank after the service returns.
  *
  * p: Destination path.
  * type: Commodore file type; return nonzero on success. */
-__noinline unsigned char openwrite(const Path *p, unsigned char type)
+__noinline int openwrite(const Path *p, unsigned char type)
 {
     BANK_PUSH(BANK_FILEMGMT);
-    unsigned char result = bank_openwrite(p, type);
+    int result = bank_openwrite(p, type);
     BANK_POP();
     return result;
 }
@@ -1247,20 +1247,20 @@ __noinline unsigned char fileentry(const Path *p)
     return result;
 }
 
-__noinline unsigned char bank_deletable(const Path *p);
-__noinline unsigned char deletable(const Path *p)
+__noinline int bank_deletable(const Path *p);
+__noinline int deletable(const Path *p)
 {
     BANK_PUSH(BANK_FILEMGMT);
-    unsigned char result = bank_deletable(p);
+    int result = bank_deletable(p);
     BANK_POP();
     return result;
 }
 
-__noinline unsigned char bank_output_append(void);
-__noinline unsigned char output_append(void)
+__noinline int bank_output_append(void);
+__noinline int output_append(void)
 {
     BANK_PUSH(BANK_TRANSFER);
-    unsigned char result = bank_output_append();
+    int result = bank_output_append();
     BANK_POP();
     return result;
 }

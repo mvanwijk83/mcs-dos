@@ -9,7 +9,10 @@ unsigned char directory_locks[(MAXFILES + 7) / 8];
 #pragma bss(bss)
 unsigned int count;
 unsigned char cachedev, cachevalid, drive;
-char working[LOCATIONCOUNT][PATHSIZE], cachedir[PATHSIZE];
+#pragma bss(hidden_state)
+char working[LOCATIONCOUNT][PATHSIZE];
+#pragma bss(bss)
+char cachedir[PATHSIZE];
 unsigned int freeblocks;
 char volume[17], diskid[3];
 unsigned char ox, oy, fg = 15, bg = 0, bd = 0, quit, reboot, echoon = 1, batching;
@@ -26,7 +29,9 @@ unsigned int screenbase = 0x0400;
 char environment[ENVSIZE];
 unsigned int envused;
 /* Seven terminated strings, in F1..F7 order, packed into one 256-byte buffer. */
+#pragma bss(hidden_state)
 char keybindings[KEYBUFSIZE];
+#pragma bss(bss)
 /* Behavioral settings remain inactive until AUTOEXEC has unwound. */
 unsigned char envready;
 char line[LINE];
@@ -47,11 +52,13 @@ unsigned char eof[16];
 unsigned char cmddev[2], cmdslot;
 /* Current raw operation's geometry; refreshed from the medium, never cached. */
 unsigned char headertrack, labeloff, idoff, disktracks;
-char batch[BATCHMAX + 1];
+char *batch;
 /* Commands execute one at a time. DIR, FIND and REL COPY use EDIT's idle
  * workspace; EDIT initializes it before use. Keep batch storage separate:
  * a batch can invoke any of these commands and must survive their return. */
+#pragma bss(command_scratch)
 char workspace[EDITROWS * 40];
+#pragma bss(bss)
 unsigned int batchpos, batchlen;
 unsigned char batchstop;
 unsigned char errorlevel;
@@ -551,10 +558,9 @@ __noinline void bank_showprompt(void)
                 outs(drivename(drive));
                 outc(':');
                 outc(0x5c);
-                if (subst_find(drive))
-                    uppername(subst_cwd(drive), io);
-                else
-                    displaypath(drive, working[location_index(drive)], io);
+                subst_cwd(drive, io);
+                if (subst_find(drive)) uppername(io, io);
+                else displaypath(drive, io, io);
                 outs(io);
                 ++s;
                 continue;
@@ -753,28 +759,36 @@ const char *typename(unsigned char t)
     }
 }
 
-/* Load p1 into the separate batch buffer and schedule execution; reject nesting or overflow. */
+/* Reserve the largest workspace gap, load transactionally, then retain only
+ * the source and terminator. A failed load never leaves an allocation behind. */
 #pragma code(volume_code)
 #pragma data(volume_data)
 __noinline void bank_runbatch(void)
 {
-    int n;
+    int n, extra;
+    unsigned int capacity;
     if (batching) {
         error(SYSOUT_NESTED_BATCH);
         return;
     }
-    if (!openread(&p1, 2))
-        return;
-    n = readio(2, batch, BATCHMAX);
-    batchlen = n > 0 ? n : 0;
-    if (n == BATCHMAX && readio(2, io, 1) > 0)
-        n = -1;
-    channel_close(2);
-    if (n < 0) {
-        error(SYS_BATCH_TOO_LARGE_OR_UNREADABLE);
+    if (!openread(&p1, 2)) return;
+    capacity = memory_largest();
+    if (!capacity || !batch_allocate(capacity, p1.name)) {
+        channel_close(2);
+        error(SYSOUT_OUT_OF_MEMORY);
         return;
     }
+    n = readio(2, batch, capacity - 1);
+    extra = n == capacity - 1 ? readio(2, io, 1) : 0;
+    channel_close(2);
+    if (n < 0 || extra) {
+        batch_release();
+        error(n < 0 || extra < 0 ? SYS_BATCH_TOO_LARGE_OR_UNREADABLE : SYSOUT_OUT_OF_MEMORY);
+        return;
+    }
+    batchlen = n;
     batch[batchlen] = 0;
+    batch_commit(batchlen);
     batchpos = 0;
     batchstop = 0;
     batch_reset();
@@ -802,26 +816,80 @@ __noinline void bank_shell_beep(unsigned int ms)
 }
 
 
-/* Return free shell RAM after the linked end of global data and reserved regions. */
+/* MEM accounts for the complete fixed layout, including state beneath ROM.
+ * Unused resident-region space is reserved for shell growth, not allocatable. */
 static unsigned int freememory(void)
 {
-    return 0xa000U - ((unsigned int)&BSSEnd) + 0x0400U;
+    return memory_free();
 }
 
-/* Validate and execute MEM, showing how the fixed memory layout uses RAM. */
+static void memory_address(unsigned int value, char *text)
+{
+    unsigned char i = 5;
+    text[i] = 0;
+    while (--i) {
+        text[i] = "0123456789ABCDEF"[value & 15];
+        value >>= 4;
+    }
+    text[0] = '$';
+}
+
+static void memory_listing(void)
+{
+    unsigned int address = WORKSPACE_START, next;
+    unsigned char i, slot, listed = 0;
+    char name[17], first[6], last[6];
+    outs("Start End    Bytes Name             Stat");
+    if (redirected || ox) newline();
+    outs("----- ----- ------ ---------------- ----");
+    if (redirected || ox) newline();
+    for (;;) {
+        next = WORKSPACE_END;
+        slot = MEMORY_NONE;
+        for (i = 0; i < MEMORY_SLOTS; ++i)
+            if (memory_blocks[i].size && memory_blocks[i].start >= address &&
+                memory_blocks[i].start < next) {
+                next = memory_blocks[i].start;
+                slot = i;
+            }
+        if (slot == MEMORY_NONE) break;
+        listed = 1;
+        uppername(memory_blocks[slot].name, name);
+        memory_address(next, first);
+        memory_address(next + memory_blocks[slot].size - 1, last);
+        print("%s %s %6s %-16s %s", first, last,
+            decimal(memory_blocks[slot].size), name,
+            memory_blocks[slot].state == MEMORY_RUN ? "run" : "wait");
+        if (redirected || ox) newline();
+        address = next + memory_blocks[slot].size;
+    }
+    if (!listed) outs("None\n");
+}
+
 __noinline void bank_memcmd(void)
 {
     unsigned long reserved;
-    if (argc > 1) {
+    unsigned int shell = WORKSPACE_START - 0x0801U + 0xa000U - WORKSPACE_END +
+        EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History);
+    unsigned int used = WORKSPACE_SIZE - freememory();
+    if (argc > 2 || (argc == 2 && stricmp(args[1], "/C"))) {
         error(SYSOUT_INVALID_PARAM);
         return;
     }
-    reserved = 65536UL - ((unsigned int)&BSSEnd - 0x0801) - SHELL_STACK_SIZE - freememory() - 8192U;
+    if (argc == 2) {
+        outs("Modules using memory:\n\n");
+        memory_listing();
+        newline();
+        outs("Memory summary:\n\n");
+    }
+    reserved = 65536UL - shell - SHELL_STACK_SIZE - WORKSPACE_SIZE -
+        (8192U - HIDDEN_STATE_SIZE);
     print(SYSOUT_MEM_TOTAL, decimal(65536UL));
-    print(SYSOUT_MEM_SHELL, decimal((unsigned int)&BSSEnd - 0x0801));
+    print(SYSOUT_MEM_SHELL, decimal(shell));
     print(SYSOUT_MEM_STACK, decimal(SHELL_STACK_SIZE));
-    print(SYSOUT_MEM_ROM_WINDOW, decimal(8192U));
+    print(SYSOUT_MEM_ROM_WINDOW, decimal(8192U - HIDDEN_STATE_SIZE));
     print(SYSOUT_MEM_SYSTEM, decimal(reserved));
+    print(SYSOUT_MEM_ALLOCATED, decimal(used));
     print(SYSOUT_MEM_FREE, decimal(freememory()));
 }
 

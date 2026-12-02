@@ -21,6 +21,21 @@ __noinline void ram_string(char *dst, const char *src)
     __asm { plp }
 }
 
+/* Nonempty visible strings must be in RAM. The root path may also be an
+ * empty ROM literal, tested before hiding the current command bank. */
+__noinline int ram_equal(const char *hidden, const char *visible)
+{
+    int equal;
+    if (!*visible) return !ram_byte(hidden);
+    __asm { php
+            sei }
+    POKE(1, 0x34);
+    equal = !strcmp(hidden, visible);
+    POKE(1, 0x36);
+    __asm { plp }
+    return equal;
+}
+
 unsigned char ram_byte(const void *src)
 {
     unsigned char value;

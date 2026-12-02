@@ -7,7 +7,9 @@
 
 static unsigned char models[LOCATIONCOUNT], touched[LOCATIONCOUNT];
 static unsigned char physicaldev, filesystem, firsttrack, lasttrack, directorytrack;
+#pragma bss(hidden_state)
 static char selecteddir[2][PATHSIZE];
+#pragma bss(bss)
 static unsigned char selecteddev[2], selectedfs[2], selectedfirst[2], selectedlast[2], selectedheader[2], nextslot;
 /* Publish selection results in resident state across nested bank transitions. */
 volatile unsigned char location_success;
@@ -16,7 +18,6 @@ __noinline void bank_location_select(unsigned char dev, const char *dir);
 #define select_ok(d,p) (bank_location_select(d,p), location_success)
 static Path navpath;
 static char full[PATHSIZE], component[17];
-char startupdir[PATHSIZE];
 
 /* Cache model identification within a shell session, without resetting DOS. */
 static unsigned char modelof(unsigned char dev)
@@ -220,7 +221,7 @@ __noinline void bank_location_select(unsigned char dev, const char *dir)
     if (physicaldev == 255)
         selecteddev[0] = selecteddev[1] = 255;
     for (slot = 0; slot < 2; ++slot)
-        if (selecteddev[slot] == dev && !strcmp(selecteddir[slot], dir)) {
+        if (selecteddev[slot] == dev && ram_equal(selecteddir[slot], dir)) {
             physicaldev = dev;
             filesystem = selectedfs[slot];
             firsttrack = selectedfirst[slot];
@@ -743,7 +744,6 @@ void nav_reset(void)
     subst_validating = 0;
     subst_begin();
     memset(working, 0, sizeof(working));
-    startupdir[0] = 0;
     rawreadmask = rawreading = 0;
     memset(models, 0, sizeof(models));
     memset(touched, 0, sizeof(touched));

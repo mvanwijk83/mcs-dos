@@ -59,9 +59,9 @@ const region=name=>{
  if(!m)throw Error('Missing RAM section: '+name);
  return {start:parseInt(m[1],16),end:parseInt(m[2],16)};
 };
-const permanent=region('permanent'),hiddenState=region('hidden_state'),commandScratch=region('command_scratch');
-if(permanent.start!==workspaceEnd||permanent.end>0xa000)throw Error('Permanent state overlaps workspace');
-if(hiddenState.start!==0xa000||hiddenState.end-hiddenState.start!==hiddenStateBytes)throw Error('Hidden state layout mismatch');
+const hiddenState=region('hidden_state'),commandScratch=region('command_scratch');
+if(workspaceEnd<=workspaceStart||workspaceEnd>0xa000)throw Error('Invalid user space bounds');
+if(hiddenState.start!==0xa000||hiddenState.end>0xc000||hiddenState.end-hiddenState.start!==hiddenStateBytes)throw Error('Hidden state layout mismatch');
 if(commandScratch.start!==0xc300||commandScratch.end>0xc700)throw Error('Command scratch overlaps driver stack');
 const bss=map.match(/^[\da-f]+ - ([\da-f]+) : BSS, bss/m);
 if(!bss||parseInt(bss[1],16)>workspaceStart) throw Error('Resident shell overlaps fixed workspace');
@@ -152,7 +152,7 @@ const bssEnd=parseInt(bss[1],16),residentBytes=workspaceStart-0x0801+0xa000-work
  (commandScratch.end-commandScratch.start)+hiddenStateBytes+1440;
 fs.writeFileSync(`${out}/layout.json`,JSON.stringify({buildNumber,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
  executableBytes,commandBanks,residentBytes,bssEnd,workspace:{start:workspaceStart,end:workspaceEnd},
- permanent,hiddenState,commandScratch,hiddenStateBytes,romWindow:{start:0xa000,end:0xc000},
+ hiddenState,commandScratch,hiddenStateBytes,romWindow:{start:0xa000,end:0xc000},
  wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
  freeRam:workspaceEnd-workspaceStart,freeRanges:[[workspaceStart,workspaceEnd]],
  helpBank:10,helpBytes:help.length,filesystemVersion:3,used,fileBytes,available},null,2));

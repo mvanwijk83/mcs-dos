@@ -111,8 +111,19 @@ assert.equal(layout.workspace.start, 0x8000, 'native program base stays fixed');
 assert(layout.freeRam >= 4096, 'contiguous workspace must retain at least 4 KiB');
 assert.equal(layout.freeRanges.length, 1);
 assert(layout.bssEnd <= layout.workspace.start);
-assert(layout.permanent.start >= layout.workspace.end);
-assert.equal(layout.hiddenState.end-layout.hiddenState.start, 3903);
+assert.equal(layout.workspace.end, 0xa000);
+assert.equal(layout.freeRam, 8192);
+assert.equal(layout.hiddenState.end-layout.hiddenState.start, layout.hiddenStateBytes);
+assert(layout.hiddenState.end <= 0xc000);
+const ramMap = fs.readFileSync(base + 'shell.map', 'utf8');
+for (const name of ['working', 'cachedir', 'selecteddir', 'keybindings', 'mounts', 'mount_hostdir', 'mount_cwd']) {
+    const record = ramMap.match(new RegExp('^([0-9a-f]+) - ([0-9a-f]+) : ' + name + ',', 'm'));
+    assert(record, name + ' allocation must be linked');
+    assert(parseInt(record[1], 16) >= layout.hiddenState.start &&
+        parseInt(record[2], 16) <= layout.hiddenState.end, name + ' must live under ROM');
+}
+assert(!/^.* : startupdir,/m.test(ramMap), 'unused startup directory must not consume RAM');
+
 assert.deepEqual(layout.romWindow, {start: 0xa000, end: 0xc000});
 assert(layout.wedge > 0 && layout.wedge <= 0x1e0, 'wedge must not overlap resume token');
 assert.deepEqual(layout.sessionBanks, [48, 55]);

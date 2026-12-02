@@ -9,6 +9,8 @@ function gate(name) {
     return gates.slice(start, gates.indexOf('\n}', start) + 2);
 }
 const macros = gates.slice(gates.indexOf('#define BANK_PUSH'), gates.indexOf('\n__noinline'));
+const memory = fs.readFileSync('src/memory.c', 'utf8');
+const access = memory.slice(memory.indexOf('__noinline void ram_read'), memory.indexOf('void working_get'));
 const mapping = fs.readFileSync('src/banking.c', 'utf8').replace('#include "banking.h"', '');
 fs.writeFileSync('build/test-banking.c', `
 #include "../src/banking.h"
@@ -16,6 +18,9 @@ fs.writeFileSync('build/test-banking.c', `
 #define PATHSIZE 128
 #define SYSOUT_PATH_TOO_LONG "Path too long"
 ${mapping}
+#define POKE(a,v) (*(volatile unsigned char *)(a)=(v))
+unsigned char ram_byte(const void *src);
+${access}
 ${macros}
 typedef struct Path { unsigned char dev; } Path;
 typedef struct HostRecord { unsigned char type; } HostRecord;
@@ -120,7 +125,7 @@ __noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel
 }
 int main(void) {
     unsigned char i, j, k, sp, disabled;
-    char longname[129];
+    char longname[129], hidden[128], visible[128];
     Path p;
     ImageLabel title={73};
     memset(longname, 'x', 128); longname[128] = 0;
@@ -144,6 +149,16 @@ int main(void) {
             if (!copyfile(1)) return 24;
             if (!openwrite(&p,73) || !deletable(&p)) return 29;
             if (!output_append() || !makedisk_title(text,text+2,&title)) return 34;
+            memset(visible, 'p', 127); visible[127] = 0;
+            ram_string(hidden, visible);
+            if (!ram_equal(hidden, visible)) return 38;
+            visible[126] = 'q';
+            if (ram_equal(hidden, visible)) return 39;
+            ram_read(visible, hidden, sizeof(hidden));
+            if (!ram_equal(hidden, visible)) return 40;
+            if (ram_equal(hidden, "")) return 41;
+            hidden[0] = 0;
+            if (!ram_equal(hidden, "")) return 42;
             errors = 0;
             if (path(longname, &p) || errors != 1) return 18;
             if (failed) return failed;
@@ -160,4 +175,4 @@ int main(void) {
 execFileSync(tool('oscar64', 'oscar64'),
     ['-n', '-Os', '-Oo', '-e', '-o=build/test-banking.prg', 'build/test-banking.c'],
     {stdio: 'inherit', windowsHide: true, timeout: 120000});
-console.log('PASS nested bank gates, byte/word/pointer returns, mapping, IRQ state and CPU stack balance');
+console.log('PASS nested bank gates, byte/word/pointer returns, RAM-under-ROM access, mapping, IRQ state and CPU stack balance');

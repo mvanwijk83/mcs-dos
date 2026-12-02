@@ -543,7 +543,7 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
                         lead[i + 1] = 0;
                     }
                 ci = 0;
-                if (!host_device(cp.dev) && (!cachevalid || cachedev != cp.dev || strcmp(cachedir, cp.dir))) {
+                if (!host_device(cp.dev) && (!cachevalid || cachedev != cp.dev || !ram_equal(cachedir, cp.dir))) {
                     caret_hide();
                     /* Successful directory reads are silent: keep this row. */
                     ox = 0;

@@ -9,7 +9,7 @@ module.exports = function simulate(source, options = {}) {
     const support = fs.readFileSync('src/c64-support.c', 'utf8');
     // Include the actual production helpers, while leaving disk/screen I/O mocked.
     const helpers =
-        '#include "../src/sysout.h"\n#ifndef PATHSIZE\n#define PATHSIZE 128\n#endif\n#define ram_read(d,s,n) memcpy(d,s,n)\n#define ram_string(d,s) strcpy(d,s)\n#define ram_byte(p) (*(unsigned char *)(p))\n#define fixture_mount_get(i,p) memcpy(p,&mounts[i],sizeof(*(p)))\n#define working_get(d,p) strcpy(p,working[location_index(d)])\n#define working_set(d,p) strcpy(working[location_index(d)],p)\n#define working_clear(d) (working[location_index(d)][0]=0)\n#include <string.h>\n#include <ctype.h>\n#include <stdarg.h>\n' +
+        '#include "../src/sysout.h"\n#ifndef PATHSIZE\n#define PATHSIZE 128\n#endif\n#define ram_read(d,s,n) memcpy(d,s,n)\n#define ram_string(d,s) strcpy(d,s)\n#define ram_equal(a,b) (!strcmp(a,b))\n#define ram_byte(p) (*(unsigned char *)(p))\n#define fixture_mount_get(i,p) memcpy(p,&mounts[i],sizeof(*(p)))\n#define working_get(d,p) strcpy(p,working[location_index(d)])\n#define working_set(d,p) strcpy(working[location_index(d)],p)\n#define working_clear(d) (working[location_index(d)][0]=0)\n#include <string.h>\n#include <ctype.h>\n#include <stdarg.h>\n' +
         fs.readFileSync('src/storage.h', 'utf8').split('\n').filter(s => s.startsWith('#define DRIVE_')).join('\n') + '\n' +
         'typedef const char *StringPtr;\n' +
         support.slice(support.indexOf('char *strpbrk('), support.indexOf('void screen_reverse(')) +

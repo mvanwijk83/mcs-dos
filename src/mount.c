@@ -3,6 +3,7 @@
 #pragma bss(hidden_state)
 MountRecord mounts[MOUNT_COUNT];
 char mount_hostdir[128];
+static char mount_cwd[128];
 #pragma bss(bss)
 unsigned char mount_bypass;
 static unsigned char sd_ready;
@@ -435,11 +436,10 @@ __noinline void bank_mountcmd(unsigned char unmount)
 {
     /* Commands are serialized. Keep transaction snapshots out of the small
      * C64 software stack while path and IEC services make nested bank calls. */
-    static MountRecord previous, next;
-    static char cwd[128];
+    static MountRecord next;
     char shown[17];
     const char *label = shown, *leaf;
-    unsigned char dev = drive, model, slot, kind, ok = 0, oldquiet = optionalheader, ambiguous = 0;
+    unsigned char dev = drive, model, slot, kind, had_previous, ok = 0, oldquiet = optionalheader, ambiguous = 0;
     if (argc < (unmount ? 1 : 2) || argc > (unmount ? 2 : 3)) goto syntax;
     if (!unmount) {
         const char *leaf = strrchr(args[1], 0x5c);
@@ -463,28 +463,28 @@ __noinline void bank_mountcmd(unsigned char unmount)
         if (!ultimate_drive(dev)) goto unavailable;
         slot = ram_byte(&mounts[1].dev) == dev ? 1 : ram_byte(&mounts[2].dev) == dev ? 2 : !ram_byte(&mounts[1].dev) ? 1 : 2;
     }
-    mount_get(slot, &previous);
+    had_previous = ram_byte(&mounts[slot].dev);
     if (unmount) {
         optionalheader = 1;
         ok = model == DRIVE_SD2IEC ? sd_leave(dev, 0) : softiec_mount(0, dev, 1);
         optionalheader = oldquiet;
         if (ok) {
             mounts[slot].dev = 0;
-            if (model == DRIVE_SD2IEC && previous.dev) ram_string(working[location_index(dev)], mount_hostdir);
+            if (model == DRIVE_SD2IEC && had_previous) ram_string(working[location_index(dev)], mount_hostdir);
             else working[location_index(dev)][0] = 0;
             nav_invalidate(); print(SYSOUT_UNMOUNTED, drivename(dev));
         } else print(SYSOUT_CANNOT_UNMOUNT, drivename(dev));
         return;
     }
     /* Only MOUNT resolves a replacement relative to the hidden host directory. */
-    working_get(dev, cwd);
-    if (model == DRIVE_SD2IEC && previous.dev) {
+    ram_read(mount_cwd, working[location_index(dev)], sizeof(mount_cwd));
+    if (model == DRIVE_SD2IEC && had_previous) {
         ram_string(working[location_index(dev)], mount_hostdir); mount_bypass = 1;
     }
     optionalheader = 1;
     ok = mount_source(args[1], &p1, &next, model != DRIVE_SD2IEC);
     mount_bypass = 0;
-    strcpy(working[location_index(dev)], cwd);
+    ram_string(working[location_index(dev)], mount_cwd);
     optionalheader = oldquiet;
     if (ok) { strcpy(shown, p1.name); uppername(shown, shown); }
     if (ok && (next.type & MOUNT_NATIVE)) {
@@ -503,16 +503,18 @@ __noinline void bank_mountcmd(unsigned char unmount)
     }
     /* Ultimate's legacy interface cannot report existing media: confirmation
      * also covers mounts made through its menu before entering the shell. */
-    if ((previous.dev || model != DRIVE_SD2IEC) && !mount_confirm()) return;
+    if ((had_previous || model != DRIVE_SD2IEC) && !mount_confirm()) return;
     optionalheader = 1;
     close_media();
     ok = model == DRIVE_SD2IEC ? sd_insert(&next) : ultimate_insert(&next);
     optionalheader = oldquiet;
     if (!ok) {
         ambiguous = model != DRIVE_SD2IEC && !strcmp(statusbuf, SYSOUT_AMBIGUOUS_FILE_NAME);
-        if (previous.dev) {
+        if (had_previous) {
             optionalheader = 1;
-            ok = model == DRIVE_SD2IEC ? sd_insert(&previous) : ultimate_insert(&previous);
+            /* The committed record is intact until the replacement succeeds. */
+            mount_get(slot, &next);
+            ok = model == DRIVE_SD2IEC ? sd_insert(&next) : ultimate_insert(&next);
             optionalheader = oldquiet;
             if (!ok) {
                 mounts[slot].dev = 0;
@@ -524,7 +526,7 @@ __noinline void bank_mountcmd(unsigned char unmount)
         nav_invalidate(); goto failed;
     }
     memcpy(&mounts[slot], &next, sizeof(next));
-    if (model == DRIVE_SD2IEC && !previous.dev) strcpy(mount_hostdir, cwd);
+    if (model == DRIVE_SD2IEC && !had_previous) ram_string(mount_hostdir, mount_cwd);
     working[location_index(dev)][0] = 0;
     nav_invalidate();
     print(SYSOUT_MOUNTED, label, drivename(dev));

@@ -32,9 +32,9 @@ static unsigned int freeblocks = 660;
 static char BSSEnd;
 #define SHELL_STACK_SIZE 2048U
 #define WORKSPACE_START 32768U
-#define WORKSPACE_END 40192U
+#define WORKSPACE_END 40960U
 #define WORKSPACE_SIZE (WORKSPACE_END-WORKSPACE_START)
-#define HIDDEN_STATE_SIZE 3903U
+#define HIDDEN_STATE_SIZE 4415U
 #define EDITROWS 24
 typedef struct {char data[1440];} History;
 #define MEMORY_RUN 1

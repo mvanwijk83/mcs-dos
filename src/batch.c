@@ -3,7 +3,6 @@
 #include "core.h"
 #pragma code(batch_code)
 #pragma data(batch_data)
-#pragma bss(permanent)
 char batchtext[BATCHTEXT + 1];
 unsigned char batchraw[(BATCHTEXT + 7) / 8];
 unsigned char batchparam[10], batchdepth, batchio;

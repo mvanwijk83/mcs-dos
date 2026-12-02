@@ -11,8 +11,8 @@ unsigned int count;
 unsigned char cachedev, cachevalid, drive;
 #pragma bss(hidden_state)
 char working[LOCATIONCOUNT][PATHSIZE];
-#pragma bss(bss)
 char cachedir[PATHSIZE];
+#pragma bss(bss)
 unsigned int freeblocks;
 char volume[17], diskid[3];
 unsigned char ox, oy, fg = 15, bg = 0, bd = 0, quit, reboot, echoon = 1, batching;

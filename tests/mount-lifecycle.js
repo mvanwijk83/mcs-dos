@@ -20,7 +20,7 @@ typedef struct Path {unsigned char dev;char name[17],dir[128];} Path;
 typedef struct MountRecord {unsigned char dev,source,model,type;char dir[128],name[17];} MountRecord;
 static MountRecord mounts[3];
 static unsigned char mount_bypass,sd_ready,drive=9,argc,optionalheader,answer=1,prompts,closed,commands,failnew;
-static char mount_hostdir[128],working[24][128],output[1024],last[40],selected[128],statusbuf[64];
+static char mount_hostdir[128],mount_cwd[128],working[24][128],output[1024],last[40],selected[128],statusbuf[64];
 static char io[256];
 static const char *args[4];
 #define OUTPUT_FILE 1

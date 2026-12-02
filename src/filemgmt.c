@@ -497,7 +497,7 @@ __noinline void bank_copycmd(unsigned char moving)
         /* Destination checks replace the shared bank_directory cache. Reload the
          * unchanged source before using the next source bank_directory index. */
         for (i = 0; i < limit && !aborted; ++i) {
-            if (!cachevalid || cachedev != p1.dev || strcmp(cachedir, p1.dir))
+            if (!cachevalid || cachedev != p1.dev || !ram_equal(cachedir, p1.dir))
                 if (!location_list(p1.dev, p1.dir))
                     return;
             if (i >= count)
@@ -886,7 +886,7 @@ __noinline int bank_findfile(const Path *p)
     unsigned int i;
     if (host_device(p->dev))
         return host_find(p);
-    if (!cachevalid || cachedev != p->dev || strcmp(cachedir, p->dir))
+    if (!cachevalid || cachedev != p->dev || !ram_equal(cachedir, p->dir))
         if (!location_list(p->dev, p->dir))
             return -2;
     for (i = 0; i < count; ++i)

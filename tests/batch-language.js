@@ -12,6 +12,8 @@ const production = (withCalls?['batch', 'expand', 'call']:['batch','expand']).ma
 fs.writeFileSync(fixture, `
 #pragma heapsize(0)
 #pragma stacksize(2048)
+/* Keep fixture call frames outside the real $8000-$9FFF user arena. */
+#pragma region(fixturestack, 0xc800, 0xd000, , , {stack})
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -304,5 +306,5 @@ if(withCalls){
     const map=fs.readFileSync(fixture.replace(/\.c$/,'.map'),'utf8');
     const bss=parseInt(map.match(/^([0-9a-f]+) .* : BSSEnd,/m)[1],16);
     const stack=parseInt(map.match(/^([0-9a-f]+) .* : StackEnd,/m)[1],16);
-    require('assert')(bss<=0x8000&&stack>=0x9d00,'Fixture code/data/stack must not overlap the tested user arena');
+    require('assert')(bss<=0x8000&&stack>=0xa000,'Fixture code/data/stack must not overlap the tested user arena');
 }

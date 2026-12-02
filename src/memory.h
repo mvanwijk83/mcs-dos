@@ -5,7 +5,7 @@
 #define SHELL_RAM_END 53248U
 #define SHELL_STACK_SIZE 2048U
 #define WORKSPACE_START 0x8000U
-#define WORKSPACE_END 0x9d00U
+#define WORKSPACE_END 0xa000U
 #define WORKSPACE_SIZE (WORKSPACE_END - WORKSPACE_START)
 #define MEMORY_BATCH 1
 #define MEMORY_NATIVE 2
@@ -13,7 +13,7 @@
 #define MEMORY_RUN 1
 #define MEMORY_WAIT 2
 #define MEMORY_CONTEXT 4
-#define HIDDEN_STATE_SIZE 3903U
+#define HIDDEN_STATE_SIZE 4415U
 typedef struct MemoryBlock {
     struct MemoryBlock *next;
     unsigned int size, bytes;
@@ -32,6 +32,7 @@ void memory_shrink(MemoryBlock *block, unsigned int size);
 void batch_release(void);
 void ram_read(void *dst, const void *src, unsigned int size);
 void ram_string(char *dst, const char *src);
+int ram_equal(const char *hidden, const char *visible);
 unsigned char ram_byte(const void *src);
 void working_get(unsigned char dev, char *dst);
 void working_set(unsigned char dev, const char *src);
@@ -54,12 +55,10 @@ void working_clear(unsigned char dev);
 __export const unsigned char cartridge_link_stub = 0;
 #pragma data(data)
 #pragma region(resident, 0x0a00, 0x8000, , , {code, data, bss, heap})
-#pragma section(permanent, 0, , , bss)
-#pragma region(permanent, 0x9d00, 0xa000, , , {permanent})
 #pragma section(command_scratch, 0, , , bss)
 #pragma region(command_scratch, 0xc300, 0xc6c0, , , {command_scratch})
 #pragma section(hidden_state, 0, , , bss)
-#pragma region(hidden_state, 0xa000, 0xaf3f, , , {hidden_state})
+#pragma region(hidden_state, 0xa000, 0xb13f, , , {hidden_state})
 /* The shell writes through KERNAL ROM and maps it out only for history reads. */
 #pragma section(history_ram, 0, , , bss)
 #pragma region(history, 0xf800, 0xfda0, , , {history_ram})

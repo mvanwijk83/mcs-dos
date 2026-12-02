@@ -4,6 +4,10 @@ const fs=require('fs');
 const memory=fs.readFileSync('src/memory.c','utf8').slice(fs.readFileSync('src/memory.c','utf8').indexOf('MemoryBlock *memory_blocks'));
 const call=fs.readFileSync('src/call.c','utf8').replace('#include "core.h"','').replace(/^#pragma .*$/gm,'').replace(/\bbank_/g,'');
 const code=`
+/* Keep fixture call frames outside the real $8000-$9FFF user arena. */
+#pragma heapsize(0)
+#pragma stacksize(2048)
+#pragma region(fixturestack, 0xc800, 0xd000, , , {stack})
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>

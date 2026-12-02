@@ -71,3 +71,7 @@
 #pragma section(expand_code, 0)
 #pragma section(expand_data, 0)
 #pragma region(expand_bank, 0xa000, 0xc000, , 27, {expand_code, expand_data})
+
+#pragma section(call_code, 0)
+#pragma section(call_data, 0)
+#pragma region(call_bank, 0xa000, 0xc000, , 28, {call_code, call_data})

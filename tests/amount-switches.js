@@ -3,7 +3,7 @@ require('./setup');
 const fs = require('fs');
 const {functions} = require('./source');
 let code = 'static unsigned char noseparators,validate,ox;\n' +
-           functions('decimal', 'allocated', 'reportoptions', 'memory_address', 'memory_listing', 'memcmd', 'deletable',
+           functions('decimal', 'allocated', 'reportoptions', 'memory_amount', 'memory_address', 'memory_listing', 'memcmd', 'deletable',
                'delcmd', 'mounted_image_info', 'driveinfo', 'volcmd');
 code = code.replace(/static (?:unsigned char|int) deletable\(const Path \*p\)\s*\{[\s\S]*?\n\}/,
     'static unsigned char deletable(void *p) { return 1; }');
@@ -37,10 +37,13 @@ static char BSSEnd;
 #define HIDDEN_STATE_SIZE 3903U
 #define EDITROWS 24
 typedef struct {char data[1440];} History;
-#define MEMORY_SLOTS 8
-#define MEMORY_NONE 255
 #define MEMORY_RUN 1
-static struct {unsigned int start,size,bytes;char name[17];unsigned char kind,state;} memory_blocks[MEMORY_SLOTS];
+#define MEMORY_BATCH 1
+#define MEMORY_NATIVE 2
+#define MEMORY_CONTEXT 4
+typedef struct MemoryBlock {struct MemoryBlock *next;unsigned int size,bytes;char name[17];unsigned char kind,state;} MemoryBlock;
+static MemoryBlock records[3], *memory_blocks, *batch_image;
+static unsigned int memory_start(const MemoryBlock *b) {return b==records?0x8000:b==records+1?0x9800:0x9c00;}
 static unsigned int freebytes=2000;
 static unsigned int freememory(void) { return freebytes; }
 
@@ -212,10 +215,7 @@ static int drivemodel(int d, int report)
  *
  * s: Source name.
  * d: Destination name buffer. */
-static void uppername(const char *s, char *d)
-{
-    strcpy(d, s);
-}
+${functions('uppername')}
 
 /* Provide the volume-heading hook without introducing unrelated directory output.
  *
@@ -454,27 +454,37 @@ int main(void)
     }
     freebytes=WORKSPACE_SIZE;
     reset(0,0);memcmd();
-    if(!strstr(out,"  0      bytes allocated in user space") || strstr(out,"Memory summary:")) return 41;
+    if(!strstr(out,"       0 bytes allocated in user space") || strstr(out,"Memory summary:")) return 41;
     reset("/C",0);memcmd();
     if(!strstr(out,"Modules using memory:\\n\\nStart End") ||
        !strstr(out,"----\\nNone\\n\\nMemory summary:\\n\\n")) return 42;
     freebytes=WORKSPACE_SIZE-1792;
     reset("/C",0);
-    memory_blocks[0].start=0x9800;memory_blocks[0].size=1024;memory_blocks[0].bytes=1023;
-    strcpy(memory_blocks[0].name,"BUILD.BAT");memory_blocks[0].state=2;
-    memory_blocks[1].start=0x8000;memory_blocks[1].size=768;memory_blocks[1].bytes=768;
-    strcpy(memory_blocks[1].name,"TOOL.EXE");memory_blocks[1].state=1;
+    memory_blocks=records;records[0].next=records+1;records[1].size=1024;records[1].bytes=1023;
+    strcpy(records[1].name,"BUILD.BAT");records[1].state=2;
+    records[0].size=768;records[0].bytes=768;
+    strcpy(records[0].name,"TOOL.EXE");records[0].state=1;
     memcmd();
     if(errors || !strstr(out,"$8000 $82FF    768 TOOL.EXE         run") ||
        !strstr(out,"$9800 $9BFF  1,024 BUILD.BAT        wait")) return 39;
     if(strstr(out,"TOOL.EXE")>strstr(out,"BUILD.BAT")) return 40;
     if(strstr(out,"\\nNone\\n") || !strstr(out,"\\n\\nMemory summary:\\n\\n")) return 43;
     { char *row=out;while(*row){char *end=strchr(row,10),*bytes=strstr(row," bytes ");
-      if(bytes && (!end||bytes<end) && (row[0]!=' '||row[1]!=' '||row[2]==' ')) return 44;
+      if(bytes && (!end||bytes<end) && (row[0]!=' '||row[1]!=' '||bytes-row!=8)) return 44;
       if(!end)break;row=end+1;} }
 
     reset(0,0);memcmd();
-    if(!strstr(out,"  1,792  bytes allocated in user space") || strstr(out,"Modules using memory:")) return 45;
+    if(!strstr(out,"   1,792 bytes allocated in user space") || strstr(out,"Modules using memory:")) return 45;
+    if(!strstr(out,"   8,192 bytes ROM window (shared)")) return 47;
+    locale.thousands=0;reset(0,0);memcmd();
+    if(!strstr(out,"  65536 bytes total memory") || !strstr(out,"   1792 bytes allocated in user space")) return 46;
+    records[0].kind=records[1].kind=MEMORY_BATCH;
+    records[0].state=records[1].state=2;strcpy(records[0].name,"parent.bat");strcpy(records[1].name,"build.bat");
+    records[1].next=records+2;records[2].size=54;records[2].kind=MEMORY_CONTEXT;records[2].state=2;strcpy(records[2].name,SYSOUT_CALL_STATE);
+    batch_image=records+1;reset("/C",0);memcmd();
+    if(!strstr(out,"PARENT.BAT       wait")||!strstr(out,"BUILD.BAT        run")||!strstr(out,"Call state       \\n")||strstr(out,"CALL STATE"))return 48;
+    batch_image=records;reset("/C",0);memcmd();
+    if(!strstr(out,"PARENT.BAT       run")||!strstr(out,"BUILD.BAT        wait")||!strstr(out,"Call state       \\n"))return 49;
     return 0;
 }
 `;

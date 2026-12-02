@@ -26,18 +26,18 @@ module.exports = async ({command, keys, enter, check, disk}) => {
     assert(s.includes(layout.available.toLocaleString('en-US') + ' bytes available on disk'), s);
     assert(!s.includes('memory') && !s.includes('blocks') && !s.includes('reserve'), s);
     const total = 65536, stack = 2048;
-    const rom = layout.romWindow.end - layout.romWindow.start - layout.hiddenStateBytes;
+    const rom = layout.romWindow.end - layout.romWindow.start;
     const report = [
         [total, messages.SYSOUT_MEM_TOTAL],
         [layout.residentBytes, messages.SYSOUT_MEM_SHELL],
         [stack, messages.SYSOUT_MEM_STACK],
         [rom, messages.SYSOUT_MEM_ROM_WINDOW],
-        [total - layout.residentBytes - stack - rom - layout.freeRam, messages.SYSOUT_MEM_SYSTEM],
+        [total - layout.residentBytes - stack - (rom - layout.hiddenStateBytes) - layout.freeRam, messages.SYSOUT_MEM_SYSTEM],
         [0, messages.SYSOUT_MEM_ALLOCATED],
         [layout.freeRam, messages.SYSOUT_MEM_FREE]
     ].map(([value, format]) => {
-        const amount = value.toLocaleString('en-US').padEnd(6);
-        return format.replace('%-6s', amount).trimEnd();
+        const amount = value.toLocaleString('en-US').padStart(total.toLocaleString('en-US').length+2);
+        return format.replace('%s', amount).trimEnd();
     }).join('\n');
     await check('mem', report);
     await check('mem /?', 'Displays the amount of used and free');

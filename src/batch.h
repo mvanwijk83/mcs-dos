@@ -21,6 +21,20 @@ extern unsigned char batchparam[10], batchdepth, batchio;
 extern unsigned char batchraw[(BATCHTEXT + 7) / 8];
 extern BatchFrame batchframes[BATCHDEPTH];
 extern BatchLoop batchloops[BATCHLOOPS];
+/* Source keys and continuation records live in the user arena. */
+typedef struct BatchImage {
+    unsigned int refs;
+    unsigned char dev, dirlength;
+} BatchImage;
+typedef struct BatchSaved {
+    struct MemoryBlock *previous, *image;
+    unsigned int pos, textlength;
+    unsigned char arglength, depth, loop, echo;
+    unsigned char param[10];
+} BatchSaved;
+void callcmd(void);
+int batch_return(void);
+void batch_cache_clear(void);
 void batch_reset(void);
 void batch_begin(void);
 void batch_parameters(unsigned char implicit);

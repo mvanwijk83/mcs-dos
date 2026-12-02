@@ -124,8 +124,6 @@ extern unsigned char eof[16];
 extern unsigned char cmddev[2], cmdslot;
 extern unsigned char headertrack, labeloff, idoff, disktracks;
 extern char *batch;
-unsigned char batch_allocate(unsigned int size, const char *name);
-void batch_commit(unsigned int size);
 extern char workspace[EDITROWS * 40];
 #define editbuf workspace
 extern unsigned int batchpos, batchlen;
@@ -149,7 +147,7 @@ extern char launchname[17];
 extern unsigned char launchdevice, launchlength, launchabsolute;
 extern unsigned int launchaddress;
 extern unsigned char noseparators;
-#define COMMANDCOUNT 49
+#define COMMANDCOUNT 50
 #include "batch.h"
 extern unsigned char errorlevel;
 #include "tape.h"

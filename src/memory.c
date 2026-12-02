@@ -43,118 +43,105 @@ void working_clear(unsigned char dev)
     working[location_index(dev)][0] = 0;
 }
 
-#pragma bss(permanent)
-MemoryBlock memory_blocks[MEMORY_SLOTS];
-#pragma bss(bss)
-static unsigned char batch_slot = MEMORY_NONE;
+
+/* Descriptors occupy the tail of their allocation, keeping $8000 available as
+ * the first program address. The sorted list has no fixed record limit. */
+MemoryBlock *memory_blocks, *batch_image, *batch_calls;
+
+unsigned int memory_start(const MemoryBlock *block)
+{
+    return (unsigned int)(block + 1) - block->size;
+}
 
 void memory_reset(void)
 {
-    memset(memory_blocks, 0, sizeof(memory_blocks));
-    batch_slot = MEMORY_NONE;
+    memory_blocks = batch_image = batch_calls = (MemoryBlock *)0;
     batch = (char *)0;
 }
 
-/* Examine gaps in address order; records themselves retain stable slot IDs. */
-static unsigned int memory_gap(unsigned int size, unsigned char high)
+MemoryBlock *memory_alloc(unsigned int size, const char *name, unsigned char kind)
 {
-    unsigned int p = WORKSPACE_START, next, end, result = 0;
-    unsigned char i;
-    while (p < WORKSPACE_END) {
-        next = WORKSPACE_END;
-        end = p;
-        for (i = 0; i < MEMORY_SLOTS; ++i) if (memory_blocks[i].size) {
-            if (memory_blocks[i].start == p)
-                end = p + memory_blocks[i].size;
-            else if (memory_blocks[i].start > p && memory_blocks[i].start < next)
-                next = memory_blocks[i].start;
+    MemoryBlock *block, *previous = (MemoryBlock *)0, *next = memory_blocks;
+    unsigned int p = WORKSPACE_START, limit, start = 0;
+    MemoryBlock *before = (MemoryBlock *)0, *after = (MemoryBlock *)0;
+    if (!size || size > WORKSPACE_SIZE - sizeof(MemoryBlock)) return (MemoryBlock *)0;
+    size += sizeof(MemoryBlock);
+    for (;;) {
+        limit = next ? memory_start(next) : WORKSPACE_END;
+        if (limit - p >= size) {
+            start = kind == MEMORY_BATCH || kind == MEMORY_CONTEXT ? limit - size : p;
+            before = previous;
+            after = next;
+            if (kind != MEMORY_BATCH && kind != MEMORY_CONTEXT) break;
         }
-        if (end != p) { p = end; continue; }
-        if (next - p >= size) {
-            if (!high) return p;
-            result = next - size;
-        }
-        p = next;
+        if (!next) break;
+        p = (unsigned int)(next + 1);
+        previous = next;
+        next = next->next;
     }
-    return result;
+    if (!start) return (MemoryBlock *)0;
+    block = (MemoryBlock *)(start + size - sizeof(MemoryBlock));
+    block->next = after;
+    block->size = size;
+    block->bytes = size - sizeof(MemoryBlock);
+    block->kind = kind;
+    block->state = kind == MEMORY_NATIVE ? MEMORY_RUN : MEMORY_WAIT;
+    strncpy(block->name, name, 16);
+    block->name[16] = 0;
+    if (before) before->next = block;
+    else memory_blocks = block;
+    return block;
 }
 
-unsigned char memory_alloc(unsigned int size, const char *name, unsigned char kind)
+void memory_release(MemoryBlock *block)
 {
-    unsigned char i;
-    unsigned int start;
-    if (!size || size > WORKSPACE_SIZE) return MEMORY_NONE;
-    for (i = 0; i < MEMORY_SLOTS && memory_blocks[i].size; ++i) {}
-    if (i == MEMORY_SLOTS) return MEMORY_NONE;
-    start = memory_gap(size, kind == MEMORY_BATCH);
-    if (!start) return MEMORY_NONE;
-    memory_blocks[i].start = start;
-    memory_blocks[i].size = size;
-    memory_blocks[i].bytes = size;
-    memory_blocks[i].kind = kind;
-    memory_blocks[i].state = kind == MEMORY_BATCH ? MEMORY_WAIT : MEMORY_RUN;
-    strncpy(memory_blocks[i].name, name, 16);
-    memory_blocks[i].name[16] = 0;
-    return i;
-}
-
-void memory_release(unsigned char slot)
-{
-    if (slot < MEMORY_SLOTS) memory_blocks[slot].size = 0;
+    MemoryBlock **link = &memory_blocks;
+    while (*link && *link != block) link = &(*link)->next;
+    if (*link) *link = block->next;
 }
 
 unsigned int memory_free(void)
 {
+    MemoryBlock *block;
     unsigned int size = WORKSPACE_SIZE;
-    unsigned char i;
-    for (i = 0; i < MEMORY_SLOTS; ++i) size -= memory_blocks[i].size;
+    for (block = memory_blocks; block; block = block->next) size -= block->size;
     return size;
 }
 
+/* Largest payload, excluding the descriptor required for a new allocation. */
 unsigned int memory_largest(void)
 {
-    unsigned int low = 0, high = WORKSPACE_SIZE, mid;
-    while (low < high) {
-        mid = low + (high - low + 1) / 2;
-        if (memory_gap(mid, 0)) low = mid;
-        else high = mid - 1;
+    MemoryBlock *block = memory_blocks;
+    unsigned int p = WORKSPACE_START, limit, largest = 0;
+    for (;;) {
+        limit = block ? memory_start(block) : WORKSPACE_END;
+        if (limit - p > largest) largest = limit - p;
+        if (!block) break;
+        p = (unsigned int)(block + 1);
+        block = block->next;
     }
-    return low;
+    return largest > sizeof(MemoryBlock) ? largest - sizeof(MemoryBlock) : 0;
 }
 
-/* Batch loading reserves a whole gap, then packs the actual image at its top.
- * This keeps the fixed program start available for a future native loader. */
-void memory_shrink(unsigned char slot, unsigned int size)
+/* Packing upward leaves the descriptor and all handles stable. */
+void memory_shrink(MemoryBlock *block, unsigned int size)
 {
-    MemoryBlock *block;
     unsigned int start;
-    if (slot >= MEMORY_SLOTS) return;
-    block = memory_blocks + slot;
-    if (!size || size > block->size) return;
-    start = block->start + block->size - size;
-    memmove((void *)start, (void *)block->start, size);
-    block->start = start;
-    block->size = size;
+    if (!block || !size || size > block->size - sizeof(MemoryBlock)) return;
+    start = memory_start(block);
+    memmove((char *)block - size, (void *)start, size);
+    block->size = size + sizeof(MemoryBlock);
 }
 
 void batch_release(void)
 {
-    memory_release(batch_slot);
-    batch_slot = MEMORY_NONE;
+    MemoryBlock *block = memory_blocks, *next;
+    while (block) {
+        next = block->next;
+        if (block->kind == MEMORY_BATCH || block->kind == MEMORY_CONTEXT)
+            memory_release(block);
+        block = next;
+    }
+    batch_image = batch_calls = (MemoryBlock *)0;
     batch = (char *)0;
-}
-
-unsigned char batch_allocate(unsigned int size, const char *name)
-{
-    batch_slot = memory_alloc(size, name, MEMORY_BATCH);
-    if (batch_slot == MEMORY_NONE) return 0;
-    batch = (char *)memory_blocks[batch_slot].start;
-    return 1;
-}
-
-void batch_commit(unsigned int size)
-{
-    memory_shrink(batch_slot, size + 1);
-    memory_blocks[batch_slot].bytes = size;
-    batch = (char *)memory_blocks[batch_slot].start;
 }

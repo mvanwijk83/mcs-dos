@@ -4,6 +4,7 @@
 #include "bank-layout.h"
 #pragma compile("core.c")
 #pragma compile("memory.c")
+#pragma compile("call.c")
 #pragma compile("banking.c")
 #pragma compile("bank-gates.c")
 #pragma compile("edit.c")

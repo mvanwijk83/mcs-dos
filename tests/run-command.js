@@ -12,6 +12,8 @@ const harness=`
 #define MCS_BUILD_NUMBER "test"
 #define print(...) ((void)0)
 #include "../src/sysout.h"
+#define callcmd() ((void)0)
+#define batch_cache_clear() ((void)0)
 #define POKE(a,b) ((void)0)
 static unsigned char aborted,copysuppress,noseparators,cachevalid,drive,quit,echoon,reboot;
 static int argc,reads,helpid=-1;

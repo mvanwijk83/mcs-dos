@@ -100,12 +100,16 @@ __noinline unsigned char bank_batch_leaf(unsigned int begin, unsigned int end)
                     value = batchloops[i - 1].value; break;
                 }
             if (value) {
-                start = used;
-                if (!append(line, &used, LINE, value)) return 0;
-                if (batchloops[i - 1].wildcard)
-                    for (mark = start + batchloops[i - 1].prefix;
-                         mark < used - batchloops[i - 1].quoted; ++mark)
+                start = used + strlen(value);
+                if (start >= LINE) return 0;
+                /* Mark before append changes used through its pointer. Oscar64
+                 * can otherwise reload a saved pre-append position afterward. */
+                if (batchloops[i - 1].wildcard) {
+                    start -= batchloops[i - 1].quoted;
+                    for (mark = used + batchloops[i - 1].prefix; mark < start; ++mark)
                         rawset(rawline, mark, 1);
+                }
+                if (!append(line, &used, LINE, value)) return 0;
                 continue;
             }
             if (used + 2 >= LINE) return 0;

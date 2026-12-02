@@ -1,11 +1,17 @@
 // Execute the production interpreter and expansion code on the 6502. Commands
 // deliberately trash shared state between yields, as real shell commands do.
 require('./setup');
+const withCalls=process.argv.includes('--calls');
+const fixture=withCalls?'build/test-batch-calls.c':'build/test-batch-language.c';
 const fs = require('fs'), {functions} = require('./source');
-const production = ['batch', 'expand'].map(name => fs.readFileSync('src/' + name + '.c', 'utf8')
+const memoryHeader=fs.readFileSync('src/memory.h','utf8').split('void ram_read')[0]+'\n#endif\n';
+const arena=fs.readFileSync('src/memory.c','utf8').slice(fs.readFileSync('src/memory.c','utf8').indexOf('MemoryBlock *memory_blocks'));
+const production = (withCalls?['batch', 'expand', 'call']:['batch','expand']).map(name => fs.readFileSync('src/' + name + '.c', 'utf8')
     .replace('#include "core.h"', '').replace(/^#pragma (code|data).*$/gm, '')
     .replace(/\bbank_/g, '')).join('\n');
-fs.writeFileSync('build/test-batch-language.c', `
+fs.writeFileSync(fixture, `
+#pragma heapsize(0)
+#pragma stacksize(2048)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,8 +31,9 @@ typedef struct Path { unsigned char dev; char name[17], dir[128]; unsigned char 
 typedef struct Entry { char name[17]; unsigned int blocks; unsigned char type; } Entry;
 typedef struct HostCursor { unsigned char dev,lfn,model,partitions,done,dates; } HostCursor;
 struct DirectoryEntry {char name[17];unsigned int size;unsigned char type,access,remainder;DateTime modified;};
+${memoryHeader}
 #include "../src/batch.h"
-static char batch[1025], line[LINE], working[24][128], output[2048], diagnostic[100];
+static char batchstorage[1025], *batch=batchstorage, line[LINE], working[24][128], output[2048], diagnostic[100];
 static unsigned char batching, batchstop, aborted, echoon, drive=8, errorlevel, rawline[16];
 static unsigned int batchpos, batchlen, count, yields, beeps, scans;
 static Path p1;
@@ -58,6 +65,7 @@ static char *envget(const char *name) {return !strcmp(name,"V")&&*env?env:(char 
 unsigned char clock_snapshot(DateTime *dt) {++clockreads; return clockgood;}
 void date_format(const DateTime *dt,char *out) {strcpy(out,"DATE");}
 void time_format(const DateTime *dt,char *out) {strcpy(out,"TIME");}
+void filename(const char *s,char *d);
 static unsigned char path(const char *s,Path *p) {
     if(probe_fail==1){error("Bad path");return 0;}
     const char *slash=strrchr(s,92);p->dev=p->logical=8;p->dir[0]=0;
@@ -100,9 +108,18 @@ static unsigned char location_list(unsigned char d,const char *dir) {
     strcpy(directory_entries[1].name,"A.TXT");directory_entries[1].type=16;
     strcpy(directory_entries[2].name,"B.TXT");directory_entries[2].type=20;
     strcpy(directory_entries[3].name,"D.PRG");directory_entries[3].type=17;
+    ${withCalls?'for(unsigned char i=0;i<4;++i)filename(directory_entries[i].name,directory_entries[i].name);':''}
     return 1;
 }
-${functions('rawget', 'rawset', 'uppername', 'match', 'tokenize')}
+${functions('rawget', 'rawset', 'uppername', 'filename', 'match', 'tokenize')}
+
+static struct {const char *name,*source;} scripts[5];
+static const char *loaded;
+static unsigned int filepos,fileopens;
+static int openread(const Path *p,unsigned char f){unsigned char i;for(i=0;i<5;++i)if(scripts[i].name&&!stricmp(p->name,scripts[i].name)){loaded=scripts[i].source;filepos=0;++fileopens;return 1;}error(SYSOUT_FILE_NOT_FOUND);return 0;}
+static int readio(unsigned char f,void *dst,unsigned int n){unsigned int left=strlen(loaded)-filepos;if(n>left)n=left;memcpy(dst,loaded+filepos,n);filepos+=n;return n;}
+static char io[256];
+${withCalls?arena:"int batch_return(void) {return 0;}"}
 ${production}
 static unsigned char run(const char *script) {
     strcpy(batch,script);batchlen=strlen(batch);batchpos=0;
@@ -117,6 +134,19 @@ static unsigned char run(const char *script) {
         memset(directory_entries,0x55,sizeof(directory_entries));count=0;
     }
     return !*diagnostic;
+}
+static int call_run(const char *script){
+    memory_reset();scripts[0].name="ROOT.BAT";scripts[0].source=script;filename("ROOT.BAT",p1.name);p1.dev=8;p1.dir[0]=0;
+    batching=batchdepth=batchstop=aborted=0;echoon=0;fileopens=yields=0;output[0]=diagnostic[0]=0;
+    strcpy(line,"ROOT.BAT ORIGINAL");runbatch();batch_parameters(1);
+    while(batching||batchdepth){
+        if(!batch_next())continue;if(++yields>500)return 0;
+        if(!strnicmp(line,"CALL ",5)){tokenize(line);callcmd();}
+        else if(!strncmp(line,"SET V=",6)){strcpy(env,line+6);errorlevel=0;}
+        else if(!strcmp(line,"FAIL"))errorlevel=1;
+        else {say(line);errorlevel=0;}
+    }
+    batch_release();return memory_free()==WORKSPACE_SIZE;
 }
 #define CHECK(n,c) if(!(c)){printf("FAIL %u %s\\n",n,diagnostic);return n;}
 int main(void) {
@@ -227,9 +257,52 @@ int main(void) {
     CHECK(67,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
     strcpy(batchtext,"EXIT 19");batch_begin();batching=0;
     CHECK(68,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
+    scripts[1].name="CHILD.BAT";scripts[1].source="ECHO CHILD=%1,%2,%9\\rEXIT 23\\r";
+    CHECK(69,call_run("CALL CHILD.BAT one \\"two words\\"\\rIF ERRORLEVEL 23 ECHO CODE-OK\\rECHO PARENT=%1\\rCALL CHILD AGAIN\\r")&&!*diagnostic);
+    CHECK(70,strstr(output,"ECHO CHILD=one,\\"two words\\",|")&&strstr(output,"ECHO CODE-OK|")&&strstr(output,"ECHO PARENT=ORIGINAL|")&&fileopens==2);
+    scripts[1].source="SET V=AFTER\\rFOR %%a IN (X Y) DO ECHO CHILD=%%a\\r";
+    CHECK(71,call_run("SET V=BEFORE\\rIF x==x (\\rCALL CHILD.BAT\\rECHO FROZEN=%V%\\r)\\rECHO LIVE=%V%\\rFOR %%a IN (A B) DO (\\rCALL CHILD.BAT\\rECHO PARENT=%%a\\r)\\r")&&!*diagnostic);
+    CHECK(72,strstr(output,"ECHO FROZEN=BEFORE|")&&strstr(output,"ECHO LIVE=AFTER|")&&strstr(output,"ECHO PARENT=A|")&&strstr(output,"ECHO PARENT=B|")&&fileopens==2);
+    CHECK(73,call_run("CALL MISSING.BAT\\rIF ERRORLEVEL 1 ECHO CAUGHT\\rECHO CONTINUED\\r")&&strstr(output,"ECHO CAUGHT|")&&strstr(output,"ECHO CONTINUED|"));
+    CHECK(74,call_run("CALL ROOT.BAT\\rEXIT\\r")&&!strcmp(diagnostic,SYSOUT_OUT_OF_MEMORY)&&fileopens==1);
+    scripts[1].source="IF x==x (\\r";
+    CHECK(75,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!strcmp(diagnostic,SYSOUT_SYNTAX_ERR)&&!strstr(output,"WRONG"));
+    scripts[1].source="FOR %%f IN (X Y) DO ECHO CHILD=%%f\\r";
+    CHECK(78,call_run("FOR %%f IN (*.TXT) DO (\\rCALL CHILD.BAT %%f\\rECHO PARENT=%%f\\r)\\r")&&!*diagnostic&&strstr(output,"ECHO PARENT="));
+    filename("A.TXT",text);CHECK(79,strstr(output,text));filename("C.TXT",text);CHECK(80,strstr(output,text));
+    scripts[1].source="IF x==x )\\r";
+    CHECK(76,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!strcmp(diagnostic,SYSOUT_SYNTAX_ERR)&&!strstr(output,"WRONG"));
+    memset(text,'X',300);text[300]=0;scripts[1].source=text;
+    CHECK(77,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!strcmp(diagnostic,SYSOUT_BATCH_CMD_TOO_LONG)&&!strstr(output,"WRONG"));
+    memset(batchloops,0,sizeof(batchloops));batchloops[0].active=batchloops[0].wildcard=1;batchloops[0].variable='F';
+    strcpy(batchtext,"CALL \\1F");{unsigned char native[8]={71,49,193,46,66,65,84,0};memcpy(batchloops[0].value,native,8);}
+    CHECK(81,batch_leaf(0,7));for(i=5;i<12;++i)CHECK(82,rawget(rawline,i));
+    CHECK(83,tokenize(line)&&path(args[1],&p1)&&(unsigned char)p1.name[2]==193);
+    memset(batchloops[0].value,'X',127);batchloops[0].value[127]=0;
+    CHECK(84,!batch_leaf(0,7));for(i=0;i<16;++i)CHECK(85,!rawline[i]);
     puts("PASS batch parameters, global variables, frozen blocks, conditions, labels, loops, cache replacement, CHOICE and bounded failures");
     return 0;
 }
 `);
-require('./simulator')('build/test-batch-language.c', {regional:true, subst:true});
-require('./simulator')('build/test-batch-language.c', {regional:true, subst:true, petscii:true});
+let generated=fs.readFileSync(fixture,'utf8');
+const callTests=generated.indexOf('    scripts[1].name="CHILD.BAT";');
+const finish=generated.indexOf('    puts("PASS batch parameters',callTests);
+if(withCalls){
+    const begin=generated.indexOf('    strcpy(working[1],"GAMES")');
+    generated=generated.slice(0,begin)+generated.slice(callTests);
+    generated=generated.replace('char text[1025];','static char text[1025];');
+    generated=generated.replace('strcpy(p->name,slash?slash+1:s);return 1;', 'filename(slash?slash+1:s,p->name);return 1;');
+}else{
+    generated=generated.slice(0,callTests)+generated.slice(finish);
+    const start=generated.indexOf('static int call_run('),stop=generated.indexOf('#define CHECK',start);
+    generated=generated.slice(0,start)+generated.slice(stop);
+}
+fs.writeFileSync(fixture,generated);
+require('./simulator')(fixture, {regional:true, subst:true});
+require('./simulator')(fixture, {regional:true, subst:true, petscii:true});
+if(withCalls){
+    const map=fs.readFileSync(fixture.replace(/\.c$/,'.map'),'utf8');
+    const bss=parseInt(map.match(/^([0-9a-f]+) .* : BSSEnd,/m)[1],16);
+    const stack=parseInt(map.match(/^([0-9a-f]+) .* : StackEnd,/m)[1],16);
+    require('assert')(bss<=0x8000&&stack>=0x9d00,'Fixture code/data/stack must not overlap the tested user arena');
+}

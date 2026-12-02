@@ -34,7 +34,7 @@ if (list) {
 }
 const standalone = [
     'banked-image', 'device-settings', 'subst-session', 'drive-compat', 'datetime-session', 'input-history', 'petscii-completion', 'sample-startup',
-    'editor-session', 'batch-interrupt-session', 'batch-session', 'workspace-session', 'label-id-session', 'copy-wildcards', 'overwrite-refusal', 'find-vice', 'help-session', 'cmd-hd', 'cmd-rel', 'cmd-sysinfo', 'cmd-overview', 'directories', 'dos-directories', 'partition-channels'
+    'editor-session', 'batch-interrupt-session', 'batch-session', 'batch-call-session', 'workspace-session', 'mem-modules-session', 'label-id-session', 'copy-wildcards', 'overwrite-refusal', 'find-vice', 'help-session', 'cmd-hd', 'cmd-rel', 'cmd-sysinfo', 'cmd-overview', 'directories', 'dos-directories', 'partition-channels'
 ];
 if ([...selected.values()].some(
         test => test.file === 'easyflash' || standalone.includes(test.file)) &&

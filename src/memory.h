@@ -7,26 +7,28 @@
 #define WORKSPACE_START 0x8000U
 #define WORKSPACE_END 0x9d00U
 #define WORKSPACE_SIZE (WORKSPACE_END - WORKSPACE_START)
-#define MEMORY_SLOTS 8
 #define MEMORY_BATCH 1
 #define MEMORY_NATIVE 2
 #define MEMORY_TEMP 3
 #define MEMORY_RUN 1
 #define MEMORY_WAIT 2
-#define MEMORY_NONE 255
+#define MEMORY_CONTEXT 4
 #define HIDDEN_STATE_SIZE 3903U
 typedef struct MemoryBlock {
-    unsigned int start, size, bytes;
+    struct MemoryBlock *next;
+    unsigned int size, bytes;
     char name[17];
     unsigned char kind, state;
 } MemoryBlock;
-extern MemoryBlock memory_blocks[MEMORY_SLOTS];
+extern MemoryBlock *memory_blocks;
+extern MemoryBlock *batch_image, *batch_calls;
 void memory_reset(void);
-unsigned char memory_alloc(unsigned int size, const char *name, unsigned char kind);
-void memory_release(unsigned char slot);
+MemoryBlock *memory_alloc(unsigned int size, const char *name, unsigned char kind);
+void memory_release(MemoryBlock *block);
+unsigned int memory_start(const MemoryBlock *block);
 unsigned int memory_free(void);
 unsigned int memory_largest(void);
-void memory_shrink(unsigned char slot, unsigned int size);
+void memory_shrink(MemoryBlock *block, unsigned int size);
 void batch_release(void);
 void ram_read(void *dst, const void *src, unsigned int size);
 void ram_string(char *dst, const char *src);

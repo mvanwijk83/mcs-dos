@@ -32,6 +32,7 @@ __noinline int bank_host_find(const Path *p);
 __noinline unsigned char bank_softiec_list(const Path *p, HostRecord *records, unsigned char count, char *names);
 __noinline unsigned char bank_path(const char *s, Path *p);
 __noinline int bank_preparewrite(const Path *p);
+__noinline int bank_batch_return(void);
 __noinline int bank_copyfile(unsigned char moving);
 __noinline int bank_openwrite(const Path *p, unsigned char type);
 __noinline int bank_deletable(const Path *p);
@@ -44,6 +45,7 @@ ${gate('host_find')}
 ${gate('softiec_list')}
 ${gate('path')}
 ${gate('preparewrite')}
+${gate('batch_return')}
 ${gate('copyfile')}
 ${gate('openwrite')}
 ${gate('deletable')}
@@ -89,6 +91,7 @@ __noinline unsigned char bank_path(const char *s, Path *p) {
     p->dev = 22;
     return 1;
 }
+__noinline int bank_batch_return(void) {if(BANK_CURRENT!=BANK_CALL)failed=35;return writeanswer;}
 __noinline int bank_preparewrite(const Path *p) {
     if (BANK_CURRENT != BANK_FILEMGMT || p->dev != 29) failed = 19;
     return writeanswer;
@@ -130,11 +133,13 @@ int main(void) {
             for (k = 0; k < 100; ++k) editcmd();
             p.dev = 29;
             writeanswer = 0;
+            if (batch_return()) return 36;
             if (preparewrite(&p)) return 20;
             if (copyfile(1)) return 23;
             if (openwrite(&p,73) || deletable(&p)) return 28;
             if (output_append() || makedisk_title(text,text+2,&title)) return 33;
             writeanswer = 1;
+            if (!batch_return()) return 37;
             if (!preparewrite(&p)) return 21;
             if (!copyfile(1)) return 24;
             if (!openwrite(&p,73) || !deletable(&p)) return 29;

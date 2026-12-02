@@ -7,12 +7,13 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     const address = name => parseInt(map.match(new RegExp(
         '^([0-9a-f]+) - [0-9a-f]+ : '+name+',','m'))[1],16);
     async function blocks() {
-        const data = await memory(address('memory_blocks'),address('memory_blocks')+199);
-        const result=[];
-        for(let i=0;i<8;i++) {
-            const p=i*25, size=data[p+2]|data[p+3]<<8;
-            if(size) result.push({start:data[p]|data[p+1]<<8,size,
-                bytes:data[p+4]|data[p+5]<<8,name:Buffer.from(data.slice(p+6,p+23)).toString('latin1').split('\0')[0]});
+        const head=await memory(address('memory_blocks'),address('memory_blocks')+1);
+        let p=head[0]|head[1]<<8; const result=[];
+        while(p) {
+            const data=await memory(p,p+24),size=data[2]|data[3]<<8;
+            result.push({start:p+25-size,size,bytes:data[4]|data[5]<<8,
+                name:Buffer.from(data.slice(6,23)).toString('latin1').split('\0')[0]});
+            p=data[0]|data[1]<<8;
         }
         return result;
     }
@@ -23,8 +24,8 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
         'exit.bat':'@echo off\rexit 17\recho WRONG\r',
         'error.bat':'@echo off\rif x==x (\r',
         'stop.bat':'@echo off\rpause WORKSPACE-STOP\recho WRONG\r',
-        'full.bat': 'REM\r'.repeat(Math.floor((layout.freeRam-1)/4))+
-            ' '.repeat((layout.freeRam-1)%4),
+        'full.bat': 'REM\r'.repeat(Math.floor((layout.freeRam-31)/4))+
+            ' '.repeat((layout.freeRam-31)%4),
         'oom.bat': 'x'.repeat(layout.freeRam)
     };
     await command('detach 8');
@@ -37,20 +38,20 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     await command(`attach "${disk}" 8`);
     await enter('nlsfunc US');
     let text=await enter('mem');
-    assert(text.includes(layout.freeRam.toLocaleString('en-US').padEnd(6)+' bytes free'),text);
+    assert(text.includes(layout.freeRam.toLocaleString('en-US').padStart(8)+' bytes free'),text);
     await keys('large.bat\\x0d');
     await until(s=>s.includes('WORKSPACE-PAUSED'));
     const active=await blocks();
     assert.equal(active.length,1);
-    assert.equal(active[0].size,body.length+1);
+    assert.equal(active[0].size,body.length+31);
     assert.equal(active[0].bytes,body.length);
-    assert.equal(active[0].start,layout.workspace.end-body.length-1);
-    assert.equal((await memory(active[0].start+body.length))[0],0);
+    assert.equal(active[0].start,layout.workspace.end-body.length-31);
+    assert.equal((await memory(active[0].start+5+body.length))[0],0);
     await keys('\\x20');
     await until(s=>s.endsWith('8:\\>'));
     assert.deepEqual(await blocks(),[],'EOF releases source');
     text=await enter('type 0:alloc.txt');
-    assert(text.includes('LARGE.BAT') && text.includes('wait'),text);
+    assert(text.includes('LARGE.BAT') && text.includes('run'),text);
     const first='$'+active[0].start.toString(16).toUpperCase();
     const last='$'+(layout.workspace.end-1).toString(16).toUpperCase();
     assert(text.includes(first+' '+last),text);
@@ -65,6 +66,6 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     assert.deepEqual(await blocks(),[],'STOP releases source');
     text=await enter('mem /c');
     assert(text.includes('Modules using memory:\n\nStart End') && text.includes('None\n\nMemory summary:\n\n'),text);
-    assert(!text.includes('LARGE.BAT') && text.includes(layout.freeRam.toLocaleString('en-US').padEnd(6)+' bytes free'),text);
+    assert(!text.includes('LARGE.BAT') && text.includes(layout.freeRam.toLocaleString('en-US').padStart(8)+' bytes free'),text);
     console.log('PASS contiguous workspace, large/exact-fit/OOM batches, MEM /C, flash output and allocation cleanup');
 }).catch(error=>{console.error(error);process.exitCode=1;});

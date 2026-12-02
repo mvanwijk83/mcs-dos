@@ -8,8 +8,8 @@ char batchtext[BATCHTEXT + 1];
 unsigned char batchraw[(BATCHTEXT + 7) / 8];
 unsigned char batchparam[10], batchdepth, batchio;
 BatchFrame batchframes[BATCHDEPTH];
-#pragma bss(bss)
 char batchargs[LINE];
+#pragma bss(bss)
 BatchLoop batchloops[BATCHLOOPS];
 
 static unsigned int spaces(unsigned int p, unsigned int end)
@@ -125,7 +125,8 @@ __noinline void bank_batch_begin(void)
 }
 
 /* Read a complete logical statement before expanding any of it. A block's
- * environment values are consequently frozen until that statement finishes. */
+ * environment values are consequently frozen until that statement finishes.
+ * Return 0 for EOF, 1 for a statement, and 2 for a fatal error. */
 static unsigned char load_statement(void)
 {
     unsigned int start, n, depth;
@@ -165,16 +166,24 @@ static unsigned char load_statement(void)
             if (!quote && !c) {
                 if (ch == '(') ++depth;
                 if (ch == ')') {
-                    if (!depth) return batch_error(SYSOUT_SYNTAX_ERR);
+                    if (!depth) {
+                        batch_error(SYSOUT_SYNTAX_ERR);
+                        return 2;
+                    }
                     --depth;
                 }
             }
             if ((ch == 13 || ch == 10) && !depth) break;
         }
         n = batchpos - start;
-        if (depth || quote) return batch_error(SYSOUT_SYNTAX_ERR);
-        if (!shell_expand(batch + start, n, batchtext, sizeof(batchtext)))
-            return batch_error(SYSOUT_BATCH_CMD_TOO_LONG);
+        if (depth || quote) {
+            batch_error(SYSOUT_SYNTAX_ERR);
+            return 2;
+        }
+        if (!shell_expand(batch + start, n, batchtext, sizeof(batchtext))) {
+            batch_error(SYSOUT_BATCH_CMD_TOO_LONG);
+            return 2;
+        }
         bank_batch_begin();
         return 1;
     }
@@ -404,7 +413,12 @@ __noinline unsigned char bank_batch_next(void)
     unsigned char quote, c, value, quiet, result;
     while (1) {
         if (!batchdepth) {
-            if (!batching || !load_statement()) return 0;
+            if (!batching) return 0;
+            result = load_statement();
+            if (result != 1) {
+                if (!result && batch_return()) continue;
+                return 0;
+            }
         }
         if (stop()) { batchcheck(); if (!batching) { batchdepth = 0; return 0; } }
         f = &batchframes[batchdepth - 1];
@@ -464,6 +478,7 @@ __noinline unsigned char bank_batch_next(void)
             if (next < end && (!number(&next, end, &value) || next != end))
                 return batch_error(SYSOUT_SYNTAX_ERR);
             if (spaces(p + 4, end) < end) errorlevel = value;
+            if (batch_return()) continue;
             batching = batchdepth = 0;
             memset(batchloops, 0, sizeof(batchloops));
             return 0;

@@ -101,7 +101,7 @@ const char *const commands[] = {
     "PRINT", "REM",    "REN",    "RUN",    "TYPE",  "VOL",      "VER",      "SET",
     "REBOOT", "ATTRIB", "FIND", "DISKINIT", "TAPECOPY", "SYSINFO", "KEY", "CD",
     "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK", "DATE", "TIME", "NLSFUNC",
-    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT"};
+    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL"};
 
 /* Clear the screen and reset the shell cursor to its top-left corner. */
 void clear(void)
@@ -759,42 +759,6 @@ const char *typename(unsigned char t)
     }
 }
 
-/* Reserve the largest workspace gap, load transactionally, then retain only
- * the source and terminator. A failed load never leaves an allocation behind. */
-#pragma code(volume_code)
-#pragma data(volume_data)
-__noinline void bank_runbatch(void)
-{
-    int n, extra;
-    unsigned int capacity;
-    if (batching) {
-        error(SYSOUT_NESTED_BATCH);
-        return;
-    }
-    if (!openread(&p1, 2)) return;
-    capacity = memory_largest();
-    if (!capacity || !batch_allocate(capacity, p1.name)) {
-        channel_close(2);
-        error(SYSOUT_OUT_OF_MEMORY);
-        return;
-    }
-    n = readio(2, batch, capacity - 1);
-    extra = n == capacity - 1 ? readio(2, io, 1) : 0;
-    channel_close(2);
-    if (n < 0 || extra) {
-        batch_release();
-        error(n < 0 || extra < 0 ? SYS_BATCH_TOO_LARGE_OR_UNREADABLE : SYSOUT_OUT_OF_MEMORY);
-        return;
-    }
-    batchlen = n;
-    batch[batchlen] = 0;
-    batch_commit(batchlen);
-    batchpos = 0;
-    batchstop = 0;
-    batch_reset();
-    batching = 1;
-}
-
 #pragma code(hostdir_code)
 #pragma data(hostdir_data)
 /* Shared SID implementation for BEEP and CHOICE's invalid-key warning. */
@@ -823,6 +787,15 @@ static unsigned int freememory(void)
     return memory_free();
 }
 
+/* Right-align RAM counts with two spaces before the widest formatted value. */
+static char *memory_amount(unsigned long bytes, unsigned char width)
+{
+    char *value = decimal(bytes);
+    unsigned char length = strlen(value);
+    while (length++ < width) outc(' ');
+    return value;
+}
+
 static void memory_address(unsigned int value, char *text)
 {
     unsigned char i = 5;
@@ -836,39 +809,35 @@ static void memory_address(unsigned int value, char *text)
 
 static void memory_listing(void)
 {
-    unsigned int address = WORKSPACE_START, next;
-    unsigned char i, slot, listed = 0;
+    MemoryBlock *block;
+    unsigned int address;
+    unsigned char listed = 0;
     char name[17], first[6], last[6];
-    outs("Start End    Bytes Name             Stat");
+    outs(SYSOUT_MEM_COLUMNS);
     if (redirected || ox) newline();
-    outs("----- ----- ------ ---------------- ----");
+    outs(SYSOUT_MEM_RULE);
     if (redirected || ox) newline();
-    for (;;) {
-        next = WORKSPACE_END;
-        slot = MEMORY_NONE;
-        for (i = 0; i < MEMORY_SLOTS; ++i)
-            if (memory_blocks[i].size && memory_blocks[i].start >= address &&
-                memory_blocks[i].start < next) {
-                next = memory_blocks[i].start;
-                slot = i;
-            }
-        if (slot == MEMORY_NONE) break;
+    for (block = memory_blocks; block; block = block->next) {
         listed = 1;
-        uppername(memory_blocks[slot].name, name);
-        memory_address(next, first);
-        memory_address(next + memory_blocks[slot].size - 1, last);
-        print("%s %s %6s %-16s %s", first, last,
-            decimal(memory_blocks[slot].size), name,
-            memory_blocks[slot].state == MEMORY_RUN ? "run" : "wait");
+        address = memory_start(block);
+        if (block->kind == MEMORY_BATCH || block->kind == MEMORY_NATIVE)
+            uppername(block->name, name);
+        else
+            strcpy(name, block->name);
+        memory_address(address, first);
+        memory_address(address + block->size - 1, last);
+        print(SYSOUT_MEM_MODULE, first, last, decimal(block->size), name,
+            block->kind == MEMORY_CONTEXT ? "" :
+            block == batch_image || block->state == MEMORY_RUN ? SYSOUT_MEM_RUN : SYSOUT_MEM_WAIT);
         if (redirected || ox) newline();
-        address = next + memory_blocks[slot].size;
     }
-    if (!listed) outs("None\n");
+    if (!listed) outs(SYSOUT_MEM_NONE);
 }
 
 __noinline void bank_memcmd(void)
 {
     unsigned long reserved;
+    unsigned char width;
     unsigned int shell = WORKSPACE_START - 0x0801U + 0xa000U - WORKSPACE_END +
         EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History);
     unsigned int used = WORKSPACE_SIZE - freememory();
@@ -877,20 +846,22 @@ __noinline void bank_memcmd(void)
         return;
     }
     if (argc == 2) {
-        outs("Modules using memory:\n\n");
+        outs(SYSOUT_MEM_MODULES);
         memory_listing();
         newline();
-        outs("Memory summary:\n\n");
+        outs(SYSOUT_MEM_SUMMARY);
     }
     reserved = 65536UL - shell - SHELL_STACK_SIZE - WORKSPACE_SIZE -
         (8192U - HIDDEN_STATE_SIZE);
-    print(SYSOUT_MEM_TOTAL, decimal(65536UL));
-    print(SYSOUT_MEM_SHELL, decimal(shell));
-    print(SYSOUT_MEM_STACK, decimal(SHELL_STACK_SIZE));
-    print(SYSOUT_MEM_ROM_WINDOW, decimal(8192U - HIDDEN_STATE_SIZE));
-    print(SYSOUT_MEM_SYSTEM, decimal(reserved));
-    print(SYSOUT_MEM_ALLOCATED, decimal(used));
-    print(SYSOUT_MEM_FREE, decimal(freememory()));
+    width = strlen(decimal(65536UL)) + 2;
+    print(SYSOUT_MEM_TOTAL, memory_amount(65536UL, width));
+    print(SYSOUT_MEM_SHELL, memory_amount(shell, width));
+    print(SYSOUT_MEM_STACK, memory_amount(SHELL_STACK_SIZE, width));
+    /* This shared address window also covers RAM already counted in shell. */
+    print(SYSOUT_MEM_ROM_WINDOW, memory_amount(8192U, width));
+    print(SYSOUT_MEM_SYSTEM, memory_amount(reserved, width));
+    print(SYSOUT_MEM_ALLOCATED, memory_amount(used, width));
+    print(SYSOUT_MEM_FREE, memory_amount(freememory(), width));
 }
 
 /* Validate and dispatch one command using the shared argument and path workspaces.
@@ -1000,7 +971,14 @@ __noinline void bank_executecommand(char *s)
             help(id);
             return;
         }
+    /* Idle images must not hide edits or media changes. */
+    if (id == 1 || id == 3 || id == 4 || id == 6 || id == 8 || id == 10 || id == 12 || id == 14 ||
+        id == 18 || id == 25 || id == 27 || id == 28 || (id >= 32 && id <= 36))
+        batch_cache_clear();
     switch (id) {
+    case 49:
+        callcmd();
+        break;
     case 47:
         args[0][0] = 0;
         choicecmd(args[0]);

@@ -1198,7 +1198,7 @@ __noinline unsigned char directory_read(char f, struct DirectoryEntry *e)
 __noinline void bank_runbatch(void);
 __noinline void runbatch(void)
 {
-    BANK_PUSH(BANK_VOLUME);
+    BANK_PUSH(BANK_CALL);
     bank_runbatch();
     BANK_POP();
 }
@@ -1268,6 +1268,7 @@ __noinline int output_append(void)
 __noinline unsigned char bank_output_open(unsigned char kind, unsigned char append);
 __noinline unsigned char output_open(unsigned char kind, unsigned char append)
 {
+    if (kind == OUTPUT_FILE) batch_cache_clear();
     BANK_PUSH(BANK_TRANSFER);
     unsigned char result = bank_output_open(kind, append);
     BANK_POP();
@@ -1489,5 +1490,30 @@ __noinline void settingscmd(unsigned char kind, const char *s)
 {
     BANK_PUSH(BANK_STORAGE);
     bank_settingscmd(kind, s);
+    BANK_POP();
+}
+
+__noinline void bank_callcmd(void);
+__noinline void callcmd(void)
+{
+    BANK_PUSH(BANK_CALL);
+    bank_callcmd();
+    BANK_POP();
+}
+
+__noinline int bank_batch_return(void);
+__noinline int batch_return(void)
+{
+    BANK_PUSH(BANK_CALL);
+    int result = bank_batch_return();
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_batch_cache_clear(void);
+__noinline void batch_cache_clear(void)
+{
+    BANK_PUSH(BANK_CALL);
+    bank_batch_cache_clear();
     BANK_POP();
 }

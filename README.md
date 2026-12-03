@@ -39,7 +39,8 @@ this was made for fun and novelty.
 * Customizable shell including prompts, colors and custom character sets.
 
 EDIT checks available space before saving when the destination reports it,
-including space reclaimed by replacing the existing file. At
+including space reclaimed by replacing the existing file. Declining overwrite
+returns to the filename prompt to save under another name. At
 `Disk full. Continue editing (Y/N)?`, Y preserves the document and cursor;
 N exits without writing. If capacity is unknown, EDIT attempts the save.
 `Write failure. (R)etry or (Q)uit?` offers a fresh save attempt or exits to

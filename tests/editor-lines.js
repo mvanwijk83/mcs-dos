@@ -27,9 +27,10 @@ static unsigned char io[256], cachevalid, editprompt, errors, badwrite, crlf, fa
 static unsigned int source_rows, readpos, writepos, measured;
 static unsigned char errorlevel, copysuppress, opens, closes, frames, prompts;
 static unsigned char answer = 1, failure, attempts, retrykey = 'Q';
+static unsigned char names, inputs, declines = 1, probes, fullnew;
 static int space = -1;
 #define CH_STOP 3
-static int editspace(const Path *p, unsigned int bytes) { measured = bytes; return space; }
+static int editspace(const Path *p, unsigned int bytes) { ++probes; measured = bytes; return fullnew && !strcmp(p->name, "OTHER") ? 0 : space; }
 static int getch(void) { ++prompts; return retrykey; }
 static void editframe(void) { ++frames; }
 static char line[128];
@@ -56,12 +57,18 @@ static int yesno(const char *s) { return !strcmp(s, SYSOUT_EDIT_DISK_FULL) ? ful
 static void editstatus(void) {}
 static void editsaving(void) {}
 static void outs(const char *s) {}
-static int input(char *s, unsigned int n, unsigned char m) { return 0; }
-static int editpath(const char *s) { return 1; }
+static int input(char *s, unsigned int n, unsigned char m) {
+    ++inputs;
+    if (!names) return 0;
+    --names;
+    strcpy(s, names ? "EXISTING" : "OTHER");
+    return 1;
+}
+static int editpath(const char *s) { strcpy(p1.name, s); return 1; }
 static int preparewrite(const Path *p) {
     ++attempts;
     if (failure == 4 && attempts == 1) { errorlevel = 1; return 0; }
-    if (failure == 5) return 0;
+    if (failure == 5 && attempts <= declines) return 0;
     return 1;
 }
 static int openwrite(const Path *p, unsigned char t) {
@@ -186,8 +193,19 @@ int main(void)
     if (editsave() || attempts != 1 || frames != 1 || prompts != 1 || !row(0, 'A')) return 58;
     failure = 5; attempts = opens = frames = prompts = 0;
     if (editsave() || opens || frames || prompts) return 59;
+    /* Decline two replacements, then save as a new name without losing text. */
+    strcpy(p1.name, "TEST"); declines = names = 2;
+    attempts = opens = inputs = probes = 0;
+    if (editsave() || attempts != 3 || opens != 1 || inputs != 2 || probes != 3 ||
+        strcmp(p1.name, "OTHER") || measured != 8 * 41 || writepos != 8 * 41 ||
+        !row(0, 'A') || badwrite || errorlevel || copysuppress) return 61;
+    /* A new filename receives its own space check before any write. */
+    strcpy(p1.name, "TEST"); declines = names = fullnew = fullanswer = 1;
+    attempts = opens = inputs = probes = 0;
+    if (!editsave() || attempts != 1 || opens || inputs != 1 || probes != 2 ||
+        strcmp(p1.name, "OTHER") || measured != 8 * 41 || !row(0, 'A')) return 62;
     return 0;
 }`;
 fs.writeFileSync('build/test-editor-lines.c', code);
 require('./simulator')('build/test-editor-lines.c');
-console.log('PASS editor overflow, insertion, batch memory, full-capacity/CRLF load and exact saves, overflow/read failure cleanup and viewport/PETSCII rendering, full-disk continuation and save retries');
+console.log('PASS editor overflow, insertion, batch memory, full-capacity/CRLF load and exact saves, overflow/read failure cleanup and viewport/PETSCII rendering, full-disk continuation, save retries and overwrite-to-save-as');

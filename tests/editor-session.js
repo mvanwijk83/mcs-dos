@@ -73,6 +73,25 @@ require('./shell')('editor-session', async session => {
     await keys('\\x03y', 1500);
     assert.equal((await screen())[24], 'Overwrite existing file (Y/N)?');
     await keys('n');
+    assert.equal((await screen())[24], 'File name:');
+    // Another existing name must ask again; a new name saves the same document.
+    await keys('abcdefghijklmnop\\x0d', 1800);
+    await session.until(s => s.includes(messages.SYSOUT_OVERWRITE_FILE));
+    await keys('n');
+    assert.equal((await screen())[24], 'File name:');
+    await keys('renamed.seq\\x0d', 2200);
+    await session.until(s => s.endsWith('8:\\>'));
+    await keys('edit renamed.seq\\x0d', 1800);
+    assert.equal((await screen())[1], 'xaved document');
+    await keys('\\x03n');
+    await keys('edit abcdefghijklmnop\\x0d', 1800);
+    assert.equal((await screen())[1], 'saved document', 'declining overwrite preserves the original');
+    await keys('\\x03y', 1800);
+    await session.until(s => s.includes(messages.SYSOUT_OVERWRITE_FILE));
+    await keys('n');
+    assert.equal((await screen())[24], 'File name:');
+    await keys('\\x03'); // Cancel the reused save-as prompt.
+    await session.until(s => s.endsWith('8:\\>'));
     await keys('edit\\x0d');
     await keys('hello\\x03y');
     out = await keys('bad,name\\x0d');
@@ -155,6 +174,7 @@ require('./shell')('editor-session', async session => {
     const entries = files(session.disk);
     lines[100] = 'zow101';
     assert.deepEqual(entries.get('LONG.SEQ').data, encoded(lines.join('\r') + '\r'));
+    assert.deepEqual(entries.get('RENAMED.SEQ').data, encoded('xaved document\r'));
     assert(!entries.has('CON') && !entries.has('PRN') && !entries.has('NUL'));
     // Fill the disposable disk to exercise the real drive's capacity footer.
     const image = fs.readFileSync(session.disk), bam = 17 * 21 * 256;

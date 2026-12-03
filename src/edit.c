@@ -348,6 +348,7 @@ static __noinline unsigned char editsave(void)
     editprompt = 1;
     if (!yesno(SYSOUT_SAVE_CHANGES))
         return 0;
+saveas:
     if (!p1.name[0]) {
         bank_editstatus();
         outs(SYSOUT_FILE_NAME);
@@ -359,6 +360,7 @@ static __noinline unsigned char editsave(void)
             error(SYSOUT_INVALID_FILE_NAME);
         return 0;
     }
+    bytes = 0;
     last = editrows;
     while (last) {
         ram_read(text, editrow(last - 1), 40);
@@ -386,8 +388,12 @@ static __noinline unsigned char editsave(void)
             copysuppress = 1;
         n = preparewrite(&p1);
         copysuppress = suppress;
-        if (!n && !errorlevel)
-            return 0; /* The user declined replacement. */
+        if (!n && !errorlevel) {
+            /* Declining replacement enters the existing save-as flow. */
+            p1.name[0] = 0;
+            approved = 0;
+            goto saveas;
+        }
         if (n) {
             approved = 1;
             if (openwrite(&p1, CBM_T_SEQ)) {

@@ -156,8 +156,58 @@ require('./shell')('editor-session', async session => {
     lines[100] = 'zow101';
     assert.deepEqual(entries.get('LONG.SEQ').data, encoded(lines.join('\r') + '\r'));
     assert(!entries.has('CON') && !entries.has('PRN') && !entries.has('NUL'));
+    // Fill the disposable disk to exercise the real drive's capacity footer.
+    const image = fs.readFileSync(session.disk), bam = 17 * 21 * 256;
+    let free = 0;
+    for (let t = 1; t <= 35; ++t) if (t !== 18) free += image[bam + 4 * t];
+    fs.writeFileSync('build/editor-filler.seq', Buffer.alloc(free * 254, 65));
+    execFileSync(tool('vice', 'c1541'),
+        ['-attach', session.disk, '-write', 'build/editor-filler.seq', 'filler,s'],
+        {stdio: 'pipe', windowsHide: true});
+    await command('attach "' + session.disk + '" 8');
+    await keys('edit nofit.seq\\x0d', 1800);
+    await keys('x\\x03y', 1800);
+    await session.until(s => s.includes('Disk full. Continue editing (Y/N)?'));
+    await keys('n');
+    await session.until(s => s.endsWith('8:\\>'));
+    await keys('edit long.seq\\x0d', 1800);
+    await moveToRow(101);
+    for (let i = 0; i < 6; ++i) await keys('z'.repeat(40));
+    await session.until(s => s.split('\n')[24]?.startsWith(' Ln107 Col01'));
+    await keys('\\x03y', 1800);
+    await session.until(s => s.includes('Disk full. Continue editing (Y/N)?'));
+    await keys('y');
+    status((await screen())[24], 'Ln107 Col01');
+    assert.equal((await screen())[22], 'z'.repeat(40));
+    assert((await memory(0xd828, 0xdbbf)).every(v => (v & 15) === 15));
+    // Free space, but leave the drive empty for the next save attempt.
+    await command('detach 8');
+    assert(!files(session.disk).has('NOFIT.SEQ'));
+    assert.deepEqual(files(session.disk).get('LONG.SEQ').data, entries.get('LONG.SEQ').data,
+        'preflight refusal must not scratch or partially overwrite the original');
+    execFileSync(tool('vice', 'c1541'), ['-attach', session.disk, '-delete', 'filler'],
+        {stdio: 'pipe', windowsHide: true});
+    await keys('\\x03y', 1800);
+    await session.until(s => s.includes('Write failure. (R)etry or (Q)uit?'));
+    await command('attach "' + session.disk + '" 8');
+    await keys('r', 1800);
+    await session.until(s => s.includes(messages.SYSOUT_OVERWRITE_FILE));
+    await keys('y', 2500);
+    await session.until(s => s.endsWith('8:\\>'));
+    await command('detach 8');
+    for (let i = 100; i < 106; ++i) lines[i] = 'z'.repeat(40);
+    assert.deepEqual(files(session.disk).get('LONG.SEQ').data, encoded(lines.join('\r') + '\r'));
+    await command('attach "' + session.disk + '" 8');
+    await keys('edit quit.seq\\x0d', 1800);
+    await keys('unsaved');
+    await command('detach 8');
+    await keys('\\x03y', 1800);
+    await session.until(s => s.includes('Write failure. (R)etry or (Q)uit?'));
+    await keys('q');
+    await session.until(s => s.endsWith('8:\\>'));
+    assert(!(await session.enter('mem /c')).includes('EDIT'));
     console.log(
-        'PASS editor theme, title/status bars, vertical scrolling, shell/IRQ restoration, save/reload and error paths');
+        'PASS editor theme, title/status bars, vertical scrolling, shell/IRQ restoration, save/reload, disk-full continuation and write-failure retry/quit');
 }).catch(error => {
     console.error(error);
     process.exitCode = 1;

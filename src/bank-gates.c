@@ -1521,4 +1521,13 @@ __noinline void batch_cache_clear(void)
     BANK_POP();
 }
 
+__noinline int bank_editspace(const Path *p, unsigned int bytes);
+__noinline int editspace(const Path *p, unsigned int bytes)
+{
+    BANK_PUSH(BANK_VOLUME);
+    int result = bank_editspace(p, bytes);
+    BANK_POP();
+    return result;
+}
+
 #pragma optimize(pop)

@@ -95,6 +95,8 @@
 #define SYSOUT_UNTITLED "Untitled"
 #define SYSOUT_RUN_STOP_QUIT "RUN/STOP:quit"
 #define SYSOUT_SAVE_CHANGES "Save changes"
+#define SYSOUT_EDIT_DISK_FULL "Disk full. Continue editing"
+#define SYSOUT_EDIT_WRITE_FAILURE "Write failure. (R)etry or (Q)uit?"
 #define SYSOUT_FILE_NAME "File name: "
 /* File display, search, launch and help */
 #define SYSOUT_SYNTAX_PRINT "Syntax: PRINT filename [4:|5:|LPT1|LPT2]"

@@ -233,6 +233,8 @@ void copycmd(unsigned char moving);
 void typecmd(unsigned char printer);
 void findcmd(void);
 void editcmd(void);
+/* 1: fits, 0: insufficient space, -1: capacity unknown. */
+int editspace(const Path *p, unsigned int bytes);
 void runbatch(void);
 void runcmd(unsigned char implicit);
 void keycmd(const char *s);

@@ -310,30 +310,55 @@ static __noinline unsigned char editload(void)
     return 1;
 }
 
-/* Confirm and save trimmed rows with CR endings, including rows outside the viewport. */
-static __noinline void editsave(void)
+/* Repaint after a prompt or a device error cleared the screen. */
+static __noinline void editframe(void)
 {
-    unsigned int last, filled, row;
-    unsigned char r, end;
+    screen_reverse(0);
+    textcolor(fg);
+    clear();
+    bank_renderedit();
+    screen_reverse(1);
+    /* Petmate screen code 100 rails flank a 16-cell reverse title. */
+    memset((void *)screenbase, 100, 40);
+    memset((void *)(screenbase + 12), 160, 16);
+    if (p1.name[0])
+        uppername(p1.name, statusbuf);
+    else
+        strcpy(statusbuf, SYSOUT_UNTITLED);
+    gotoxy((40 - strlen(statusbuf)) / 2, 0);
+    screen_puts(statusbuf);
+    bank_editstatus();
+    outs(SYSOUT_EDIT_INITIAL_POS);
+    ox = 26;
+    outs(SYSOUT_RUN_STOP_QUIT);
+    POKE(screenbase + 984, 221);
+    editposition(1, 1);
+    screen_reverse(0);
+    textcolor(fg);
+}
+
+/* Save trimmed rows with CR endings, including rows outside the viewport.
+ * Return nonzero only when the user chooses to continue editing. */
+static __noinline unsigned char editsave(void)
+{
+    unsigned int last, filled, row, bytes = 0;
+    unsigned char r, end, approved = 0, suppress;
     int n;
     char text[40];
     editprompt = 1;
     if (!yesno(SYSOUT_SAVE_CHANGES))
-        return;
+        return 0;
     if (!p1.name[0]) {
         bank_editstatus();
         outs(SYSOUT_FILE_NAME);
         if (!input(line, LINE, 0) || !editpath(line) || !p1.name[0])
-            return;
+            return 0;
     }
     if (reserved_device(p1.name)) {
         if (yesno(SYSOUT_OVERWRITE_FILE))
             error(SYSOUT_INVALID_FILE_NAME);
-        return;
+        return 0;
     }
-    bank_editsaving();
-    if (!preparewrite(&p1) || !openwrite(&p1, CBM_T_SEQ))
-        return;
     last = editrows;
     while (last) {
         ram_read(text, editrow(last - 1), 40);
@@ -343,31 +368,72 @@ static __noinline void editsave(void)
             break;
         --last;
     }
-    /* Keep the existing trimmed-line/CR format, batching serial writes. */
-    n = 1;
-    filled = 0;
     for (row = 0; row < last; ++row) {
         ram_read(text, editrow(row), 40);
         end = 40;
         while (end && text[end - 1] == ' ')
             --end;
-        if (filled + end + 1 > sizeof(io)) {
-            if (channel_write(3, io, filled) != (int)filled) {
-                n = -1;
-                break;
-            }
-            filled = 0;
-        }
-        memcpy(io + filled, text, end);
-        filled += end;
-        io[filled++] = 13;
+        bytes += end + 1;
     }
-    if (n >= 0 && filled && channel_write(3, io, filled) != (int)filled)
-        n = -1;
-    channel_close(3);
-    cachevalid = 0;
-    if (diskstatus(p1.dev, 1) < 20 && n < 0)
-        error(SYSOUT_WRITE_FAULT_ERR);
+    if (editspace(&p1, bytes) == 0)
+        return yesno(SYSOUT_EDIT_DISK_FULL);
+    for (;;) {
+        errorlevel = 0;
+        editprompt = 1;
+        bank_editsaving();
+        suppress = copysuppress;
+        if (approved)
+            copysuppress = 1;
+        n = preparewrite(&p1);
+        copysuppress = suppress;
+        if (!n && !errorlevel)
+            return 0; /* The user declined replacement. */
+        if (n) {
+            approved = 1;
+            if (openwrite(&p1, CBM_T_SEQ)) {
+                /* Keep the existing trimmed-line/CR format, batching serial writes. */
+                n = 1;
+                filled = 0;
+                for (row = 0; row < last; ++row) {
+                    ram_read(text, editrow(row), 40);
+                    end = 40;
+                    while (end && text[end - 1] == ' ')
+                        --end;
+                    if (filled + end + 1 > sizeof(io)) {
+                        if (channel_write(3, io, filled) != (int)filled) {
+                            n = -1;
+                            break;
+                        }
+                        filled = 0;
+                    }
+                    memcpy(io + filled, text, end);
+                    filled += end;
+                    io[filled++] = 13;
+                }
+                if (n >= 0 && filled && channel_write(3, io, filled) != (int)filled)
+                    n = -1;
+                channel_close(3);
+                cachevalid = 0;
+                if (diskstatus(p1.dev, 1) < 20) {
+                    if (n >= 0) {
+                        errorlevel = 0;
+                        return 0;
+                    }
+                    error(SYSOUT_WRITE_FAULT_ERR);
+                }
+            }
+        }
+        editframe();
+        editprompt = 1;
+        bank_editstatus();
+        outs(SYSOUT_EDIT_WRITE_FAILURE);
+        do {
+            r = toupper(getch());
+        } while (r != 'R' && r != 'Q' && r != CH_STOP);
+        if (r != 'R')
+            return 0;
+        /* Reopen and serialize from byte zero, replacing any partial copy. */
+    }
 }
 
 /* Run EDIT: load bounded text, handle editing keys, and save only after confirmation. */
@@ -400,29 +466,10 @@ __noinline void bank_editcmd(void)
     fg = 15;
     bg = bd = 6;
     colors();
-    clear();
-    bank_renderedit();
     x = y = 0;
     textcursor(0);
     caret_init();
-    screen_reverse(1);
-    /* Petmate screen code 100 rails flank a 16-cell reverse title. */
-    memset((void *)screenbase, 100, 40);
-    memset((void *)(screenbase + 12), 160, 16);
-    if (p1.name[0])
-        uppername(p1.name, statusbuf);
-    else
-        strcpy(statusbuf, SYSOUT_UNTITLED);
-    gotoxy((40 - strlen(statusbuf)) / 2, 0);
-    screen_puts(statusbuf);
-    bank_editstatus();
-    outs(SYSOUT_EDIT_INITIAL_POS);
-    ox = 26;
-    outs(SYSOUT_RUN_STOP_QUIT);
-    POKE(screenbase + 984, 221);
-    editposition(1, 1);
-    screen_reverse(0);
-    textcolor(fg);
+    editframe();
     for (;;) {
         caret_show(x, y - editview + 1);
         visible = 1;
@@ -454,8 +501,14 @@ __noinline void bank_editcmd(void)
         idx = x;
         ram_read(text, editrow(y), 40);
         redraw = 0;
-        if (c == CH_STOP)
-            break;
+        if (c == CH_STOP) {
+            if (!editsave())
+                break;
+            editprompt = 0;
+            editframe();
+            editposition(y + 1, x + 1);
+            continue;
+        }
         oldx = x;
         oldy = y;
         if (c == CH_CURS_LEFT) {
@@ -529,7 +582,6 @@ __noinline void bank_editcmd(void)
             editposition(y + 1, x + 1);
     }
     caret_hide();
-    editsave();
     if (editextra)
         memory_release(editextra);
     fg = savefg;

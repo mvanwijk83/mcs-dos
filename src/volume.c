@@ -4,6 +4,53 @@
 #pragma code(volume_code)
 #pragma data(volume_data)
 
+__noinline unsigned char bank_directory_open(char f, char d);
+__noinline unsigned char bank_directory_read(char f, struct DirectoryEntry *e);
+
+/* Probe capacity without replacing the directory cache: EDIT owns workspace.
+ * Count the allocation reclaimed by replacing the destination, too. */
+__noinline int bank_editspace(const Path *p, unsigned int bytes)
+{
+    struct DirectoryEntry ent;
+    unsigned int old = 0, required, capacity, used, available;
+    unsigned char r, quiet = optionalheader;
+    int result = -1;
+    optionalheader = 1;
+    if (!location_file(p->dev, p->dir) || (p->dev && location_kind() == FS_HOST))
+        goto finished;
+    if (bank_directory_open(2, p->dev)) {
+        channel_close(2);
+        goto finished;
+    }
+    r = bank_directory_read(2, &ent); /* Volume header. */
+    if (!r) {
+        while (!(r = bank_directory_read(2, &ent))) {
+            if (!strcmp(ent.name, p->name)) {
+                old = ent.size;
+                if (!p->dev)
+                    old = CART_MAILBOX[28] | ((unsigned int)(CART_MAILBOX[29]) << 8);
+            }
+        }
+    }
+    channel_close(2);
+    if (r != 2)
+        goto finished;
+    if (p->dev) {
+        required = bytes ? (bytes + 253) / 254 : 1;
+        result = required <= ent.size || required - ent.size <= old;
+    } else {
+        capacity = (unsigned int)strtoul(cart_stats(0), 0, 10);
+        if (cart_status()) goto finished;
+        used = (unsigned int)strtoul(cart_stats(1), 0, 10);
+        if (cart_status() || used > capacity || old > used) goto finished;
+        available = capacity - used;
+        result = bytes <= available || bytes - available <= old;
+    }
+finished:
+    optionalheader = quiet;
+    return result;
+}
+
 /* Keep the 40-column presentation separate from directory enumeration. */
 __noinline void bank_direntry(unsigned int index, const char *shown, unsigned char soft)
 {

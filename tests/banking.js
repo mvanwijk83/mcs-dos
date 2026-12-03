@@ -30,6 +30,7 @@ static unsigned char writeanswer;
 static char text[] = "banked result";
 static void error(const char *s) { ++errors; }
 static void filename(const char *s, char *d) { strcpy(d, s); }
+__noinline int bank_editspace(const Path *p, unsigned int bytes);
 __noinline void bank_editcmd(void);
 __noinline unsigned char bank_imagekind(const char *name);
 __noinline char *bank_decimal(unsigned long bytes);
@@ -44,6 +45,7 @@ __noinline int bank_deletable(const Path *p);
 __noinline int bank_output_append(void);
 __noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
 ${gate('editcmd')}
+${gate('editspace')}
 ${gate('imagekind')}
 ${gate('decimal')}
 ${gate('host_find')}
@@ -123,6 +125,10 @@ __noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel
     if (imagekind(text) != 237 || BANK_CURRENT != BANK_STORAGE) failed = 32;
     return writeanswer;
 }
+__noinline int bank_editspace(const Path *p, unsigned int bytes) {
+    if (BANK_CURRENT != BANK_VOLUME || p->dev != 29 || bytes != 9348) failed = 43;
+    return (int)writeanswer - 1;
+}
 int main(void) {
     unsigned char i, j, k, sp, disabled;
     char longname[129], hidden[128], visible[128];
@@ -137,6 +143,8 @@ int main(void) {
             sp = cpu_sp();
             for (k = 0; k < 100; ++k) editcmd();
             p.dev = 29;
+            for (writeanswer = 0; writeanswer < 3; ++writeanswer)
+                if (editspace(&p,9348) != (int)writeanswer - 1) return 44;
             writeanswer = 0;
             if (batch_return()) return 36;
             if (preparewrite(&p)) return 20;

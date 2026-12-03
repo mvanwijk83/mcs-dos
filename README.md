@@ -38,6 +38,13 @@ this was made for fun and novelty.
 * Command help easily accessible from the shell (`/?` and `HELP`).
 * Customizable shell including prompts, colors and custom character sets.
 
+EDIT checks available space before saving when the destination reports it,
+including space reclaimed by replacing the existing file. At
+`Disk full. Continue editing (Y/N)?`, Y preserves the document and cursor;
+N exits without writing. If capacity is unknown, EDIT attempts the save.
+`Write failure. (R)etry or (Q)uit?` offers a fresh save attempt or exits to
+the shell. A failed disk write can leave a partial file.
+
 `LABEL [drive:] [/I] [label]` changes a volume label, or its two-character
 disk ID when `/I` is specified. It defaults to the current drive and prompts
 when the label or ID is omitted. This replaces the former `DISKID` command.

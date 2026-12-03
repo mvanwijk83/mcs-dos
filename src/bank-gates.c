@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 /* Resident entry points for banked services. Keep the signatures explicit:
  * Oscar64 allocates a shared call stack and registers for these direct calls.
  * Each returning gate restores the caller's mapping, including nested calls. */
@@ -443,7 +446,7 @@ __noinline void bank_editstatus(void);
  * Resident gate: restore the previous bank after the service returns. */
 __noinline void editstatus(void)
 {
-    BANK_PUSH(BANK_EDIT);
+    BANK_PUSH(BANK_EDITOR);
     bank_editstatus();
     BANK_POP();
 }
@@ -454,7 +457,7 @@ __noinline void bank_editsaving(void);
  * Resident gate: restore the previous bank after the service returns. */
 __noinline void editsaving(void)
 {
-    BANK_PUSH(BANK_EDIT);
+    BANK_PUSH(BANK_EDITOR);
     bank_editsaving();
     BANK_POP();
 }
@@ -465,7 +468,7 @@ __noinline void bank_editcmd(void);
  * Resident gate: restore the previous bank after the service returns. */
 __noinline void editcmd(void)
 {
-    BANK_PUSH(BANK_EDIT);
+    BANK_PUSH(BANK_EDITOR);
     bank_editcmd();
     BANK_POP();
 }
@@ -1517,3 +1520,5 @@ __noinline void batch_cache_clear(void)
     bank_batch_cache_clear();
     BANK_POP();
 }
+
+#pragma optimize(pop)

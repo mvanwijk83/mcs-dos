@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 #include "core.h"
 #pragma code(hostdir_code)
 #pragma data(hostdir_data)
@@ -311,3 +314,5 @@ __noinline unsigned char bank_host_remove(Path *p, unsigned char recursive)
         if (stop()) return 0;
     }
 }
+
+#pragma optimize(pop)

@@ -1,80 +1,151 @@
-// Exercise the production row-insertion branch without patching a VICE ROM.
+// Exercise production storage and row insertion against the real user allocator.
 require('./setup');
-const fs = require('fs'), assert = require('assert/strict');
-const {fn} = require('./source');
-const source = fn('editcmd');
-const start = source.indexOf('} else if (c == 0) {'),
-      end = source.indexOf('} else if (c == CH_DEL)', start);
-assert(start >= 0 && end > start, 'editor row-insertion branch must exist');
-const branch = source.slice(start + '} else if (c == 0) {'.length, end);
+const fs = require('fs');
+const {functions} = require('./source');
 const code = `
 #include <string.h>
-static char editbuf[960], before[960];
-static unsigned char x, y, r, renders;
-static unsigned int idx;
-
-/* Count editor refresh requests without drawing a physical screen. */
-static void renderedit(void)
+#pragma heapsize(0)
+#pragma stacksize(2048)
+#pragma region(fixturestack, 0xc800, 0xd000, , , {stack})
+${fs.readFileSync('src/memory.h', 'utf8').split('void ram_read(')[0]}
+#endif
+#define EDITROWS 24
+static char editbuf[960], text[40];
+static MemoryBlock *editextra;
+static unsigned int editrows, editview, screenbase;
+static unsigned char cells[1000];
+#define POKE(a,v) cells[a] = (v)
+${functions('memory_start', 'memory_alloc', 'memory_release', 'memory_largest',
+            'memory_free', 'editrow', 'editgrow', 'editinsert', 'renderedit')}
+MemoryBlock *memory_blocks;
+#define CBM_T_SEQ 3
+typedef struct Path { char name[17]; unsigned char dev; } Path;
+static Path p1 = {"TEST", 8};
+static struct { unsigned char type; } files[1] = {{CBM_T_SEQ}};
+static unsigned char io[256], cachevalid, editprompt, errors, badwrite, crlf, failread;
+static unsigned int source_rows, readpos, writepos;
+static char line[128];
+#define LINE 128
+static int reserved_device(const char *s) { return 0; }
+static int findfile(const Path *p) { return 0; }
+static int openreadtype(const Path *p, unsigned char f, unsigned char t) { return 1; }
+/* Generate full-width rows independently of the editor's storage representation. */
+static int readio(unsigned char f, unsigned char *dst, unsigned int size)
 {
-    ++renders;
+    unsigned int n = 0, stride = crlf ? 42 : 41, offset;
+    if (failread && readpos >= 1024) return -1;
+    while (n < size && readpos < source_rows * stride) {
+        offset = readpos++ % stride;
+        dst[n++] = offset < 40 ? 'A' : offset == 40 ? 13 : 10;
+    }
+    return n;
 }
-
-/* Execute the extracted editor insertion branch against the fixture buffer. */
-static void insert(void)
-{ ${branch}
-}
-
-/* Check that every cell of the selected editor row contains the expected character.
- *
- * n: Zero-based editor row.
- * value: Character expected in every cell. */
-static int row(int n, char value)
+static void channel_close(unsigned char f) {}
+static void error(const char *s) { ++errors; }
+static void say(const char *s) { ++errors; }
+static int yesno(const char *s) { return 1; }
+static void editstatus(void) {}
+static void editsaving(void) {}
+static void outs(const char *s) {}
+static int input(char *s, unsigned int n, unsigned char m) { return 0; }
+static int editpath(const char *s) { return 1; }
+static int preparewrite(const Path *p) { return 1; }
+static int openwrite(const Path *p, unsigned char t) { writepos = 0; return 1; }
+/* Check serialized bytes rather than reconstructing the editor's rows. */
+static int channel_write(unsigned char f, const void *src, unsigned int n)
 {
-    int i;
-    for (i = 0; i < 40; i++)
-        if (editbuf[n * 40 + i] != value)
-            return 0;
+    unsigned int i;
+    for (i = 0; i < n; ++i)
+        if (((const char *)src)[i] != (writepos++ % 41 < 40 ? 'A' : 13)) badwrite = 1;
+    return n;
+}
+static int diskstatus(unsigned char d, unsigned char m) { return 0; }
+${functions('editload', 'editsave')}
+
+/* Check every cell, including padding and row boundaries. */
+static int row(unsigned int n, char value)
+{
+    unsigned char i;
+    ram_read(text, editrow(n), 40);
+    for (i = 0; i < 40; ++i)
+        if (text[i] != value) return 0;
     return 1;
 }
-
-/* Run the independent fixture cases; failure results identify the violated invariant. */
 int main(void)
 {
+    MemoryBlock *batch;
+    unsigned int capacity, free, i;
+    static const unsigned char petscii[6] = {32, 65, 193, 96, 160, 255};
+    static const unsigned char screen_codes[6] = {32, 1, 65, 32, 96, 127};
     memset(editbuf, ' ', sizeof(editbuf));
-    memset(editbuf, 'A', 40);
-    memset(editbuf + 40, 'B', 40);
-    memset(editbuf + 80, 'C', 40);
-    y = 1;
-    x = 23;
-    insert();
-    if (x || renders != 1 || !row(0, 'A') || !row(1, ' ') || !row(2, 'B') || !row(3, 'C'))
+    editrows = EDITROWS;
+    memset(editrow(0), 'A', 40);
+    memset(editrow(1), 'B', 40);
+    if (!editinsert(1) || !row(0, 'A') || !row(1, ' ') || !row(2, 'B') || editextra)
         return 1;
-    y = 0;
-    x = 7;
-    insert();
-    if (x || renders != 2 || !row(0, ' ') || !row(1, 'A') || !row(2, ' ') || !row(3, 'B') ||
-        !row(4, 'C'))
-        return 2;
-    y = 23;
-    x = 39;
-    insert();
-    if (x || renders != 3 || !row(23, ' '))
-        return 3;
-    editbuf[959] = 'Z';
-    memcpy(before, editbuf, sizeof(editbuf));
-    y = 0;
-    x = 11;
-    insert();
-    if (memcmp(before, editbuf, sizeof(editbuf)) || x != 11 || renders != 3)
-        return 4;
-    y = 23;
-    insert();
-    if (memcmp(before, editbuf, sizeof(editbuf)) || x != 11 || renders != 3)
-        return 5;
+    memset(editrow(23), 'Z', 40);
+    if (!editinsert(23) || !editextra || !row(23, ' ') || !row(24, 'Z')) return 2;
+    capacity = editrows;
+    if (capacity != 228 || !editgrow(capacity - 1) || editgrow(capacity)) return 3;
+    memset(editrow(capacity - 1), 'Q', 40);
+    if (!row(capacity - 1, 'Q')) return 39;
+    if (editinsert(0)) return 40;
+    if (!row(0, 'A')) return 41;
+    if (!row(capacity - 1, 'Q')) return 42;
+    memset(editrow(capacity - 1), ' ', 40);
+    if (!editinsert(0) || !row(0, ' ') || !row(1, 'A') || !row(25, 'Z')) return 5;
+    memory_release(editextra);
+    editextra = (MemoryBlock *)0;
+    editrows = EDITROWS;
+    batch = memory_alloc(4000, "BATCH", MEMORY_BATCH);
+    memset((void *)memory_start(batch), 'X', 4000);
+    free = memory_free();
+    if (!editgrow(24) || editrows >= capacity) return 6;
+    if (*(char *)memory_start(batch) != 'X' || *((char *)memory_start(batch) + 3999) != 'X')
+        return 7;
+    memory_release(editextra);
+    if (memory_free() != free) return 8;
+    editextra = (MemoryBlock *)0;
+    editrows = EDITROWS;
+    memory_release(batch);
+    batch = memory_alloc(memory_largest(), "FULL", MEMORY_BATCH);
+    memset(editbuf + 920, 'Z', 40);
+    if (editgrow(24) || editinsert(0) || !row(23, 'Z')) return 9;
+    memory_release(batch);
+    source_rows = 228;
+    if (!editload() || !row(227, 'A') || errors) return 10;
+    editsave();
+    if (badwrite || writepos != 228 * 41) return 11;
+    memory_release(editextra);
+    source_rows = 130; readpos = 0; crlf = 1;
+    if (!editload() || !row(129, 'A') || !row(130, ' ')) return 12;
+    editsave();
+    if (badwrite || writepos != 130 * 41) return 13;
+    memory_release(editextra);
+    source_rows = 229; readpos = 0; crlf = 0;
+    if (editload() || errors != 1 || memory_free() != WORKSPACE_SIZE) return 14;
+    source_rows = 130; readpos = 0; failread = 1;
+    if (editload() || errors != 2 || memory_free() != WORKSPACE_SIZE) return 15;
+    editextra = (MemoryBlock *)0; editrows = EDITROWS; editview = 0;
+    memset(editbuf, ' ', sizeof(editbuf));
+    memset(cells, 85, sizeof(cells));
+    memcpy(editbuf, petscii, 6);
+    editbuf[22 * 40] = 66;
+    renderedit();
+    for (i = 0; i < 6; ++i) if (cells[40 + i] != screen_codes[i]) return 16;
+    if (cells[920] != 2) return 17;
+    for (i = 0; i < 40; ++i) if (cells[i] != 85 || cells[960 + i] != 85) return 18;
+    editview = 1; editbuf[23 * 40] = 67;
+    renderedit();
+    if (cells[40] != 32 || cells[920] != 3) return 19;
+    if (!editgrow(122)) return 20;
+    editview = 100;
+    *editrow(100) = 68; *editrow(122) = 69;
+    renderedit();
+    if (cells[40] != 4 || cells[920] != 5) return 21;
+    memory_release(editextra);
     return 0;
 }`;
 fs.writeFileSync('build/test-editor-lines.c', code);
 require('./simulator')('build/test-editor-lines.c');
-
-console.log(
-    'PASS editor insertion at top/middle/bottom, cursor reset and refusal to lose bottom-row text');
+console.log('PASS editor overflow, insertion, batch memory, full-capacity/CRLF load and exact saves, overflow/read failure cleanup and viewport/PETSCII rendering');

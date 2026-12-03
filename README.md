@@ -28,7 +28,8 @@ this was made for fun and novelty.
 * Supports partitions, subdirectories, and disk images on relevant storage devices.
 * Drives can be optionally displayed and addressed with DOS-style drive letters.
 * [SUBST](SUBST.md) maps up to five unused drive letters or numbers to directories.
-* Simple built-in text editor.
+* Built-in text editor with vertical scrolling, a fixed blue/grey theme, and up to
+  228 rows of 40 columns (depending on free user RAM).
 * Run programs and use BASIC, with return to the MCS-DOS shell (under some conditions).
 * Quality of life features such as command history, file name auto-completion, and key bindings.
 * Environment variables.

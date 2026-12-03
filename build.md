@@ -53,8 +53,12 @@ Run from the project root:
 node scripts/build.js
 ```
 
-The code is compiled with Oscar64 flags `-n -Os -Oo -psci`. The build script
-will emit an EasyFlash cartridge image at `build/easyflash/MCS-DOS.crt`. Aside
+The shell is compiled with Oscar64 flags `-n -Os -psci`, with outlining enabled
+locally in modules that need the space savings. Global `-Oo` in Oscar64 1.32.273
+leaks suffix-tree nodes between outlining passes and can exhaust host RAM on
+the complete shell. Small loader and filesystem binaries still use `-Oo`.
+
+The build script emits an EasyFlash cartridge image at `build/easyflash/MCS-DOS.crt`. Aside
 from executable code and the command help library, the image includes
 README.TXT, sample config files, and alternate character sets
 (CGA.CPI, PET.CPI and VGA.CPI), arranged in alphabetical order.

@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 #include "core.h"
 #include "session.h"
 /* Changing these sizes requires a new on-flash format and matching offsets. */
@@ -326,3 +329,5 @@ __noinline void session_ramread(const void *source, unsigned char size)
     POKE(1, 0x36);
     __asm { plp }
 }
+
+#pragma optimize(pop)

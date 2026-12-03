@@ -91,7 +91,7 @@
 #define SYSOUT_INVALID_SWITCH "Invalid switch"
 #define SYSOUT_TOO_MANY_PARAMS "Too many parameters"
 #define SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE "File too large or unreadable"
-#define SYSOUT_EDIT_INITIAL_POS " 01:01  "
+#define SYSOUT_EDIT_INITIAL_POS " Ln001 Col01"
 #define SYSOUT_UNTITLED "Untitled"
 #define SYSOUT_RUN_STOP_QUIT "RUN/STOP:quit"
 #define SYSOUT_SAVE_CHANGES "Save changes"

@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 /* Streaming file commands and internal help. Large inputs stay on their
  * devices; io and the idle editor workspace hold only bounded chunks. */
 #include "core.h"
@@ -586,3 +589,5 @@ __noinline void bank_help(int id)
 
 #pragma code(code)
 #pragma data(data)
+
+#pragma optimize(pop)

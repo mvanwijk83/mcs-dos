@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 /* Resident shell state and services. Command banks share these buffers and
  * call back here for output, parsing and I/O while their ROM bank is visible. */
 #include "core.h"
@@ -1144,3 +1147,5 @@ __noinline void bank_executecommand(char *s)
         break;
     }
 }
+
+#pragma optimize(pop)

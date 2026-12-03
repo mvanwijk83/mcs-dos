@@ -80,10 +80,10 @@ __noinline unsigned char bank_imagekind(const char *name) {
 __noinline void bank_editcmd(void) {
     Path p = {29};
     HostRecord r = {73};
-    if (BANK_CURRENT != BANK_EDIT) failed = 6;
-    if (imagekind(text) != 237 || BANK_CURRENT != BANK_EDIT) failed = 7;
-    if (softiec_list(&p, &r, 191, text) != 233 || BANK_CURRENT != BANK_EDIT) failed = 13;
-    if (!path(text, &p) || p.dev != 22 || BANK_CURRENT != BANK_EDIT) failed = 15;
+    if (BANK_CURRENT != BANK_EDITOR) failed = 6;
+    if (imagekind(text) != 237 || BANK_CURRENT != BANK_EDITOR) failed = 7;
+    if (softiec_list(&p, &r, 191, text) != 233 || BANK_CURRENT != BANK_EDITOR) failed = 13;
+    if (!path(text, &p) || p.dev != 22 || BANK_CURRENT != BANK_EDITOR) failed = 15;
 }
 __noinline unsigned char bank_softiec_list(const Path *p, HostRecord *records, unsigned char count, char *names) {
     if (BANK_CURRENT != BANK_SOFTIEC || p->dev != 29 || records->type != 73 ||

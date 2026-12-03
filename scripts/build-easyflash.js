@@ -44,7 +44,9 @@ compile(['-n','-Os','-Oo','-psci',`-dCART_RUN_SIZE=${run.length}`,`-rt=${out}/ru
 // CRT supplies named ROM banks. Assert the complete generated code agrees.
 fs.writeFileSync(`${out}/shell-runtime.c`,'#undef OSCAR_TARGET_CRT_EASYFLASH\n#undef OSCAR_BASIC_START\n#define OSCAR_BASIC_START 0x0801\n'+
  fs.readFileSync(path.resolve(path.dirname(compiler),'../include/crt.c'),'utf8'));
-for(const format of ['prg','crt']) compile(['-n','-Os','-Oo','-psci',`-rt=${out}/shell-runtime.c`,
+// Outlining is enabled locally in size-constrained modules. Global -Oo retains
+// every suffix tree between passes in Oscar64 1.32.273 and exhausts host RAM.
+for(const format of ['prg','crt']) compile(['-n','-Os','-psci',`-rt=${out}/shell-runtime.c`,
  `-tf=${format}`,`-o=${out}/shell-${format}.${format}`,'src/mcsdos.c']);
 if(!fs.readFileSync(`${out}/shell-prg.asm`).equals(fs.readFileSync(`${out}/shell-crt.asm`)))
  throw Error('Resident and banked links disagree');

@@ -30,6 +30,12 @@ substitute the hardware result in disposable cartridges to check actual boot
 and shell output; they do not emulate those machines. The `image` suite checks
 the compiled probe's bus access order.
 
+The image suite also executes the linked Kawari probe against absent, locked,
+bad-signature and active/inactive register models. It checks repeated activation,
+bounded firmware/variant reads and restoration of port flags, address, extension
+visibility and interrupt state. `ultimate-models` checks the Kawari report and
+exclusion on C128, C65 and MEGA65. These models do not replace Kawari hardware tests.
+
 `sd2iec-models` checks provisional SD2IEC/uIEC identification using X? under
 ASCII and PETSCII encoding, before ROM-emulation probes, and raw-operation
 rejection. `dir-filter` checks SD2IEC sizes without block/free-space fields.

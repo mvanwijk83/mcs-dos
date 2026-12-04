@@ -623,7 +623,8 @@ async function defaultFont(patch) {
     const rom = fs.readFileSync(process.env.VICE_CHARGEN ||
                                 require('./environment').viceData('C64', 'chargen-901225-01.bin'));
     const expected = Buffer.from(rom.subarray(2048, 4096));
-    const backslash = [0xc0, 0x60, 0x30, 0x18, 0x0c, 0x06, 0x03, 0x00];
+    const backslash = [...expected.subarray(47 * 8, 48 * 8)].map(byte =>
+        parseInt(byte.toString(2).padStart(8, '0').split('').reverse().join(''), 2));
     for (let row = 0; row < 8; row++) {
         expected[28 * 8 + row] = backslash[row];
         expected[156 * 8 + row] = backslash[row] ^ 255;

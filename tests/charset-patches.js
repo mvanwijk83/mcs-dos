@@ -14,5 +14,8 @@ for(const file of ['disk-content/CGA.CPI','disk-content/PET.CPI','disk-content/V
     }
     assert.equal(b.readUInt16LE(b.length-2),sum&65535,file);
     assert.deepEqual(records.get(31),underscore,file);
+    const slash=records.get(47).map(byte =>
+        parseInt(byte.toString(2).padStart(8,'0').split('').reverse().join(''),2));
+    assert.deepEqual(records.get(28) || records.get(96),slash,file+' mirrored slash');
 }
-console.log('PASS every shipped CPI underscore bitmap, ordered records, size and checksum');
+console.log('PASS every shipped CPI underscore, mirrored slash, ordered records, size and checksum');

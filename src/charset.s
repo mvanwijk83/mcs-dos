@@ -31,7 +31,7 @@ _charset_prepare:
     .endrepeat
     inx
     bne @font
-    ; Slot 28 replaces the pound sign with a thin, two-pixel diagonal.
+    ; Slot 28 replaces the pound sign with the horizontal mirror of ROM '/'.
     ; CPI records with their own backslash replace this slot during loading.
     ldx #7
 @backslash:
@@ -56,7 +56,7 @@ _charset_prepare:
     plp
     rts
 @backslash_glyph:
-    .byte $c0,$60,$30,$18,$0c,$06,$03,$00
+    .byte $00,$c0,$60,$30,$18,$0c,$06,$00
 @underscore_glyph:
     .byte $00,$00,$00,$00,$00,$00,$7e,$00
 

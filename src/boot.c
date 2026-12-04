@@ -15,6 +15,7 @@ __noinline unsigned char bank_romcode(unsigned int address, const char *code);
 __noinline const char *bank_ultimate(void);
 __noinline unsigned char bank_victype(void);
 __noinline unsigned char bank_vicalias(unsigned char first, unsigned char second);
+__noinline unsigned char bank_kawari(void);
 
 static unsigned char startupdevice;
 
@@ -120,6 +121,87 @@ __noinline unsigned char bank_vicalias(unsigned char first, unsigned char second
 }
 #pragma optimize(pop)
 
+/* Kawari's VIC2 overlay signature, version and 16-byte variant field.
+ * Borrow only the overlay selector and port A low address. Overlay reads ignore
+ * the high address/index. Restore flags, address and the original activation
+ * state, including when extensions were already enabled. Never write data/SPI.
+ * Keep bus ordering explicit, as for the VIC-III/IV probe above.
+ * https://github.com/randyrossi/vicii-kawari/blob/main/disks/util/common/util.c
+ * https://github.com/randyrossi/vicii-kawari/blob/main/hdl/registers_ram.vi */
+#pragma optimize(push, 0)
+__noinline unsigned char bank_kawari(void)
+{
+    static const unsigned char magic[] = {86, 73, 67, 50};
+    unsigned char original, flags, address, found;
+    return __asm {
+        php
+        sei
+        lda #0
+        sta found
+        lda $d03f
+        sta original
+        bpl enabled
+        // Reset a partial/previous activation sequence before VIC2.
+        lda #0
+        sta $d03f
+        ldx #0
+    unlock:
+        lda magic,x
+        sta $d03f
+        inx
+        cpx #4
+        bne unlock
+    enabled:
+        lda $d03f
+        bmi done
+        sta flags
+        lda $d039
+        sta address
+        lda #$20
+        sta $d03f
+        ldx #0
+    signature:
+        stx $d039
+        lda $d03b
+        cmp magic,x
+        bne restore
+        inx
+        cpx #4
+        bne signature
+        lda #$83
+        sta $d039
+        lda $d03b
+        sta io
+        lda #$84
+        sta $d039
+        lda $d03b
+        sta io+1
+        ldx #0
+    variant:
+        txa
+        ora #$90
+        sta $d039
+        lda $d03b
+        sta io+2,x
+        inx
+        cpx #16
+        bne variant
+        inc found
+    restore:
+        lda address
+        sta $d039
+        lda original
+        and #$80
+        ora flags
+        sta $d03f
+    done:
+        plp
+        lda found
+        sta accu
+    };
+}
+#pragma optimize(pop)
+
 __noinline unsigned char bank_victype(void)
 {
     if (bank_vicalias(0x47, 0x53))
@@ -204,15 +286,25 @@ __noinline void bank_sysinfo(unsigned char probe14)
                                          "Software IEC Interface",
                                          "SD2IEC Mass Storage Device"};
     unsigned char saved = PEEK(0xd02f), c128, revision = PEEK(0xff80);
-    unsigned char dev, model, pal = 0, raster, previous, vic = 2;
+    unsigned char dev, model, pal = 0, raster, previous, vic = 2, iskawari = 0;
     const char *kernal, *ultimate = bank_ultimate();
-    POKE(0xd02f, 0xf8);
-    c128 = PEEK(0xd02f) == 0xf8;
-    POKE(0xd02f, saved);
+    /* An already active Kawari maps $D02F to a math operand, so identify it
+     * before borrowing the C128 keyboard register or trying VIC unlocks. */
+    if (!ultimate && !(PEEK(0xd03f) & 128))
+        iskawari = bank_kawari();
+    c128 = 0;
+    if (!iskawari) {
+        POKE(0xd02f, 0xf8);
+        c128 = PEEK(0xd02f) == 0xf8;
+        POKE(0xd02f, saved);
+    }
     if (ultimate)
         c128 = 0;
-    else if (!c128)
+    else if (!c128 && !iskawari) {
         vic = bank_victype();
+        if (vic == 2)
+            iskawari = bank_kawari();
+    }
     /* Observe the high raster region through its wrap. PAL reaches low-byte
      * 32 (line 288), whereas both NTSC variants wrap before that. */
     while (!(PEEK(0xd011) & 128)) {
@@ -256,7 +348,20 @@ __noinline void bank_sysinfo(unsigned char probe14)
         say("KERNAL:   Revision 1");
     else
         print("KERNAL:   ROM ID %u\n", revision);
-    print("Video:    VIC-%s (%s)\n", c128 ? "II E" : vic == 4 ? "IV" : vic == 3 ? "III" : "II", pal ? "PAL" : "NTSC");
+    print("Video:    VIC-%s (%s)\n",
+          iskawari ? "II (Kawari)" : c128 ? "II E" : vic == 4 ? "IV" : vic == 3 ? "III" : "II",
+          pal ? "PAL" : "NTSC");
+    if (iskawari) {
+        print("          Firmware: %u.%u\n", io[0], io[1]);
+        for (dev = 2; dev < 18 && io[dev]; ++dev) {
+            /* Variant names are PETSCII. Keep the report to printable text. */
+            model = io[dev] & 127;
+            io[dev] = model >= 32 && model <= 126 ? model : '?';
+        }
+        io[dev] = 0;
+        if (dev > 2)
+            print("          Variant: %s\n", io + 2);
+    }
     for (dev = 8; dev <= 30; ++dev) {
         if (!drivepresent(dev))
             continue;

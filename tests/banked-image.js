@@ -18,6 +18,7 @@ assert(fs.readFileSync(base + 'shell-prg.asm').equals(fs.readFileSync(base + 'sh
 // MMIO ordering is essential: Oscar64 can move palette accesses across the
 // unlock even for volatile pointers. Check the linked probe, not just its C.
 const assembly = fs.readFileSync(base + 'shell-prg.asm', 'utf8');
+require('./kawari-linked')(image, assembly);
 const megaProbe = assembly.split('bank_vicalias:')[1].split('--------------------------------------------------------------------')[0];
 const accesses = [...megaProbe.matchAll(/\b(LDA|LDX|LDY|STA|STX|STY) \$(d000|d100|d02f)\b/g)]
     .map(m => (m[1].startsWith('ST') ? 'write ' : 'read ') + m[2]);

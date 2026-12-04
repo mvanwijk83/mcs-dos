@@ -124,3 +124,38 @@ int main(void){
 `);
 require('./simulator')('build/test-host-directories.c',{mount:true,timestamp:true});
 console.log('PASS uncached DIR, metadata image types/exact large sizes, partial totals, sorting, recursive paths and hidden-file removal');
+
+// Host roots are synthetic partition containers; only real volumes have labels.
+fs.writeFileSync('build/test-host-volume.c', `
+#include <string.h>
+#include <stdarg.h>
+typedef struct Path {unsigned char dev;char name[17],dir[128];} Path;
+struct DirectoryEntry {char name[17];};
+static unsigned char ox,outputcol,redirected,opens,closes,selections,errors;
+static char output[256],selected[128];
+static unsigned char location_root(unsigned char d,const char *p){return !*p;}
+static unsigned char location_select(unsigned char d,const char *p){++selections;strcpy(selected,p);return 1;}
+static unsigned char directory_open(char f,char d){++opens;return 0;}
+static unsigned char directory_read(char f,struct DirectoryEntry *e){strcpy(e->name,"DATA");return 0;}
+static void channel_close(char f){++closes;}
+static void uppername(const char *s,char *d){strcpy(d,s);}
+static const char *drivename(unsigned char d){return "8";}
+static void error(const char *s){++errors;}
+static void newline(void){strcat(output,"\\n");}
+static void say(const char *s){strcat(output,s);newline();}
+static void print(const char *fmt,...){char text[128];va_list a;va_start(a,fmt);vsnprintf(text,sizeof(text),fmt,a);va_end(a);strcat(output,text);}
+${functions('host_volume')}
+int main(void){
+    Path p={8,"",""};
+    host_volume(&p);
+    if(output[0]||opens||closes||selections||errors)return 1;
+    redirected=1;host_volume(&p);
+    if(output[0]||opens||closes||selections||errors)return 2;
+    strcpy(p.dir,"@1\\\\CHILD");host_volume(&p);
+    if(!strstr(output,"is DATA\\n")||strstr(output,"PARTITIONS")||opens!=1||closes!=1||selections!=2||errors)return 3;
+    if(strcmp(selected,p.dir)||strcmp(p.dir,"@1\\\\CHILD"))return 4;
+    return 0;
+}
+`);
+require('./simulator')('build/test-host-volume.c');
+console.log('PASS silent host partition roots and real volume labels with directory restoration');

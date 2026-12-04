@@ -1452,6 +1452,67 @@ __noinline unsigned char date_weekday(const DateTime *dt)
     BANK_POP(); return result;
 }
 
+__noinline unsigned char bank_cart_gettime(const char *name, DateTime *dt);
+__noinline unsigned char cart_gettime(const char *name, DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_gettime(name, dt);
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_cart_settime(char f, const DateTime *dt);
+__noinline void cart_settime(char f, const DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    bank_cart_settime(f, dt);
+    BANK_POP();
+}
+
+__noinline void bank_cart_touch(char f);
+__noinline void cart_touch(char f)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    bank_cart_touch(f);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_cart_concat(const char *text);
+__noinline unsigned char cart_concat(const char *text)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_concat(text);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_cart_command(const char *text);
+__noinline unsigned char cart_command(const char *text)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_command(text);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_cart_directory(char f, unsigned char first, struct DirectoryEntry *e);
+__noinline unsigned char cart_directory(char f, unsigned char first, struct DirectoryEntry *e)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_directory(f, first, e);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_file_datetime(const char *name, unsigned char native, DateTime *dt);
+__noinline unsigned char file_datetime(const char *name, unsigned char native, DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_file_datetime(name, native, dt);
+    BANK_POP();
+    return result;
+}
+
 __noinline void bank_file_timestamp(const char *name, unsigned char native);
 __noinline void bank_timestamp_entry(const char *name, unsigned char type, unsigned char kind,
                                     unsigned long bytes, unsigned char known);

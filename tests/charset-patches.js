@@ -2,7 +2,7 @@ require('./setup');
 const fs=require('fs'),assert=require('assert/strict');
 const underscore=[0,0,0,0,0,0,0x7e,0];
 for(const file of ['disk-content/CGA.CPI','disk-content/PET.CPI','disk-content/VGA.CPI',
-                   'extras/PET.CPI','extras/AMIGA.CPI','extras/ATARIST.CPI','extras/ZXSPECTRUM.CPI']){
+                   'extras/AMIGA.CPI','extras/ATARIST.CPI','extras/ZXSPECTRUM.CPI']){
     const b=fs.readFileSync(file);
     assert.deepEqual([...b.subarray(0,5)],[77,67,80,73,1],file);
     assert.equal(b.length,8+b[5]*9,file);

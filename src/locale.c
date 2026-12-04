@@ -89,13 +89,13 @@ static void locale_error(unsigned char result)
 }
 
 /* NLSFUNC [locale] [file], also accepting the traditional file-first form.
- * With no locale, retain the current selector; no file means cartridge COUNTRY.SYS. */
+ * With no locale, select INT; no file means cartridge COUNTRY.SYS. */
 __noinline void bank_nlscmd(void)
 {
     char code[7], trial[7];
     const char *file = 0;
     unsigned char i, have = 0;
-    strcpy(code, locale_code);
+    strcpy(code, "int");
     for (i = 1; i < argc; ++i) {
         if (locale_id(args[i], trial)) {
             if (have) { error(SYSOUT_INVALID_PARAM); return; }

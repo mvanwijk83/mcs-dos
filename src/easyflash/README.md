@@ -23,3 +23,19 @@ See the [EasyFlash programmer reference](https://skoe.de/easyflash/files/devdocs
 
 The C files in this directory are the MCS-DOS-specific bootstrap, filesystem,
 and banking implementation; see ../../EASYFLASH.md for their layout.
+
+The writable filesystem uses MFJ4 journal records with 40-byte headers. Bytes
+32–38 store an optional local modification time: a little-endian 16-bit year,
+then month, day, hour, minute and second. Byte 39 is reserved and zero. A zero
+year means no timestamp. These bytes are covered by the record CRC and committed
+with the file; rename, attribute changes and compaction preserve them.
+
+Bundled files retain the build host's modification times (including the original
+source times for copied or converted resources). User writes sample the clock
+selected by DATE/TIME; an unavailable or unset clock leaves the file undated.
+COPY/MOVE retain the source timestamp, including its absence. DIR /D and /C
+leave the date fields blank for undated files.
+
+Only MFJ4 sectors are accepted; each build supplies a fresh journal in its
+cartridge image. The payload ceiling remains 64,000 bytes; record headers can
+reduce it when the directory approaches its 40-file limit.

@@ -56,16 +56,13 @@ __noinline void bank_host_volume(const Path *p)
     root.name[0] = 0;
     slash = strchr(root.dir, 0x5c);
     if (slash) *slash = 0;
-    if (location_root(root.dev, root.dir)) {
-        strcpy(shown, SYSOUT_PARTITIONS_VOLUME);
-    } else {
-        if (!location_select(root.dev, root.dir)) return;
-        if (directory_open(6, root.dev) || directory_read(6, &header)) {
-            channel_close(6); error(SYSOUT_ERR_READING_BANK_DIR); return;
-        }
-        channel_close(6); uppername(header.name, shown);
-        if (!location_select(p->dev, p->dir)) return;
+    if (location_root(root.dev, root.dir)) return;
+    if (!location_select(root.dev, root.dir)) return;
+    if (directory_open(6, root.dev) || directory_read(6, &header)) {
+        channel_close(6); error(SYSOUT_ERR_READING_BANK_DIR); return;
     }
+    channel_close(6); uppername(header.name, shown);
+    if (!location_select(p->dev, p->dir)) return;
     print(SYSOUT_VOL_HEADER, drivename(p->logical));
     if ((redirected ? outputcol : ox) + strlen(shown) > 40) newline();
     say(shown);

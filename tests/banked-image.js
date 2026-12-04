@@ -103,7 +103,7 @@ assert.equal(layout.tapeBank, 11);
 assert.equal(layout.tapeBufferBytes, 45056);
 assert.deepEqual(
     image.get('11:40960').subarray(0, layout.tapeBytes), fs.readFileSync(base + 'tape.bin'));
-assert.equal(layout.filesystemVersion, 3);
+assert.equal(layout.filesystemVersion, 4);
 assert.equal(layout.residentBytes, layout.workspace.start - 0x801 + 0xa000 - layout.workspace.end +
     960 + layout.hiddenStateBytes + 1440);
 assert.equal(layout.freeRam, layout.freeRanges.reduce((n, [a, b]) => n + b - a, 0));

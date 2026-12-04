@@ -136,6 +136,55 @@ int cart_write(char f, const void *buffer, unsigned int size)
     return done;
 }
 
+#pragma code(timestamp_code)
+#pragma data(timestamp_data)
+
+/* Timestamp wire format is independent of host/compiler structure padding. */
+static void packtime(char *out, const DateTime *dt)
+{
+    out[0] = dt->year;
+    out[1] = dt->year >> 8;
+    out[2] = dt->month;
+    out[3] = dt->day;
+    out[4] = dt->hour;
+    out[5] = dt->minute;
+    out[6] = dt->second;
+}
+
+/* Look up a stored local time; zero year denotes missing metadata. */
+__noinline unsigned char bank_cart_gettime(const char *name, DateTime *dt)
+{
+    strcpy(CART_TEXT, name);
+    call(CART_LOOKUP, 0);
+    if (CART_MAILBOX[4]) return 0;
+    dt->year = CART_MAILBOX[40] | ((unsigned int)(CART_MAILBOX[41]) << 8);
+    dt->month = CART_TEXT[34];
+    dt->day = CART_TEXT[35];
+    dt->hour = CART_TEXT[36];
+    dt->minute = CART_TEXT[37];
+    dt->second = CART_TEXT[38];
+    return dt->year != 0;
+}
+
+/* A copied file explicitly carries its source date, including an absent date. */
+__noinline void bank_cart_settime(char f, const DateTime *dt)
+{
+    packtime(CART_TEXT, dt);
+    call(CART_TIME, f);
+}
+
+/* Sample the configured clock when a user write opens, before emitting any data. */
+__noinline void bank_cart_touch(char f)
+{
+    DateTime dt;
+    memset(&dt, 0, sizeof(dt));
+    if (!clock_snapshot(&dt)) memset(&dt, 0, sizeof(dt));
+    bank_cart_settime(f, &dt);
+}
+
+#pragma code(code)
+#pragma data(data)
+
 /* Close a cartridge-owned channel or delegate a disk channel to KERNAL.
  *
  * f: Logical file number; successful cartridge closes commit pending writes. */
@@ -161,14 +210,30 @@ void channel_abort(char f)
     }
 }
 
-/* Send a terminated cartridge DOS command; return its error code.
- *
- * text: Command shorter than the mailbox capacity. */
-unsigned char cart_command(const char *text)
+#pragma code(timestamp_code)
+#pragma data(timestamp_data)
+
+/* Concatenation is a new user write; preserve its request across the RTC probe. */
+__noinline unsigned char bank_cart_concat(const char *text)
 {
-    if (strlen(text) >= CART_TRANSFER_MAX)
-        return 33;
+    char request[41];
+    DateTime dt;
+    if (strlen(text) > 40) return 33;
+    strcpy(request, text);
+    memset(&dt, 0, sizeof(dt));
+    if (!clock_snapshot(&dt)) memset(&dt, 0, sizeof(dt));
+    strcpy(CART_TEXT, request);
+    packtime(CART_TEXT + 112, &dt);
+    call(CART_COMMAND, 0);
+    return CART_MAILBOX[4];
+}
+
+/* Ordinary DOS requests never sample the clock. */
+__noinline unsigned char bank_cart_command(const char *text)
+{
+    if (strlen(text) >= CART_TRANSFER_MAX) return 33;
     strcpy(CART_TEXT, text);
+    memset(CART_TEXT + 112, 0, 7);
     call(CART_COMMAND, 0);
     return CART_MAILBOX[4];
 }
@@ -178,7 +243,7 @@ unsigned char cart_command(const char *text)
  * f: Logical directory channel.
  * first: Nonzero starts enumeration; zero reads the next item.
  * e: Output entry; return 0 for an item, 2 for free blocks, or an error. */
-unsigned char cart_directory(char f, unsigned char first, struct DirectoryEntry *e)
+__noinline unsigned char bank_cart_directory(char f, unsigned char first, struct DirectoryEntry *e)
 {
     CART_MAILBOX[2] = first ? 0 : 1;
     call(CART_DIRECTORY, f);
@@ -196,6 +261,9 @@ unsigned char cart_directory(char f, unsigned char first, struct DirectoryEntry 
         ((unsigned int)(CART_MAILBOX[28]) + ((unsigned int)(CART_MAILBOX[29]) << 8) + 253) / 254;
     return CART_MAILBOX[4] ? 1 : 0;
 }
+
+#pragma code(code)
+#pragma data(data)
 
 /* Read CONFIG.SYS and return the number of devices to search for AUTOEXEC.
  *

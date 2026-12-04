@@ -10,7 +10,7 @@ const harness = `
 #include "../tests/location-fixture.h"
 #define MAXARGS 33
 static char *args[MAXARGS], parsebuf[98], line[65], rawparse[13], rawline[9], sent[41];
-static unsigned char argc, drive = 8, argquoted[MAXARGS];
+static unsigned char cachevalid, argc, drive = 8, argquoted[MAXARGS];
 static int errors, calls;
 
 typedef struct {
@@ -82,6 +82,7 @@ static int preparewrite(const Path *p)
     return 1;
 }
 
+static unsigned char cart_concat(const char *text){return !command(0,text);}
 ${code}
 /* Run the independent fixture cases; failure results identify the violated invariant. */
 int main(void)

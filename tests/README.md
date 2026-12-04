@@ -103,6 +103,11 @@ cartridge's locale switching, external COUNTRY.SYS paths and error fallbacks,
 no-clock behavior and DIR /D option precedence in VICE. Physical clock reads and
 writes still require hardware checks; stock VICE drive fixtures have no such RTC.
 
+`cartridge-timestamps` checks the production mailbox adapters with controlled
+clock replies, including unavailable clocks and copied timestamps or their
+absence. `cartridge-timestamps-session` verifies bundled dates, undated imports,
+DIR /D and /C, metadata edits, compaction and reboot in VICE.
+
 The standalone disk-wide 1581 CHKDSK experiment uses full D81 fixtures and
 normal-speed VICE timing (PAL, true drive emulation, warp off):
 

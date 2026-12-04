@@ -179,16 +179,24 @@ __noinline void bank_timestamp_entry(const char *name, unsigned char type, unsig
     }
 }
 
+/* Read optional source metadata for listings and cartridge copies. */
+__noinline unsigned char bank_file_datetime(const char *name, unsigned char native, DateTime *dt)
+{
+    unsigned char model;
+    memset(dt, 0, sizeof(*dt));
+    if (!strcmp(name, ".") || !strcmp(name, "..")) return 0;
+    if (!p1.dev) return cart_gettime(name, dt);
+    model = drivemodel(p1.dev, 0);
+    if (model == DRIVE_SOFTIEC) return timestamp_ultimate(name, native, dt);
+    if (model == DRIVE_SD2IEC || model == DRIVE_CMD_HD || model == DRIVE_CMD_FD)
+        return timestamp_iec(name, dt);
+    return 0;
+}
+
 /* Emit only a timestamp suffix. Callers own filename/type columns and newline. */
 __noinline void bank_file_timestamp(const char *name, unsigned char native)
 {
     DateTime dt;
-    unsigned char model, ok = 0;
-    if (!strcmp(name, ".") || !strcmp(name, "..") || !p1.dev) return;
-    model = drivemodel(p1.dev, 0);
-    if (model == DRIVE_SOFTIEC) ok = timestamp_ultimate(name, native, &dt);
-    else if (model == DRIVE_SD2IEC || model == DRIVE_CMD_HD || model == DRIVE_CMD_FD)
-        ok = timestamp_iec(name, &dt);
-    if (!ok) return;
+    if (!bank_file_datetime(name, native, &dt)) return;
     bank_timestamp_print(&dt);
 }

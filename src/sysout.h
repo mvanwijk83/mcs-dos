@@ -21,7 +21,6 @@
 #define SYSOUT_SHELL_SAVE_WARNING_RUN "Warning: write error saving shell state.\nRun program anyway"
 #define SYSOUT_WRITE_FAULT_ERR "Write fault error"
 #define SYSOUT_VOL_HEADER " Volume in drive %s: is "
-#define SYSOUT_CRT_ID_HEADER " Disk ID is 00\n"
 #define SYSOUT_DISK_ID_HEADER " Disk ID is %s\n"
 #define SYSOUT_YES_NO_SUFFIX " (Y/N)? "
 #define SYSOUT_PRESS_ANY_KEY "Press any key to continue . . ."

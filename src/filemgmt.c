@@ -171,6 +171,8 @@ __noinline void bank_dircmd(void)
     if (!bare) {
         if (!location_root(p1.dev, p1.dir))
             volumeheader(p1.logical);
+        if (!p1.dev)
+            --headerlines;
         headerlines += partitionheader(p1.dev);
         pathdisplay(&p1, io);
         print(SYSOUT_DIR_HEADER, drivename(p1.logical), 0x5c, io);
@@ -757,8 +759,17 @@ __noinline void bank_concatcmd(void)
         first = 0;
         source = next;
     } while (source);
-    if (bank_preparewrite(&p1) && command(p1.dev, request))
-        say(SYSOUT_ONE_FILE_COPIED);
+    if (!bank_preparewrite(&p1)) return;
+    if (p1.dev) {
+        if (!command(p1.dev, request)) return;
+    } else {
+        cachevalid = 0;
+        if (cart_concat(request)) {
+            error(SYSOUT_CRT_OP_FAILED);
+            return;
+        }
+    }
+    say(SYSOUT_ONE_FILE_COPIED);
 }
 
 /* Validate two paths and rename within one device, checking the destination first. */
@@ -996,14 +1007,16 @@ __noinline unsigned char bank_openread(const Path *p, unsigned char lfn)
  * Open the destination on logical file 3; replacement must already be approved.
  *
  * p: Destination path.
- * type: Commodore file type; return nonzero on success. */
+ * type: Commodore file type; bit 7 preserves source metadata for a copy and skips RTC
+ * probing (which can evict an IEC command channel and close its live reader).
+ * Return nonzero on success. */
 __noinline int bank_openwrite(const Path *p, unsigned char type)
 {
     char t = 's';
     if (!mount_guard(p)) return 0;
-    if (type == CBM_T_PRG)
+    if ((type & 127) == CBM_T_PRG)
         t = 'p';
-    else if (type == CBM_T_USR)
+    else if ((type & 127) == CBM_T_USR)
         t = 'u';
     if (!location_file(p->dev, p->dir))
         return 0;
@@ -1017,6 +1030,7 @@ __noinline int bank_openwrite(const Path *p, unsigned char type)
         channel_close(3);
         return 0;
     }
+    if (!p->dev && !(type & 128)) cart_touch(3);
     return 1;
 }
 

@@ -78,6 +78,7 @@ static void filename(const char *s, char *d)
     strcpy(d, s);
 }
 
+static void cart_touch(char f){}
 ${functions('commandid')}
 /* Resolve the fixture file entry or simulate a missing input before output is opened.
  *

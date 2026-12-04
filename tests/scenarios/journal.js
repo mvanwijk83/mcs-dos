@@ -26,15 +26,16 @@ function replaceSectors(file, sides) {
 function fillMetadata(state, stop) {
     const b = state.sides[state.side],
           r = state.records.findLast(r => r.kind !== 3 && state.files.has(r.name));
-    const h = Buffer.from(b.subarray(r.at, r.at + 32));
-    h.writeUInt16LE(32, 24);
+    const size = 40;
+    const h = Buffer.from(b.subarray(r.at, r.at + size));
+    h.writeUInt16LE(size, 24);
     h[29] = 2;
     h[30] = 255;
-    h.writeUInt16LE(crc(Buffer.concat([h.subarray(0, 26), h.subarray(28, 31)])), 26);
+    h.writeUInt16LE(crc(Buffer.concat([h.subarray(0, 26), h.subarray(28, 31), h.subarray(32, size)])), 26);
     let at = state.end;
-    while (at + 32 <= stop) {
+    while (at + size <= stop) {
         h.copy(b, at);
-        at += 32;
+        at += size;
     }
     return at;
 }
@@ -91,6 +92,7 @@ module.exports =
         for (const [name, file] of before.files) {
             assert.deepEqual(after.files.get(name).data, file.data);
             assert.equal(after.files.get(name).readonly, file.readonly);
+            assert.deepEqual(after.files.get(name).modified, file.modified);
         }
         await check('chkdsk /c 0:', 'already compact');
         assert.deepEqual((await inspect()).sides, after.sides);
@@ -119,17 +121,17 @@ module.exports =
     await enter('ren autoexec.sample sample.bat');
     let state = await inspect();
     assert.equal(state.side, initial.side);
-    assert.equal(state.end - initial.end, 32);
+    assert.equal(state.end - initial.end, 40);
     assert.deepEqual(state.sides[state.side].subarray(0, initial.end),
         initial.sides[initial.side].subarray(0, initial.end));
     assert.equal(state.files.get('SAMPLE.BAT').offset, initial.files.get('AUTOEXEC.SAMPLE').offset);
     await enter('copy sample.bat backup.bat');
     let copied = await inspect();
-    assert.equal(copied.end - state.end, 32 + sample.length);
+    assert.equal(copied.end - state.end, 40 + sample.length);
     assert.deepEqual(copied.files.get('BACKUP.BAT').data, sample);
     await enter('attrib +l backup.bat');
     let attr = await inspect();
-    assert.equal(attr.end - copied.end, 32);
+    assert.equal(attr.end - copied.end, 40);
     await enter('attrib -l backup.bat');
     await enter('del manual.txt /p');
     await enter('echo ordinary user file >commands.hlp');
@@ -142,11 +144,11 @@ module.exports =
     await keys('ren backup.bat mcs-dos.exe\\x0d');
     await keys('y', 1500);
     let afterRename = await inspect();
-    assert.equal(afterRename.end - beforeRename.end, 32);
+    assert.equal(afterRename.end - beforeRename.end, 40);
     assert(!afterRename.files.has('BACKUP.BAT'));
     assert.deepEqual(afterRename.files.get('MCS-DOS.EXE').data, sample);
     console.log(
-        'PASS 32-byte REN/ATTRIB, file-only COPY, writable bundled files and independent HELP');
+        'PASS 40-byte REN/ATTRIB, file-only COPY, writable bundled files and independent HELP');
 
     state = await inspect();
     await fixture(state, 65504);
@@ -159,7 +161,7 @@ module.exports =
     assert(/df80/i.test(await command('r')), 'interrupted during compaction');
     await command('delete ' + point[1]);
     await boot();
-    await check('type sample.bat', 'set');
+    await check('type sample.bat', sample.toString('latin1').split('\r')[0].toLowerCase());
     await enter('ren sample.bat renamed.bat', 4000);
     let compacted = await inspect();
     assert.equal(compacted.generation, (state.generation + 1) & 65535);

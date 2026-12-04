@@ -176,7 +176,8 @@ static unsigned char model,printed;
 static unsigned char drivemodel(unsigned char dev,unsigned char refresh){return model;}
 static unsigned char timestamp_ultimate(const char *name,unsigned char native,DateTime *dt){return 0;}
 void timestamp_print(const DateTime *dt){if(dt->year==2026&&dt->minute==18)++printed;}
-${extract('file_timestamp')}
+static unsigned char cart_gettime(const char *n,DateTime *d){return 0;}
+${extract('file_datetime','file_timestamp')}
 int main(void){
     DateTime d;unsigned int date,time;
     stream[0]=1;stream[1]=4;length=2;line("\\\"SD2IEC\\\" IK 2A");

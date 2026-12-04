@@ -108,7 +108,7 @@ __noinline void bank_dirfooter(unsigned int files, unsigned int dirs, unsigned i
 }
 
 /* Return 0 for the legacy BAM path, 1 for root metadata, 2 for an unreadable
- * root, and 3 for CMD's synthetic container, which has no volume disk ID. */
+ * root, and 3 for CMD's synthetic container, which has no volume metadata. */
 __noinline unsigned char bank_rootmetadata(unsigned char dev, char *label, char *id)
 {
     unsigned char model, kind, track, sector, n, ok, switched = 0, result = 2;
@@ -171,17 +171,17 @@ __noinline void bank_volumeheader(unsigned char dev)
     optionalheader = 1;
     root = bank_rootmetadata(dev, shown, diskid);
     optionalheader = 0;
+    if (root == 3)
+        return;
     uppername(root == 1 ? shown : volume, shown);
     print(SYSOUT_VOL_HEADER, drivename(logical));
     if (ox + strlen(shown) > 40)
         newline();
     outs(shown);
-    if (ox)
+    if (redirected ? outputcol : ox)
         newline();
-    if (!dev) {
-        outs(SYSOUT_CRT_ID_HEADER);
+    if (!dev)
         return;
-    }
     if (root) {
         if (root == 1) {
             diskid[0] = toupper(diskid[0]);

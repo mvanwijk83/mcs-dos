@@ -129,12 +129,18 @@ const help=fs.readFileSync(`${out}/help.bin`);insert(10,0,help.subarray(0,8192))
 if(help.length>8192)insert(10,1,help.subarray(8192));
 const tape=fs.readFileSync(`${out}/tape.bin`);insert(11,1,tape);
 exec(process.execPath,['scripts/make-examples.js'],{stdio:'inherit',windowsHide:true});
-for(const name of ['CGA.CPI','PET.CPI','VGA.CPI'])fs.copyFileSync('disk-content/'+name,'build/'+name);
+function sourceTime(source,output){const stat=fs.statSync(source);fs.utimesSync(output,stat.atime,stat.mtime);}
+for(const name of ['CGA.CPI','PET.CPI','VGA.CPI']){
+ fs.copyFileSync('disk-content/'+name,'build/'+name);
+ sourceTime('disk-content/'+name,'build/'+name);
+}
 fs.writeFileSync('build/README.TXT',require('./petscii')(fs.readFileSync('disk-content/readme.txt','utf8')));
 fs.writeFileSync('build/AUTOEXEC.SAMPLE',require('./petscii')(fs.readFileSync('disk-content/AUTOEXEC.SAMPLE','utf8')));
 // Configuration keys use unshifted PETSCII, as written by the shell's ECHO.
 fs.writeFileSync('build/CONFIG.SAMPLE',require('./petscii')(fs.readFileSync('disk-content/CONFIG.SAMPLE','utf8').toLowerCase()));
 exec(process.execPath,['scripts/make-country.js'],{stdio:'inherit',windowsHide:true});
+for(const [source,output] of [['readme.txt','README.TXT'],['AUTOEXEC.SAMPLE','AUTOEXEC.SAMPLE'],['CONFIG.SAMPLE','CONFIG.SAMPLE']])
+ sourceTime('disk-content/'+source,'build/'+output);
 const names=['AUTOEXEC.SAMPLE','CGA.CPI','CONFIG.SAMPLE','COUNTRY.SYS','PET.CPI','README.TXT','VGA.CPI'];
 const {image,used,fileBytes,available}=require('./journal-image')(names);
 for(let i=0;i<8;i++)insert(56+i,0,image.subarray(i*8192,(i+1)*8192));
@@ -157,7 +163,7 @@ fs.writeFileSync(`${out}/layout.json`,JSON.stringify({buildNumber,entry,payload:
  hiddenState,commandScratch,hiddenStateBytes,romWindow:{start:0xa000,end:0xc000},
  wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
  freeRam:workspaceEnd-workspaceStart,freeRanges:[[workspaceStart,workspaceEnd]],
- helpBank:10,helpBytes:help.length,filesystemVersion:3,used,fileBytes,available},null,2));
+ helpBank:10,helpBytes:help.length,filesystemVersion:4,used,fileBytes,available},null,2));
 fs.appendFileSync(countFile, '\n');
 console.log(`Built ${out}/MCS-DOS.crt (build ${buildNumber})`);
 

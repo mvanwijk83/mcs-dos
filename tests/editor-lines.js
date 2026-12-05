@@ -1,7 +1,6 @@
-// Exercise production storage and row insertion against the real user allocator.
+// Exercise packed logical lines, exact saving, editing and the real user allocator.
 require('./setup');
-const fs = require('fs');
-const {functions} = require('./source');
+const fs = require('fs'), {functions} = require('./source');
 const code = `
 #include <string.h>
 #include <ctype.h>
@@ -10,202 +9,269 @@ const code = `
 #pragma region(fixturestack, 0xc800, 0xd000, , , {stack})
 ${fs.readFileSync('src/memory.h', 'utf8').split('void ram_read(')[0]}
 #endif
-#define EDITROWS 24
-static char editbuf[960], text[40];
+${fs.readFileSync('src/c64-support.h','utf8').split('\n').filter(l=>l.startsWith('#define CH_')).join('\n')}
+static char editbuf[960], line[128];
 static MemoryBlock *editextra;
-static unsigned int editrows, editview, screenbase;
-static unsigned char cells[1000];
-#define POKE(a,v) cells[a] = (v)
-${functions('memory_start', 'memory_alloc', 'memory_release', 'memory_largest',
-            'memory_free', 'editrow', 'editgrow', 'editinsert', 'renderedit')}
+static unsigned int editlen, editcap, editpos, editline, editview, editrownum, editviewrow, editleft;
+static unsigned int screenbase;
+static struct { unsigned char before[40], text[1000], after[40]; } display;
+#define cells display.text
+static unsigned char snapshot[1002];
+#define POKE(a,v) (*(unsigned char *)(a))=(v)
+${functions('memory_start','memory_alloc','memory_release','memory_largest','memory_free',
+ 'editaddress','editread','editwrite','editgrow','editsplice','editend','editprev','editdrawline','renderedit','editscroll','editkey')}
 MemoryBlock *memory_blocks;
 #define CBM_T_SEQ 3
-typedef struct Path { char name[17]; unsigned char dev; } Path;
-static Path p1 = {"TEST", 8};
-static struct { unsigned char type; } files[1] = {{CBM_T_SEQ}};
-static unsigned char io[256], cachevalid, editprompt, errors, badwrite, crlf, failread;
-static unsigned int source_rows, readpos, writepos, measured;
-static unsigned char errorlevel, copysuppress, opens, closes, frames, prompts;
-static unsigned char answer = 1, failure, attempts, retrykey = 'Q';
-static unsigned char names, inputs, declines = 1, probes, fullnew;
-static int space = -1;
-#define CH_STOP 3
-static int editspace(const Path *p, unsigned int bytes) { ++probes; measured = bytes; return fullnew && !strcmp(p->name, "OTHER") ? 0 : space; }
-static int getch(void) { ++prompts; return retrykey; }
-static void editframe(void) { ++frames; }
-static char line[128];
 #define LINE 128
-static int reserved_device(const char *s) { return 0; }
-static int findfile(const Path *p) { return 0; }
-static int openreadtype(const Path *p, unsigned char f, unsigned char t) { return 1; }
-/* Generate full-width rows independently of the editor's storage representation. */
-static int readio(unsigned char f, unsigned char *dst, unsigned int size)
-{
-    unsigned int n = 0, stride = crlf ? 42 : 41, offset;
-    if (failread && readpos >= 1024) return -1;
-    while (n < size && readpos < source_rows * stride) {
-        offset = readpos++ % stride;
-        dst[n++] = offset < 40 ? 'A' : offset == 40 ? 13 : 10;
-    }
+static struct { char name[17]; unsigned char dev; } p1={"TEST",8};
+static struct { unsigned char type; } files[1]={{CBM_T_SEQ}};
+static unsigned char io[256], cachevalid, editprompt, errorlevel, copysuppress, errors;
+static const char *source, *expected;
+static unsigned int sourcelen, sourcepos, writepos, measured;
+static unsigned char failread, failure, attempts, opens, closes, frames, prompts, badwrite;
+static unsigned char names, inputs, declines=1, probes, fullnew, answer=1, fullanswer=1;
+static unsigned char retrykey='Q';
+static int space=-1;
+static int reserved_device(const char *s){return 0;}
+static int findfile(const void *p){return 0;}
+static int openreadtype(const void *p,unsigned char f,unsigned char t){return 1;}
+static int readio(unsigned char f,unsigned char *dst,unsigned int size){
+    unsigned int n=0;
+    if(failread && sourcepos>=1024)return -1;
+    while(n<size && sourcepos<sourcelen){dst[n++]=source?source[sourcepos]:'A';++sourcepos;}
     return n;
 }
-static void channel_close(unsigned char f) { if (f == 3) ++closes; }
-static void error(const char *s) { ++errors; errorlevel = 1; }
-static void say(const char *s) { ++errors; }
-static unsigned char fullanswer = 1;
-static int yesno(const char *s) { return !strcmp(s, SYSOUT_EDIT_DISK_FULL) ? fullanswer : answer; }
-static void editstatus(void) {}
-static void editsaving(void) {}
-static void outs(const char *s) {}
-static int input(char *s, unsigned int n, unsigned char m) {
-    ++inputs;
-    if (!names) return 0;
-    --names;
-    strcpy(s, names ? "EXISTING" : "OTHER");
-    return 1;
+static void channel_close(unsigned char f){if(f==3)++closes;}
+static void error(const char *s){++errors;errorlevel=1;}
+static void say(const char *s){error(s);}
+static int yesno(const char *s){return !strcmp(s,SYSOUT_EDIT_DISK_FULL)?fullanswer:answer;}
+static void editstatus(void){}
+static void editsaving(void){}
+static void editframe(void){++frames;}
+static void outs(const char *s){}
+static int input(char *s,unsigned int n,unsigned char m){
+    ++inputs;if(!names)return 0;--names;strcpy(s,names?"EXISTING":"OTHER");return 1;
 }
-static int editpath(const char *s) { strcpy(p1.name, s); return 1; }
-static int preparewrite(const Path *p) {
+static int editpath(const char *s){strcpy(p1.name,s);return 1;}
+static int editspace(const void *p,unsigned int bytes){
+    ++probes;measured=bytes;return fullnew&&!strcmp(p1.name,"OTHER")?0:space;
+}
+static int preparewrite(const void *p){
     ++attempts;
-    if (failure == 4 && attempts == 1) { errorlevel = 1; return 0; }
-    if (failure == 5 && attempts <= declines) return 0;
+    if(failure==4&&attempts==1){errorlevel=1;return 0;}
+    if(failure==5&&attempts<=declines)return 0;
     return 1;
 }
-static int openwrite(const Path *p, unsigned char t) {
-    ++opens; writepos = 0;
-    if (failure == 1 && attempts == 1) { errorlevel = 1; return 0; }
+static int openwrite(const void *p,unsigned char t){
+    ++opens;writepos=0;
+    if(failure==1&&attempts==1){errorlevel=1;return 0;}
     return 1;
 }
-/* Check serialized bytes rather than reconstructing the editor's rows. */
-static int channel_write(unsigned char f, const void *src, unsigned int n)
-{
+static int channel_write(unsigned char f,const void *src,unsigned int n){
     unsigned int i;
-    if (failure == 2 && attempts == 1) return n - 1;
-    for (i = 0; i < n; ++i)
-        if (((const char *)src)[i] != (writepos++ % 41 < 40 ? 'A' : 13)) badwrite = 1;
+    if(failure==2&&attempts==1)return n-1;
+    for(i=0;i<n;++i){
+        if(((const char *)src)[i]!=(expected?expected[writepos]:'A'))badwrite=1;
+        ++writepos;
+    }
     return n;
 }
-static int diskstatus(unsigned char d, unsigned char m) { return failure == 3 && attempts == 1 ? 25 : 0; }
-${functions('editload', 'editsave')}
-
-/* Check every cell, including padding and row boundaries. */
-static int row(unsigned int n, char value)
-{
-    unsigned char i;
-    ram_read(text, editrow(n), 40);
-    for (i = 0; i < 40; ++i)
-        if (text[i] != value) return 0;
+static int diskstatus(unsigned char d,unsigned char m){return failure==3&&attempts==1?25:0;}
+static int getch(void){++prompts;return retrykey;}
+${functions('editload','editsave')}
+static unsigned char load(const char *s,unsigned int n){
+    if(editextra)memory_release(editextra);
+    strcpy(p1.name,"TEST");source=s;sourcelen=n;sourcepos=0;errorlevel=0;
+    return editload();
+}
+static unsigned char saved(const char *s,unsigned int n){
+    expected=s;badwrite=0;
+    return !editsave()&&!badwrite&&writepos==n&&measured==n;
+}
+static unsigned char equal(const char *s,unsigned int n){
+    unsigned int i;
+    if(editlen!=n)return 0;
+    for(i=0;i<n;++i)if(ram_byte(editaddress(i))!=s[i])return 0;
     return 1;
 }
-int main(void)
-{
-    MemoryBlock *batch;
-    unsigned int capacity, free, i;
-    static const unsigned char petscii[6] = {32, 65, 193, 96, 160, 255};
-    static const unsigned char screen_codes[6] = {32, 1, 65, 32, 96, 127};
-    memset(editbuf, ' ', sizeof(editbuf));
-    editrows = EDITROWS;
-    memset(editrow(0), 'A', 40);
-    memset(editrow(1), 'B', 40);
-    if (!editinsert(1) || !row(0, 'A') || !row(1, ' ') || !row(2, 'B') || editextra)
-        return 1;
-    memset(editrow(23), 'Z', 40);
-    if (!editinsert(23) || !editextra || !row(23, ' ') || !row(24, 'Z')) return 2;
-    capacity = editrows;
-    if (capacity != 228 || !editgrow(capacity - 1) || editgrow(capacity)) return 3;
-    memset(editrow(capacity - 1), 'Q', 40);
-    if (!row(capacity - 1, 'Q')) return 39;
-    if (editinsert(0)) return 40;
-    if (!row(0, 'A')) return 41;
-    if (!row(capacity - 1, 'Q')) return 42;
-    memset(editrow(capacity - 1), ' ', 40);
-    if (!editinsert(0) || !row(0, ' ') || !row(1, 'A') || !row(25, 'Z')) return 5;
-    memory_release(editextra);
-    editextra = (MemoryBlock *)0;
-    editrows = EDITROWS;
-    batch = memory_alloc(4000, "BATCH", MEMORY_BATCH);
-    memset((void *)memory_start(batch), 'X', 4000);
-    free = memory_free();
-    if (!editgrow(24) || editrows >= capacity) return 6;
-    if (*(char *)memory_start(batch) != 'X' || *((char *)memory_start(batch) + 3999) != 'X')
-        return 7;
-    memory_release(editextra);
-    if (memory_free() != free) return 8;
-    editextra = (MemoryBlock *)0;
-    editrows = EDITROWS;
-    memory_release(batch);
-    batch = memory_alloc(memory_largest(), "FULL", MEMORY_BATCH);
-    memset(editbuf + 920, 'Z', 40);
-    if (editgrow(24) || editinsert(0) || !row(23, 'Z')) return 9;
-    memory_release(batch);
-    source_rows = 228;
-    if (!editload() || !row(227, 'A') || errors) return 10;
-    editsave();
-    if (badwrite || writepos != 228 * 41) return 11;
-    memory_release(editextra);
-    source_rows = 130; readpos = 0; crlf = 1;
-    if (!editload() || !row(129, 'A') || !row(130, ' ')) return 12;
-    editsave();
-    if (badwrite || writepos != 130 * 41) return 13;
-    memory_release(editextra);
-    source_rows = 229; readpos = 0; crlf = 0;
-    if (editload() || errors != 1 || memory_free() != WORKSPACE_SIZE) return 14;
-    source_rows = 130; readpos = 0; failread = 1;
-    if (editload() || errors != 2 || memory_free() != WORKSPACE_SIZE) return 15;
-    editextra = (MemoryBlock *)0; editrows = EDITROWS; editview = 0;
-    memset(editbuf, ' ', sizeof(editbuf));
-    memset(cells, 85, sizeof(cells));
-    memcpy(editbuf, petscii, 6);
-    editbuf[22 * 40] = 66;
+static unsigned char paint(unsigned char mode){
+    unsigned int i;
+    if(mode>=4)editscroll(mode==4);
+    else if(mode==2)renderedit();
+    else if(mode)editdrawline(editline,editend(editline),editrownum-editviewrow+1);
+    snapshot[0]=90;snapshot[1001]=165;
+    memcpy(snapshot+1,cells,sizeof(cells));
     renderedit();
-    for (i = 0; i < 6; ++i) if (cells[40 + i] != screen_codes[i]) return 16;
-    if (cells[920] != 2) return 17;
-    for (i = 0; i < 40; ++i) if (cells[i] != 85 || cells[960 + i] != 85) return 18;
-    editview = 1; editbuf[23 * 40] = 67;
-    renderedit();
-    if (cells[40] != 32 || cells[920] != 3) return 19;
-    if (!editgrow(122)) return 20;
-    editview = 100;
-    *editrow(100) = 68; *editrow(122) = 69;
-    renderedit();
-    if (cells[40] != 4 || cells[920] != 5) return 21;
-    memory_release(editextra);
-    /* Capacity refusal leaves both the buffer and the destination untouched. */
-    editextra = (MemoryBlock *)0; editrows = EDITROWS;
-    memset(editbuf, ' ', sizeof(editbuf)); memset(editbuf, 'A', 40);
-    space = 0; attempts = opens = 0; answer = 1;
-    if (!editsave() || attempts || opens || measured != 41 || !row(0, 'A')) return 50;
-    fullanswer = 0;
-    if (editsave() || attempts || opens || !row(0, 'A')) return 60;
-    answer = 0;
-    /* Declining the initial save confirmation also performs no I/O. */
-    if (editsave() || opens) return 51;
-    answer = 1; space = -1; retrykey = 'R';
-    memset(editbuf, 'A', 8 * 40); /* Force both a full batch and a final flush. */
-    /* Open, short write, close status, and preparation failures all retry. */
-    for (failure = 1; failure <= 4; ++failure) {
-        attempts = opens = closes = frames = prompts = 0;
-        if (editsave() || attempts != 2 || frames != 1 || prompts != 1 ||
-            writepos != 8 * 41 || badwrite || errorlevel || copysuppress || !row(0, 'A')) return 52 + failure;
-        if (closes != (failure == 2 || failure == 3 ? 2 : 1)) return 57;
+    if(snapshot[0]!=90||snapshot[1001]!=165||memcmp(snapshot+1,cells,sizeof(cells)))return 0;
+    for(i=0;i<40;++i)if(cells[i]!=85||cells[960+i]!=85||display.before[i]!=93||display.after[i]!=93)return 0;
+    return 1;
+}
+/* Independent contiguous-buffer model for mixed editing/navigation sequences. */
+static char ref[2048];
+static unsigned int reflen, refpos;
+static void reference(unsigned char c){
+    unsigned int start=refpos,end=refpos,p,col;
+    unsigned char add=0, key=c;
+    while(start&&ref[start-1]!=13)--start;
+    while(end<reflen&&ref[end]!=13)++end;
+    col=refpos-start;
+    if(c==CH_HOME)refpos=0;
+    else if(c==CH_CURS_LEFT){if(refpos)--refpos;}
+    else if(c==CH_CURS_RIGHT){if(refpos<reflen)++refpos;}
+    else if(c==CH_CURS_UP){
+        if(start){p=start-1;while(p&&ref[p-1]!=13)--p;refpos=p+(col<start-1-p?col:start-1-p);}
+    }else if(c==CH_CURS_DOWN){
+        if(end<reflen){p=end+1;end=p;while(end<reflen&&ref[end]!=13)++end;refpos=p+(col<end-p?col:end-p);}
+    }else if(c==CH_DEL){
+        if(refpos){--refpos;--reflen;memmove(ref+refpos,ref+refpos+1,reflen-refpos);}
+    }else{
+        if(!c){refpos=start;c=13;add=1;}
+        else if(c==CH_ENTER)add=1;
+        else if(c==CH_INS){c=' ';add=1;}
+        else if(refpos==reflen||ref[refpos]==13)add=1;
+        if(add){memmove(ref+refpos+1,ref+refpos,reflen-refpos);++reflen;}
+        ref[refpos]=c;
+        if(key&&key!=CH_INS)++refpos;
+        /* INST and CTRL+INST leave the caret before the inserted byte. */
     }
-    failure = 2; retrykey = 'Q'; attempts = opens = closes = frames = prompts = 0;
-    if (editsave() || attempts != 1 || frames != 1 || prompts != 1 || !row(0, 'A')) return 58;
-    failure = 5; attempts = opens = frames = prompts = 0;
-    if (editsave() || opens || frames || prompts) return 59;
-    /* Decline two replacements, then save as a new name without losing text. */
-    strcpy(p1.name, "TEST"); declines = names = 2;
-    attempts = opens = inputs = probes = 0;
-    if (editsave() || attempts != 3 || opens != 1 || inputs != 2 || probes != 3 ||
-        strcmp(p1.name, "OTHER") || measured != 8 * 41 || writepos != 8 * 41 ||
-        !row(0, 'A') || badwrite || errorlevel || copysuppress) return 61;
-    /* A new filename receives its own space check before any write. */
-    strcpy(p1.name, "TEST"); declines = names = fullnew = fullanswer = 1;
-    attempts = opens = inputs = probes = 0;
-    if (!editsave() || attempts != 1 || opens || inputs != 1 || probes != 2 ||
-        strcmp(p1.name, "OTHER") || measured != 8 * 41 || !row(0, 'A')) return 62;
+}
+int main(void){
+    MemoryBlock *batch;
+    unsigned int i, cap, free, seed=73, j, row, start;
+    unsigned char key;
+    static const unsigned char keys[]={65,66,32,13,20,148,145,17,157,29,19,0,67};
+    char text[100];
+    static const char spaced[]=" spaces  \\r\\r tail ";
+    reflen=refpos=fullnew=copysuppress=0;
+    memset(&display,93,sizeof(display));
+    screenbase=(unsigned int)cells;
+    /* Preserve boundaries, trailing spaces, blank lines, and final-newline state. */
+    for(i=39;i<=81;++i){
+        memset(text,'A',i);text[39]=' ';text[i]=0;
+        if(!load(text,i)||!saved(text,i))return 1;
+        text[i]=13;text[i+1]=0;
+        if(!load(text,i+1)||!saved(text,i+1))return 2;
+    }
+    if(!load(spaced,sizeof(spaced)-1)||!saved(spaced,sizeof(spaced)-1))return 3;
+    if(!load("A\\r\\nB\\n\\n",6)||!saved("A\\rB\\r\\r",5))return 4;
+    if(!load("",0)||!saved("",0))return 5;
+    /* Typing beyond 40 keeps one line; Return at exactly 80 splits once. */
+    for(i=0;i<80;++i)editkey(i==39?' ':'A');
+    if(editrownum||editlen!=80||editpos!=80||editleft!=48)return 6;
+    editkey(CH_ENTER);editkey('B');
+    if(editrownum!=1||editline!=81||editpos!=82||editleft)return 7;
+    memset(text,'A',80);text[39]=' ';text[80]=13;text[81]='B';
+    if(!saved(text,82))return 8;
+    editkey(CH_DEL);editkey(CH_DEL); /* Delete B, then join the explicit return. */
+    if(editrownum||editpos!=80||editlen!=80)return 9;
+    editkey(CH_HOME);for(i=0;i<40;++i)editkey(CH_CURS_RIGHT);
+    editkey(CH_ENTER);
+    if(editrownum!=1||editline!=41||editlen!=81)return 10;
+    editkey(CH_DEL); /* Join at the split, including its boundary space. */
+    if(!equal(text,80)||editpos!=40||editrownum)return 11;
+    editkey(CH_INS);editkey('Z');editkey(CH_DEL);
+    if(!equal(text,80))return 12;
+    editkey(0); /* Insert a blank logical line before the current one. */
+    if(editpos||editrownum||editlen!=81||ram_byte(editaddress(0))!=13)return 13;
+    editkey(CH_CURS_RIGHT);
+    if(editrownum!=1||editline!=1)return 14;
+    /* Hundreds of short lines need no fixed row table or user allocation. */
+    if(!load("",0))return 15;
+    for(i=0;i<400;++i)editkey(CH_ENTER);
+    if(editextra||editlen!=400||editrownum!=400||editviewrow!=378||editview!=378)return 16;
+    editkey(CH_DEL);
+    if(editrownum!=399||editline!=399||editview!=378)return 17;
+    /* Screen clipping and PETSCII conversion, including short adjacent lines. */
+    if(!load("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA BBBB\\rshort\\r",52))return 18;
+    editleft=40;memset(cells,85,sizeof(cells));renderedit();
+    if(cells[40]!=32||cells[41]!=2||cells[80]!=32)return 19;
+    for(i=0;i<40;++i)if(cells[i]!=85||cells[960+i]!=85)return 20;
+    /* Cross scratch/overflow in both directions without damaging a batch. */
+    batch=memory_alloc(4000,"BATCH",MEMORY_BATCH);free=memory_free();
+    memset((void *)memory_start(batch),'X',4000);
+    if(!load((const char *)0,1200)||!editextra)return 21;
+    if(!editsplice(950,0,"01234567890123456789",20))return 22;
+    editread(text,945,30);
+    if(memcmp(text,"AAAAA01234567890123456789AAAAA",30))return 23;
+    if(!editsplice(950,20,(const char *)0,0)||!saved((const char *)0,1200))return 24;
+    if(*(char *)memory_start(batch)!='X'||*((char *)memory_start(batch)+3999)!='X')return 25;
+    memory_release(editextra);editextra=(MemoryBlock *)0;
+    if(memory_free()!=free)return 26;
+    memory_release(batch);
+    cap=sizeof(editbuf)+memory_largest();
+    if(!load((const char *)0,cap)||!saved((const char *)0,cap))return 27;
+    editpos=editlen;editline=0;
+    editkey(CH_ENTER);
+    if(editlen!=cap||editrownum||ram_byte(editaddress(cap-1))!='A')return 28;
+    if(load((const char *)0,cap+1)||editextra||memory_free()!=WORKSPACE_SIZE)return 29;
+    failread=1;
+    if(load((const char *)0,1200)||editextra||memory_free()!=WORKSPACE_SIZE)return 30;
+    failread=0;
+    batch=memory_alloc(memory_largest(),"FULL",MEMORY_BATCH);
+    if(!load((const char *)0,960)||editextra)return 31;
+    editpos=960;
+    editkey('B');
+    if(editlen!=960||editextra)return 32;
+    memory_release(batch);
+    /* Scroll in both directions, including horizontal changes and RAM overflow. */
+    if(!load("",0))return 45;
+    for(i=0;i<100;++i){
+        for(j=0;j<(i%5?7:81);++j)editkey('A'+i%26);
+        editkey(CH_ENTER);
+    }
+    editkey(CH_HOME);memset(cells,85,sizeof(cells));renderedit();
+    for(i=0;i<100;++i){
+        key=editkey(CH_CURS_DOWN);
+        if(i>=22&&key!=4)return 46;
+        if(!paint(key))return 47;
+    }
+    for(i=0;i<100;++i){
+        key=editkey(CH_CURS_UP);
+        if(i>=22&&key!=5)return 48;
+        if(!paint(key))return 49;
+    }
+    for(i=0;i<80;++i)if(!paint(editkey(CH_CURS_RIGHT)))return 50;
+    if(!paint(editkey(CH_CURS_DOWN)))return 51;
+    if(!paint(editkey(CH_ENTER)))return 52;
+    if(!paint(editkey(CH_DEL)))return 53;
+    if(!paint(editkey(0)))return 54;
+    /* Compare 1,000 mixed operations against a separately implemented model. */
+    if(!load("",0))return 41;
+    refpos=reflen=0;
+    memset(cells,85,sizeof(cells));renderedit();
+    for(i=0;i<1000;++i){
+        seed=seed*25173+13849;key=keys[seed%sizeof(keys)];
+        reference(key);
+        if(!paint(editkey(key)))return 55;
+        if(!equal(ref,reflen)||editpos!=refpos)return 42;
+        row=start=0;
+        for(j=0;j<refpos;++j)if(ref[j]==13){++row;start=j+1;}
+        if(editrownum!=row||editline!=start||editviewrow>row||row>=editviewrow+23||
+            editleft>refpos-start||refpos-start>=editleft+40)return 43;
+        row=0;for(j=0;j<editview;++j)if(ref[j]==13)++row;
+        if(row!=editviewrow||(editview&&ref[editview-1]!=13))return 44;
+    }
+    if(fullnew||copysuppress)return 56;
+    /* Capacity and retry/save-as behavior use the exact packed byte count. */
+    if(!load((const char *)0,300))return 33;
+    space=0;attempts=opens=0;answer=fullanswer=1;
+    if(!editsave()||attempts||opens||measured!=300)return 34;
+    fullanswer=0;if(editsave()||attempts||opens)return 35;
+    space=-1;retrykey='R';expected=(const char *)0;
+    for(failure=1;failure<=4;++failure){
+        attempts=opens=closes=frames=prompts=0;
+        if(!saved((const char *)0,300)||attempts!=2||frames!=1||prompts!=1||errorlevel||copysuppress)return 36;
+        if(closes!=(failure==2||failure==3?2:1))return 37;
+    }
+    failure=2;retrykey='Q';attempts=frames=prompts=0;
+    if(editsave()||attempts!=1||frames!=1||prompts!=1||editlen!=300)return 38;
+    failure=5;declines=names=2;attempts=opens=inputs=probes=0;
+    if(!saved((const char *)0,300)||attempts!=3||opens!=1||inputs!=2||probes!=3||strcmp(p1.name,"OTHER"))return 39;
+    strcpy(p1.name,"TEST");declines=names=fullnew=fullanswer=1;attempts=opens=inputs=probes=0;
+    if(!editsave()||attempts!=1||opens||inputs!=1||probes!=2||measured!=300)return 40;
+    if(editextra)memory_release(editextra);
     return 0;
 }`;
-fs.writeFileSync('build/test-editor-lines.c', code);
+fs.writeFileSync('build/test-editor-lines.c',code);
 require('./simulator')('build/test-editor-lines.c');
-console.log('PASS editor overflow, insertion, batch memory, full-capacity/CRLF load and exact saves, overflow/read failure cleanup and viewport/PETSCII rendering, full-disk continuation, save retries and overwrite-to-save-as');
+console.log('PASS logical lines, horizontal viewport, exact whitespace/EOF saves, split/join, packed overflow, incremental/full redraw equivalence, OOM atomicity, batch memory, retries and save-as');

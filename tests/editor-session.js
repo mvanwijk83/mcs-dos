@@ -12,7 +12,7 @@ const mockupTitle = [...rail,
 require('./shell')('editor-session', async session => {
     const {command, memory} = session;
     const screen = async () => (await session.screen()).split('\n');
-    const keys = async (text, ms) => (await session.keys(text, ms)).split('\n');
+    const keys = async (text, ms) => (await session.keys(text.replaceAll(' ', '\\x20'), ms)).split('\n');
     const shell = await memory(0xd020, 0xd021), vector = await memory(0x314, 0x315),
           mask = await memory(0xd01a);
     const foreground = (await memory(0x286))[0] & 15;
@@ -31,7 +31,7 @@ require('./shell')('editor-session', async session => {
             const count = Math.min(20, row - current);
             await keys('\\x11'.repeat(count));
             current += count;
-            const coords = ' Ln' + String(current).padStart(3, '0') + ' Col01';
+            const coords = ' Ln ' + current + ' Col 1';
             await session.until(text => text.split('\n')[24]?.startsWith(coords));
         }
     }
@@ -48,10 +48,10 @@ require('./shell')('editor-session', async session => {
     assert.deepEqual((await memory(0xdbc0, 0xdbe7)).map(v => v & 15), Array(40).fill(3),
         'cyan status bar matches the Petmate export');
     await keys('abcdefghijklmnopqrstuvwxyz');
-    await keys('\\x13' + '\\x11'.repeat(23));
+    await keys('\\x0d'.repeat(23));
     await keys('last row');
-    await keys('\\x1d'.repeat(31));
-    status((await screen())[24], 'Ln024 Col40');
+    await keys(' '.repeat(31));
+    status((await screen())[24], 'Ln 24 Col 40');
     assert((await memory(0xd828, 0xdbbf)).every(v => (v & 15) === 15),
         'typing and scrolling retain light-grey document text');
     await command(
@@ -61,6 +61,27 @@ require('./shell')('editor-session', async session => {
     assert((await memory(0xdbc0, 0xdbe7)).every(v => (v & 15) === 3),
         'status prompts retain cyan');
     await keys('n');
+    const wide = 'a'.repeat(39) + ' ' + 'b'.repeat(40);
+    await keys('edit\\x0d');
+    await keys(wide.slice(0, 40));
+    await keys(wide.slice(40));
+    status((await screen())[24], 'Ln 1 Col 81');
+    assert.equal((await screen())[1], 'b'.repeat(32));
+    await keys('\\x0d');
+    status((await screen())[24], 'Ln 2 Col 1');
+    await keys('next\\x0d\\x0d tail ');
+    await keys('\\x03y');
+    await keys('wide.seq\\x0d', 2200);
+    await session.until(s => s.endsWith('8:\\>'));
+    await keys('edit wide.seq\\x0d', 1800);
+    assert.equal((await screen())[1], 'a'.repeat(39));
+    assert.equal((await screen())[2], 'next');
+    assert.equal((await screen())[3], '');
+    assert.equal((await screen())[4], ' tail');
+    for (let i = 0; i < 4; ++i) await keys('\\x1d'.repeat(20));
+    status((await screen())[24], 'Ln 1 Col 81');
+    assert.equal((await screen())[1], 'b'.repeat(32));
+    await keys('\\x03n');
     status((await keys('edit abcdefghijklmnop\\x0d', 1600))[24]);
     title((await screen())[0], 'ABCDEFGHIJKLMNOP');
     await keys('saved document\\x03y', 2500);
@@ -107,11 +128,11 @@ require('./shell')('editor-session', async session => {
     out = await keys('help edit\\x0d');
     assert(!out.some(s => s.includes('/MODERN')));
     // Load well beyond scratch RAM, edit after scrolling, and verify persisted bytes.
-    const lines = Array.from({length: 130}, (_, i) => 'row' + String(i + 1).padStart(3, '0'));
+    const lines = Array.from({length: 180}, (_, i) => 'row' + String(i + 1).padStart(3, '0'));
     const encoded = require('../scripts/petscii');
     const fixtures = {
         'long.seq': lines.join('\r\n') + '\r\n',
-        'huge.seq': 'x\r'.repeat(229),
+        'huge.seq': 'x'.repeat(10000),
         'edit.bat': '@echo off\redit long.seq\recho EDIT-BATCH-RESUMED\r'
     };
     await command('detach 8');
@@ -123,19 +144,19 @@ require('./shell')('editor-session', async session => {
     }
     await command('attach "' + session.disk + '" 8');
     await session.enter('cls');
-    out = await keys('edit huge.seq\\x0d', 2000);
-    assert(out.some(s => s.includes(messages.SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE.trim())));
+    await keys('edit huge.seq\\x0d', 2000);
+    await session.until(s => s.includes(messages.SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE.trim()));
     assert(!(await session.enter('mem /c')).includes('EDIT'), 'oversize load releases RAM');
     await session.enter('mode con color=1,0,0');
     await keys('edit.bat\\x0d', 2500);
     title((await screen())[0], 'LONG.SEQ');
     assert.deepEqual((await memory(0xd020, 0xd021)).map(v => v & 15), [6, 6]);
-    await moveToRow(101);
+    await moveToRow(160);
     await keys('z');
-    await session.until(text => text.split('\n')[24]?.startsWith(' Ln101 Col02'));
+    await session.until(text => text.split('\n')[24]?.startsWith(' Ln 160 Col 2'));
     out = await screen();
-    status(out[24], 'Ln101 Col02');
-    assert.equal(out[23], 'zow101');
+    status(out[24], 'Ln 160 Col 2');
+    assert.equal(out[23], 'zow160');
     await keys('\\x13');
     assert.equal((await screen())[1], 'row001');
     await keys('\\x03y', 1600);
@@ -147,8 +168,8 @@ require('./shell')('editor-session', async session => {
     await session.until(s => s.includes('EDIT-BATCH-RESUMED') && s.endsWith('8:\\>'));
     assert.deepEqual((await memory(0xd020, 0xd021)).map(v => v & 15), [0, 0]);
     await keys('edit long.seq\\x0d', 1800);
-    await moveToRow(101);
-    assert.equal((await screen())[23], 'zow101');
+    await moveToRow(160);
+    assert.equal((await screen())[23], 'zow160');
     await keys('\\x03n');
     assert(!(await session.enter('mem /c')).includes('EDIT'), 'editor exit releases RAM');
     await session.enter('mode con color=' + foreground + ',0,0');
@@ -172,9 +193,10 @@ require('./shell')('editor-session', async session => {
     await session.until(text => text.includes(messages.SYSOUT_INVALID_FILE_NAME));
     await command('detach 8');
     const entries = files(session.disk);
-    lines[100] = 'zow101';
+    lines[159] = 'zow160';
     assert.deepEqual(entries.get('LONG.SEQ').data, encoded(lines.join('\r') + '\r'));
-    assert.deepEqual(entries.get('RENAMED.SEQ').data, encoded('xaved document\r'));
+    assert.deepEqual(entries.get('WIDE.SEQ').data, encoded(wide + '\rnext\r\r tail '));
+    assert.deepEqual(entries.get('RENAMED.SEQ').data, encoded('xaved document'));
     assert(!entries.has('CON') && !entries.has('PRN') && !entries.has('NUL'));
     // Fill the disposable disk to exercise the real drive's capacity footer.
     const image = fs.readFileSync(session.disk), bam = 17 * 21 * 256;
@@ -191,14 +213,21 @@ require('./shell')('editor-session', async session => {
     await keys('n');
     await session.until(s => s.endsWith('8:\\>'));
     await keys('edit long.seq\\x0d', 1800);
-    await moveToRow(101);
-    for (let i = 0; i < 6; ++i) await keys('z'.repeat(40));
-    await session.until(s => s.split('\n')[24]?.startsWith(' Ln107 Col01'));
+    await moveToRow(160);
+    for (let i = 0; i < 6; ++i) {
+        if (i) {
+            await keys('\\x9d'.repeat(20));
+            await keys('\\x9d'.repeat(20));
+            await keys('\\x11');
+        }
+        await keys('z'.repeat(40));
+    }
+    await session.until(s => s.split('\n')[24]?.startsWith(' Ln 165 Col 41'));
     await keys('\\x03y', 1800);
     await session.until(s => s.includes('Disk full. Continue editing (Y/N)?'));
     await keys('y');
-    status((await screen())[24], 'Ln107 Col01');
-    assert.equal((await screen())[22], 'z'.repeat(40));
+    status((await screen())[24], 'Ln 165 Col 41');
+    assert.equal((await screen())[22], 'z'.repeat(32));
     assert((await memory(0xd828, 0xdbbf)).every(v => (v & 15) === 15));
     // Free space, but leave the drive empty for the next save attempt.
     await command('detach 8');
@@ -215,7 +244,7 @@ require('./shell')('editor-session', async session => {
     await keys('y', 2500);
     await session.until(s => s.endsWith('8:\\>'));
     await command('detach 8');
-    for (let i = 100; i < 106; ++i) lines[i] = 'z'.repeat(40);
+    for (let i = 159; i < 165; ++i) lines[i] = 'z'.repeat(40);
     assert.deepEqual(files(session.disk).get('LONG.SEQ').data, encoded(lines.join('\r') + '\r'));
     await command('attach "' + session.disk + '" 8');
     await keys('edit quit.seq\\x0d', 1800);

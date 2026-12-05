@@ -157,82 +157,251 @@ __noinline void bank_editnumber(unsigned int address, unsigned char n)
     POKE(address + 1, 176 + n % 10);
 }
 
-/* Keep the first 24 rows in scratch; acquire tracked user RAM on overflow.
- * Resident reads hide cartridge ROM without executing banked code underneath it. */
+/* Packed text: CR alone terminates a logical line. Scratch is used first;
+ * overflow remains a single tracked allocation in user RAM. */
 static MemoryBlock *editextra;
-static unsigned int editrows, editview;
+static unsigned int editlen, editcap, editpos, editline, editview;
+static unsigned int editrownum, editviewrow, editleft;
 
-/* Return the writable backing address of one padded 40-column row. */
-static __noinline char *editrow(unsigned int row)
+static __noinline char *editaddress(unsigned int pos)
 {
-    return row < EDITROWS ? editbuf + row * 40 :
-        (char *)memory_start(editextra) + (row - EDITROWS) * 40;
+    return pos < sizeof(editbuf) ? editbuf + pos :
+        (char *)memory_start(editextra) + pos - sizeof(editbuf);
 }
 
-/* Acquire overflow once, without evicting a calling batch or other allocations. */
-static __noinline unsigned char editgrow(unsigned int row)
+/* A transfer may straddle scratch and RAM underneath cartridge ROM. */
+static __noinline void editread(char *dst, unsigned int pos, unsigned int n)
+{
+    unsigned int first = pos < sizeof(editbuf) ? sizeof(editbuf) - pos : n;
+    if (first > n) first = n;
+    if (first) ram_read(dst, editaddress(pos), first);
+    if (n > first) ram_read(dst + first, editaddress(pos + first), n - first);
+}
+
+static __noinline void editwrite(unsigned int pos, const char *src, unsigned int n)
+{
+    unsigned int first = pos < sizeof(editbuf) ? sizeof(editbuf) - pos : n;
+    if (first > n) first = n;
+    if (first) memcpy(editaddress(pos), src, first);
+    if (n > first) memcpy(editaddress(pos + first), src + first, n - first);
+}
+
+static __noinline unsigned char editgrow(unsigned int needed)
 {
     unsigned int bytes;
-    if (row < editrows)
-        return 1;
+    if (needed <= editcap) return 1;
     if (!editextra) {
-        bytes = memory_largest() / 40 * 40;
+        bytes = memory_largest();
         if (bytes) {
             editextra = memory_alloc(bytes, "EDIT", MEMORY_TEMP);
-            if (editextra) {
-                memset((void *)memory_start(editextra), ' ', bytes);
-                editrows += bytes / 40;
-            }
+            if (editextra) editcap += bytes;
         }
     }
-    return row < editrows;
+    return needed <= editcap;
 }
 
-/* Insert a blank row; refuse to discard text at the capacity boundary. */
-static __noinline unsigned char editinsert(unsigned int row)
+/* Reserve before moving anything, so refusal never loses a byte. */
+static __noinline unsigned char editsplice(unsigned int pos, unsigned int remove,
+                                         const char *src, unsigned int add)
 {
-    unsigned int r;
-    unsigned char c;
+    unsigned int from = pos + remove, to = pos + add, n = editlen - from, size;
     char text[40];
-    ram_read(text, editrow(editrows - 1), 40);
-    for (c = 0; c < 40 && text[c] == ' '; ++c) {
+    if (!editgrow(editlen - remove + add)) return 0;
+    if (to > from) {
+        while (n) {
+            size = n > sizeof(text) ? sizeof(text) : n;
+            n -= size;
+            editread(text, from + n, size);
+            editwrite(to + n, text, size);
+        }
+    } else if (to < from) {
+        while (n) {
+            size = n > sizeof(text) ? sizeof(text) : n;
+            editread(text, from, size);
+            editwrite(to, text, size);
+            from += size; to += size; n -= size;
+        }
     }
-    if (c != 40 && !editgrow(editrows))
-        return 0;
-    for (r = editrows - 1; r > row; --r) {
-        ram_read(text, editrow(r - 1), 40);
-        memcpy(editrow(r), text, 40);
-    }
-    memset(editrow(row), ' ', 40);
+    if (add) editwrite(pos, src, add);
+    editlen = editlen - remove + add;
     return 1;
 }
 
-/* Draw only text cells; clear() has already set their light-grey color.
- * Match screen_putc's PETSCII conversion without 920 KERNAL cursor moves per
- * scroll. Writes also reach screen RAM beneath KERNAL with a custom font. */
-__noinline void bank_renderedit(void)
+/* Scan in chunks instead of switching the RAM mapping for every character. */
+static __noinline unsigned int editend(unsigned int pos)
+{
+    char text[40];
+    unsigned int n;
+    unsigned char i;
+    while (pos < editlen) {
+        n = editlen - pos;
+        if (n > sizeof(text)) n = sizeof(text);
+        editread(text, pos, n);
+        for (i = 0; i < n; ++i)
+            if (text[i] == 13) return pos + i;
+        pos += n;
+    }
+    return editlen;
+}
+
+static __noinline unsigned int editprev(unsigned int pos)
+{
+    char text[40];
+    unsigned int n;
+    if (pos) --pos; /* Skip the delimiter ending the previous line. */
+    while (pos) {
+        n = pos > sizeof(text) ? sizeof(text) : pos;
+        pos -= n;
+        editread(text, pos, n);
+        while (n)
+            if (text[--n] == 13) return pos + n + 1;
+    }
+    return 0;
+}
+
+static __noinline void editdrawline(unsigned int start, unsigned int end, unsigned char row)
 {
     static const unsigned char codes[8] = {128, 32, 0, 64, 192, 96, 64, 96};
-    unsigned int address = screenbase + 40;
-    unsigned char r, c, ch;
     char text[40];
-    for (r = 0; r < 23; ++r) {
-        ram_read(text, editrow(editview + r), 40);
-        for (c = 0; c < 40; ++c) {
-            ch = (unsigned char)text[c];
-            if (ch == 96)
-                ch = ' ';
-            POKE(address++, codes[ch >> 5] + (ch & 31));
-        }
+    unsigned int n, address = screenbase + row * 40;
+    unsigned char c, ch;
+    memset(text, ' ', sizeof(text));
+    if (end - start > editleft) {
+        n = end - start - editleft;
+        if (n > sizeof(text)) n = sizeof(text);
+        editread(text, start + editleft, n);
+    }
+    for (c = 0; c < 40; ++c) {
+        ch = (unsigned char)text[c];
+        if (ch == 96) ch = ' ';
+        POKE(address++, codes[ch >> 5] + (ch & 31));
     }
 }
 
-/* Three row digits and two column digits occupy fixed reverse-video cells. */
-static __noinline void editposition(unsigned int row, unsigned char col)
+__noinline void bank_renderedit(void)
 {
-    POKE(screenbase + 963, 176 + row / 100);
-    bank_editnumber(screenbase + 964, row % 100);
-    bank_editnumber(screenbase + 970, col);
+    unsigned int pos = editview, end;
+    unsigned char r;
+    for (r = 1; r <= 23; ++r) {
+        end = editend(pos);
+        editdrawline(pos, end, r);
+        pos = end < editlen ? end + 1 : editlen;
+    }
+}
+
+/* Move only the document cells, keeping the title, status and sprite pointers.
+ * One non-overlapping row per RAM gate also handles screens beneath ROM. */
+static __noinline void editscroll(unsigned char down)
+{
+    unsigned char r;
+    if (down) {
+        for (r = 1; r < 23; ++r)
+            ram_read((void *)(screenbase + r * 40),
+                     (void *)(screenbase + (r + 1) * 40), 40);
+        editdrawline(editline, editend(editline), 23);
+    } else {
+        for (r = 23; r > 1; --r)
+            ram_read((void *)(screenbase + r * 40),
+                     (void *)(screenbase + (r - 1) * 40), 40);
+        editdrawline(editview, editend(editview), 1);
+    }
+}
+
+/* Rewrite the counter area so shrinking numbers leave no stale characters. */
+static __noinline void editposition(unsigned int row, unsigned int col)
+{
+    char text[24];
+    unsigned char i, c, n;
+    n = snprintf(text, sizeof(text), SYSOUT_EDIT_POSITION, row, col);
+    for (i = 0; i < 24; ++i) {
+        c = i < n ? text[i] : ' ';
+        /* These labels contain only letters, digits and spaces. */
+        if (c >= 64 && c < 96) c -= 64;
+        POKE(screenbase + 960 + i, c | 128);
+    }
+}
+
+/* Return 0 for cursor-only movement, 1 for a line redraw, 2 for the viewport,
+ * 3 for a typed character, or 4/5 for a one-line viewport move down/up. */
+static __noinline unsigned char editkey(unsigned char c)
+{
+    unsigned int col = editpos - editline, pos, end;
+    unsigned int oldview = editviewrow, oldleft = editleft, r;
+    unsigned char redraw = 0, ch;
+    if (c == CH_CURS_LEFT) {
+        if (editpos) {
+            --editpos;
+            if (!col) { editline = editprev(editline); --editrownum; }
+        }
+    } else if (c == CH_CURS_RIGHT) {
+        if (editpos < editlen) {
+            if (ram_byte(editaddress(editpos)) == 13) {
+                editline = editpos + 1; ++editrownum;
+            }
+            ++editpos;
+        }
+    } else if (c == CH_CURS_UP) {
+        if (editrownum) {
+            pos = editprev(editline); end = editline - 1;
+            editpos = pos + (col < end - pos ? col : end - pos);
+            editline = pos; --editrownum;
+        }
+    } else if (c == CH_CURS_DOWN) {
+        end = editend(editline);
+        if (end < editlen) {
+            pos = end + 1; end = editend(pos);
+            editpos = pos + (col < end - pos ? col : end - pos);
+            editline = pos; ++editrownum;
+        }
+    } else if (c == CH_HOME) {
+        editpos = editline = editrownum = 0;
+    } else if (c == CH_ENTER) {
+        ch = 13;
+        if (editsplice(editpos, 0, (char *)&ch, 1)) {
+            editline = ++editpos; ++editrownum; redraw = 2;
+        }
+    } else if (!c) {
+        ch = 13;
+        if (editsplice(editline, 0, (char *)&ch, 1)) {
+            editpos = editline; redraw = 2;
+        }
+    } else if (c == CH_DEL) {
+        if (editpos) {
+            if (!col) {
+                editline = editprev(editline); --editrownum; redraw = 2;
+            } else redraw = 1;
+            editsplice(editpos - 1, 1, (char *)0, 0);
+            --editpos;
+        }
+    } else if (c == CH_INS) {
+        ch = ' ';
+        if (editsplice(editpos, 0, (char *)&ch, 1)) redraw = 1;
+    } else if (c >= 32 && (c < 128 || c >= 160)) {
+        if (editpos < editlen && ram_byte(editaddress(editpos)) != 13) {
+            editwrite(editpos, (char *)&c, 1); ++editpos; redraw = 3;
+        } else if (editsplice(editpos, 0, (char *)&c, 1)) {
+            ++editpos; redraw = 3;
+        }
+    }
+    if (editrownum < editviewrow) editviewrow = editrownum;
+    if (editrownum >= editviewrow + 23) editviewrow = editrownum - 22;
+    if (redraw == 2 || (oldview != editviewrow &&
+        editviewrow != oldview + 1 && oldview != editviewrow + 1)) {
+        editview = editline;
+        for (r = editrownum; r > editviewrow; --r) editview = editprev(editview);
+    } else if (editviewrow == oldview + 1) {
+        editview = editend(editview) + 1;
+    } else if (oldview == editviewrow + 1) {
+        editview = editprev(editview);
+    }
+    col = editpos - editline;
+    if (col < editleft) editleft = col / 8 * 8;
+    if (col >= editleft + 40) editleft = (col - 32) / 8 * 8;
+    if (oldleft != editleft) redraw = 2;
+    else if (oldview != editviewrow && redraw != 2)
+        redraw = editviewrow == oldview + 1 ? 4 :
+                 oldview == editviewrow + 1 ? 5 : 2;
+    return redraw;
 }
 
 /* Treat a device as an existing target without opening a disk file. */
@@ -245,64 +414,39 @@ static unsigned char editpath(const char *name)
     return 1;
 }
 
-/* Load complete padded rows before changing the display; reject overflow intact. */
+/* Normalize CR/LF while retaining explicit returns, spaces and final EOF. */
 static __noinline unsigned char editload(void)
 {
-    unsigned int pos = 0;
-    unsigned char c, prevcr = 0, overflow = 0, wrapped = 0, x;
+    unsigned char c, prevcr = 0, overflow = 0;
     int n = 0, i, exists;
     editextra = (MemoryBlock *)0;
-    editrows = EDITROWS;
-    editview = 0;
-    memset(editbuf, ' ', sizeof(editbuf));
+    editcap = sizeof(editbuf);
+    editlen = editpos = editline = editview = editrownum = editviewrow = editleft = 0;
     if (p1.name[0] && !reserved_device(p1.name)) {
         cachevalid = 0;
         exists = findfile(&p1);
-        if (exists == -2)
-            return 0;
+        if (exists == -2) return 0;
         if (exists >= 0) {
             if (directory_entries[exists].type != CBM_T_SEQ) {
-                say(SYSOUT_UNSUPPORTED_FILE_TYPE);
-                return 0;
+                say(SYSOUT_UNSUPPORTED_FILE_TYPE); return 0;
             }
-            if (!openreadtype(&p1, 2, CBM_T_SEQ))
-                return 0;
-            while (!overflow && (n = readio(2, io, 256)) > 0)
+            if (!openreadtype(&p1, 2, CBM_T_SEQ)) return 0;
+            while (!overflow && (n = readio(2, io, sizeof(io))) > 0) {
                 for (i = 0; i < n; ++i) {
                     c = io[i];
-                    if (c == 10 && prevcr) {
-                        prevcr = 0;
-                        continue;
-                    }
+                    if (c == 10 && prevcr) { prevcr = 0; continue; }
                     prevcr = c == 13;
-                    if (c == 10 || c == 13) {
-                        /* A full row has already advanced to the next row. */
-                        if (!wrapped) {
-                            pos = (pos / 40 + 1) * 40;
-                            x = 0;
-                        }
-                        wrapped = 0;
-                        if (pos > editrows * 40 && !editgrow((pos - 1) / 40)) {
-                            overflow = 1;
-                            break;
-                        }
-                    } else {
-                        if (!editgrow(pos / 40)) {
-                            overflow = 1;
-                            break;
-                        }
-                        *(editrow(pos / 40) + pos % 40) =
-                            (c >= 32 && (c < 128 || c >= 160)) ? c : '.';
-                        ++pos;
-                        x = pos % 40;
-                        wrapped = !x;
-                    }
+                    if (c == 10) c = 13;
+                    if (!editgrow(editlen + 1)) { overflow = 1; break; }
+                    *editaddress(editlen++) = c == 13 ||
+                        (c >= 32 && (c < 128 || c >= 160)) ? c : '.';
                 }
+            }
             channel_close(2);
             if (overflow || n < 0) {
                 error(SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE);
-                if (editextra)
-                    memory_release(editextra);
+                if (editextra) memory_release(editextra);
+                editextra = (MemoryBlock *)0;
                 return 0;
             }
         }
@@ -337,14 +481,13 @@ static __noinline void editframe(void)
     textcolor(fg);
 }
 
-/* Save trimmed rows with CR endings, including rows outside the viewport.
+/* Save the packed document exactly, including spaces and explicit CR endings.
  * Return nonzero only when the user chooses to continue editing. */
 static __noinline unsigned char editsave(void)
 {
-    unsigned int last, filled, row, bytes = 0;
-    unsigned char r, end, approved = 0, suppress;
+    unsigned int pos, filled;
+    unsigned char r, approved = 0, suppress;
     int n;
-    char text[40];
     editprompt = 1;
     if (!yesno(SYSOUT_SAVE_CHANGES))
         return 0;
@@ -360,24 +503,7 @@ saveas:
             error(SYSOUT_INVALID_FILE_NAME);
         return 0;
     }
-    bytes = 0;
-    last = editrows;
-    while (last) {
-        ram_read(text, editrow(last - 1), 40);
-        for (r = 0; r < 40 && text[r] == ' '; ++r) {
-        }
-        if (r != 40)
-            break;
-        --last;
-    }
-    for (row = 0; row < last; ++row) {
-        ram_read(text, editrow(row), 40);
-        end = 40;
-        while (end && text[end - 1] == ' ')
-            --end;
-        bytes += end + 1;
-    }
-    if (editspace(&p1, bytes) == 0)
+    if (editspace(&p1, editlen) == 0)
         return yesno(SYSOUT_EDIT_DISK_FULL);
     for (;;) {
         errorlevel = 0;
@@ -397,27 +523,13 @@ saveas:
         if (n) {
             approved = 1;
             if (openwrite(&p1, CBM_T_SEQ)) {
-                /* Keep the existing trimmed-line/CR format, batching serial writes. */
                 n = 1;
-                filled = 0;
-                for (row = 0; row < last; ++row) {
-                    ram_read(text, editrow(row), 40);
-                    end = 40;
-                    while (end && text[end - 1] == ' ')
-                        --end;
-                    if (filled + end + 1 > sizeof(io)) {
-                        if (channel_write(3, io, filled) != (int)filled) {
-                            n = -1;
-                            break;
-                        }
-                        filled = 0;
-                    }
-                    memcpy(io + filled, text, end);
-                    filled += end;
-                    io[filled++] = 13;
+                for (pos = 0; pos < editlen; pos += filled) {
+                    filled = editlen - pos;
+                    if (filled > sizeof(io)) filled = sizeof(io);
+                    editread(io, pos, filled);
+                    if (channel_write(3, io, filled) != (int)filled) { n = -1; break; }
                 }
-                if (n >= 0 && filled && channel_write(3, io, filled) != (int)filled)
-                    n = -1;
                 channel_close(3);
                 cachevalid = 0;
                 if (diskstatus(p1.dev, 1) < 20) {
@@ -445,13 +557,11 @@ saveas:
 /* Run EDIT: load bounded text, handle editing keys, and save only after confirmation. */
 __noinline void bank_editcmd(void)
 {
-    unsigned int idx, y = 0, oldy, row;
-    char text[40];
     unsigned char savefg, savebg, savebd;
-    unsigned char x = 0, c, r, redraw;
+    unsigned char c, redraw;
     int i;
     clock_t blink;
-    unsigned char visible, oldx, insertheld = 0, insertdown;
+    unsigned char visible, insertheld = 0, insertdown;
     p1.dev = drive;
     p1.name[0] = 0;
     for (i = 1; i < argc; ++i) {
@@ -472,12 +582,11 @@ __noinline void bank_editcmd(void)
     fg = 15;
     bg = bd = 6;
     colors();
-    x = y = 0;
     textcursor(0);
     caret_init();
     editframe();
     for (;;) {
-        caret_show(x, y - editview + 1);
+        caret_show(editpos - editline - editleft, editrownum - editviewrow + 1);
         visible = 1;
         blink = clock();
         for (;;) {
@@ -498,94 +607,30 @@ __noinline void bank_editcmd(void)
                 visible = !visible;
                 blink = clock();
                 if (visible)
-                    caret_show(x, y - editview + 1);
+                    caret_show(editpos - editline - editleft, editrownum - editviewrow + 1);
                 else
                     caret_hide();
             }
         }
         caret_hide();
-        idx = x;
-        ram_read(text, editrow(y), 40);
-        redraw = 0;
         if (c == CH_STOP) {
             if (!editsave())
                 break;
             editprompt = 0;
             editframe();
-            editposition(y + 1, x + 1);
+            editposition(editrownum + 1, editpos - editline + 1);
             continue;
         }
-        oldx = x;
-        oldy = y;
-        if (c == CH_CURS_LEFT) {
-            if (x)
-                --x;
-            else if (y) {
-                --y;
-                x = 39;
-            }
-        } else if (c == CH_CURS_RIGHT) {
-            if (x < 39)
-                ++x;
-            else if (editgrow(y + 1)) {
-                ++y;
-                x = 0;
-            }
-        } else if (c == CH_CURS_UP) {
-            if (y)
-                --y;
-        } else if (c == CH_CURS_DOWN) {
-            if (editgrow(y + 1))
-                ++y;
-        } else if (c == CH_HOME)
-            x = y = 0;
-        else if (c == CH_ENTER) {
-            x = 0;
-            if (editgrow(y + 1))
-                ++y;
-        } else if (c == 0) {
-            if (editinsert(y)) {
-                x = 0;
-                bank_renderedit();
-            }
-        } else if (c == CH_DEL) {
-            if (x) {
-                --x;
-                --idx;
-                memmove(text + idx, text + idx + 1, 39 - x);
-                text[39] = ' ';
-                redraw = 1;
-            }
-        } else if (c == CH_INS) {
-            memmove(text + idx + 1, text + idx, 39 - x);
-            text[idx] = ' ';
-            redraw = 1;
-        } else if (c >= 32 && (c < 128 || c >= 160)) {
-            *(editrow(y) + x) = c;
-            gotoxy(x, y - editview + 1);
+        redraw = editkey(c);
+        if (redraw >= 4) editscroll(redraw == 4);
+        else if (redraw == 2) bank_renderedit();
+        else if (redraw == 1)
+            editdrawline(editline, editend(editline), editrownum - editviewrow + 1);
+        else if (redraw == 3) {
+            gotoxy(editpos - editline - editleft - 1, editrownum - editviewrow + 1);
             displayc(c);
-            if (x < 39)
-                ++x;
-            else if (editgrow(y + 1)) {
-                x = 0;
-                ++y;
-            }
         }
-        if (redraw) {
-            memcpy(editrow(y), text, 40);
-            gotoxy(0, y - editview + 1);
-            for (r = 0; r < 40; ++r)
-                displayc(text[r]);
-        }
-        row = editview;
-        if (y < editview)
-            editview = y;
-        if (y >= editview + 23)
-            editview = y - 22;
-        if (row != editview)
-            bank_renderedit();
-        if (y != oldy || x != oldx)
-            editposition(y + 1, x + 1);
+        editposition(editrownum + 1, editpos - editline + 1);
     }
     caret_hide();
     if (editextra)

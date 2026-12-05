@@ -14,15 +14,21 @@ require('./shell')('batch-call',async({disk,command,enter,keys,until,memory})=>{
  }
  const fixtures={
   'parent.bat':'@echo off\rcall child "two words" /C\rif not errorlevel 23 echo BAD-STATUS\recho PARENT=%1,%9\rcall child AGAIN\rsubst 9: 8:\\\rcall 9:child.bat ALIAS\rsubst 9: /d\rpause PARENT-PAUSED\recho PARENT-DONE\r',
-  'child.bat':'@echo off\recho CHILD=%1,%2,%9\rmem /c >0:CALLMEM.TXT\rpause CHILD-PAUSED-%1\rexit 23\r',
+  'child.bat':'@echo off\recho CHILD=%1,%2,%9\rmem /c >0:CALLMEM.TXT\rpause CHILD-PAUSED-%1\rexit /b 23\r',
   'change.bat':'@echo off\rset V=AFTER\r',
-  'loop.bat':'@echo off\rfor %%a in (X Y) do echo CHILD-LOOP=%%a\recho CHILD-ARG=%1\rexit 17\r',
+  'loop.bat':'@echo off\rfor %%a in (X Y) do echo CHILD-LOOP=%%a\recho CHILD-ARG=%1\rexit /b 17\r',
   'blocks.bat':'@echo off\rset V=BEFORE\rif x==x (\rcall change.bat\recho FROZEN=%V%\r)\recho LIVE=%V%\rfor %%a in (A B) do (\rcall loop.bat %%a\recho PARENT-LOOP=%%a\r)\recho PARENT-ARG=%1\rcall "two words.bat" "quoted arg"\recho BLOCK-DONE\r',
   'two words.bat':'@echo off\recho QUOTED=%1\r',
   'missing.bat':'@echo off\rcall absent.bat\rif errorlevel 1 echo MISSING-CAUGHT\rcall program.exe\rif errorlevel 1 echo TYPE-CAUGHT\rcall\rif errorlevel 1 echo ARG-CAUGHT\recho FAILURE-DONE\r',
   'self.bat':'@echo off\rcall self.bat\rexit\r',
   'syntax.bat':'@echo off\rif x==x (\r',
   'fatal.bat':'@echo off\rcall syntax.bat\recho WRONG\r',
+  'job.bat':'@echo off\rfor %%a in (A B) do (call jobchild.bat %1\rif not errorlevel 31 echo WRONG\recho JOB-RETURNED\rexit /b 32)\recho WRONG\r',
+  'jobchild.bat':'@echo off\rif %1==LOCAL exit /b 31\rcall jobdeep.bat %1\recho WRONG\r',
+  'jobdeep.bat':'@echo off\rfor %%b in (1 2) do (if %1==GLOBAL exit 47\rmissing\rexit)\recho WRONG\r',
+  'chain.bat':'@echo off\rfor %%a in (A B) do (call chainchild.bat %%a %2\rif not errorlevel 37 echo WRONG\recho CHAIN-PARENT=%%a,%1)\rexit /b 53\r',
+  'chainchild.bat':'@echo off\rfor %%f in (1 2) do (chainend.bat %1 %2\recho WRONG)\recho WRONG\r',
+  'chainend.bat':'@echo off\rfor %%a in (X Y) do echo CHAIN-END=%%a,%1\rif %2==GLOBAL exit 37\rexit /b 37\r',
   'version.bat':'@echo off\recho VERSION-OLD\r',
   'replacement.bat':'@echo off\recho VERSION-NEW\r',
   'drive.bat':'@echo off\r0:\r',
@@ -73,6 +79,21 @@ require('./shell')('batch-call',async({disk,command,enter,keys,until,memory})=>{
  await enter('cls');text=await enter('native.bat');assert(text.includes('ORDINARY-NATIVE')&&text.includes('GRAPHIC-NATIVE')&&text.includes('NATIVE-DONE'),text);assert.deepEqual(await allocations(),[]);
  await enter('cls');text=await enter('self.bat');assert(text.includes('Out of memory'),text);assert.deepEqual(await allocations(),[]);
  console.log('PASS directory state, error handling, cache invalidation, native filename identity and OOM');
+ await enter('cls');text=await enter('job.bat LOCAL');assert(text.includes('JOB-RETURNED')&&!text.includes('WRONG'),text);assert.deepEqual(await allocations(),[]);
+ assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=32'));
+ for(const [arg,status]of [['GLOBAL',47],['KEEP',1]]){
+  await enter('cls');text=await enter('job.bat '+arg);assert(!text.includes('JOB-RETURNED')&&!text.includes('WRONG')&&!text.includes('Syntax error'),text);
+  assert.deepEqual(await allocations(),[]);assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS='+status));
+ }
+ await enter('exit /b 19');assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=0'));
+ console.log('PASS EXIT /B returns locally, EXIT terminates nested jobs, statuses and complete arena cleanup');
+ await enter('cls');text=await enter('chain.bat ORIGINAL LOCAL');
+ for(const expected of ['CHAIN-END=X,A','CHAIN-END=Y,B','CHAIN-PARENT=A,ORIGINAL','CHAIN-PARENT=B,ORIGINAL'])assert(text.includes(expected),expected+'\n'+text);
+ assert(!text.includes('WRONG'),text);assert.deepEqual(await allocations(),[]);assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=53'));
+ await enter('cls');text=await enter('chain.bat ORIGINAL GLOBAL');
+ assert(text.includes('CHAIN-END=X,A')&&!text.includes('CHAIN-PARENT')&&!text.includes('WRONG'),text);
+ assert.deepEqual(await allocations(),[]);assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=37'));
+ console.log('PASS direct chaining inside CALL and FOR, ancestor return, whole-job exit and allocation cleanup');
  await enter('cls');text=await enter('fatal.bat');assert(text.includes('Syntax error')&&!text.includes('WRONG'),text);assert.deepEqual(await allocations(),[]);
  await enter('cls');await keys('parent.bat STOP\\x0d');await until(s=>s.includes('CHILD-PAUSED'));
  await keys('\\x03');await until(s=>s.includes('Terminate batch job'));await keys('n');await until(s=>s.includes('CHILD-PAUSED-AGAIN'));

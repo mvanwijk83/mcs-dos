@@ -18,7 +18,8 @@ const harness=`
 static unsigned char aborted,copysuppress,noseparators,cachevalid,drive,quit,echoon,reboot;
 static int argc,reads,helpid=-1;
 static unsigned char batching;
-#define batch_parameters(i) ((void)0)
+static int parameters,batchfail;
+#define batch_parameters(i) (++parameters)
 #define choicecmd(s) ((void)0)
 
 static char *args[33];
@@ -80,7 +81,7 @@ static int findfile(void *p) {
     files[0].type=(!strcmp(p1.name,"data") || (strlen(p1.name)>=4 && !stricmp(p1.name+strlen(p1.name)-4,".bat")))?16:CBM_T_PRG;
     return 0;
 }
-static void runbatch(void) {++batches;}
+static int runbatch(void) {++batches;return !batchfail;}
 static int session_run(void) {++saved;return !fault;}
 static int cart_launch(const char *s,unsigned char a,unsigned int n) {++launched;return 1;}
 static void launch(void) {++launched;}
@@ -88,7 +89,7 @@ static void launch(void) {++launched;}
 ${functions('tokenize','runcmd','executecommand')}
 
 static void run(const char *s) {
-    strcpy(line,s);output[0]=0;launched=saved=batches=cleared=probes=fault=0;
+    strcpy(line,s);output[0]=0;launched=saved=batches=cleared=probes=fault=parameters=0;
     cachevalid=1;launchabsolute=1;launchname[0]=0;
     executecommand(line);
 }
@@ -135,6 +136,12 @@ int main(void) {
     if(batches!=1 || launched)return 20;
     run("RUN test.bat /A 8192");
     if(batches!=1 || launched)return 21;
+    batching=1;run("test.bat");
+    if(batches!=1 || parameters!=1 || output[0])return 22;
+    run("RUN test.bat");
+    if(batches!=1 || parameters!=1 || output[0])return 23;
+    batchfail=1;run("test.bat");
+    if(batches!=1 || parameters)return 24;
     return 0;
 }
 `;

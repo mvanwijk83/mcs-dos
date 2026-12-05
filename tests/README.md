@@ -84,8 +84,12 @@ returns, restoration of cartridge and cartridge-disabled mappings, interrupt
 state, and CPU stack balance across repeated calls.
 
 `batch-loading` checks the configured batch-size boundary, terminator storage,
-oversized-file rejection, adjacent RAM, read/open failures, and nested-batch
-protection. `batch-interrupt` checks RUN/STOP tracking and Y/N confirmation;
+oversized-file rejection, adjacent RAM, read/open failures, source references
+and transactional batch replacement. `batch-chains` checks direct transfers,
+parameters, self-chaining and older CALL continuations in both character modes.
+`implicit-batch` and `batch-call-session` exercise chaining through the actual
+dispatcher and ROM banks, including failed transfers and allocation cleanup.
+`batch-interrupt` checks RUN/STOP tracking and Y/N confirmation;
 `batch-interrupt-session` exercises PAUSE and BEEP interruption in VICE.
 `label-id` checks LABEL /I parsing, prompts, validation, current/explicit drives,
 volume-name isolation and all three 1581 ID copies.

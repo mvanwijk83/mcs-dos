@@ -114,6 +114,25 @@ int main(void){
     invoke("G1a.BAT");CHECK(44,batch_image!=target&&images()==3&&batch_return());batch_release();
     reset(100);runbatch();available=10;strcpy(p1.dir,"DIR");invoke("CHILD.BAT");target=batch_image;CHECK(45,batch_return());
     strcpy(p1.dir,"dir");invoke("CHILD.BAT");CHECK(46,batch_image!=target&&images()==3&&batch_return());batch_release();
+    // Chaining replaces only the live invocation, retaining older CALLs.
+    reset(100);CHECK(47,runbatch());root=batch_image;batchpos=73;strcpy(batchargs,"PARENT");
+    available=10;invoke("CHILD.BAT");target=batch_image;saved=batch_calls;echoon=0;
+    strcpy(p1.name,"NEXT.BAT");CHECK(48,runbatch());a=batch_image;
+    CHECK(49,a!=target&&batch_calls==saved&&image_data(root)->refs==1&&image_data(target)->refs==0&&image_data(a)->refs==1&&!batchpos&&!batchdepth&&!echoon);
+    CHECK(50,batch_return()&&batch_image==root&&batchpos==73&&!strcmp(batchargs,"PARENT")&&echoon);
+    // Self-chaining reuses the source without creating continuation records.
+    strcpy(p1.name,"TEST.BAT");for(n=0;n<100;++n)CHECK(51,runbatch()&&batch_image==root&&image_data(root)->refs==1&&!batch_calls);
+    CHECK(52,opened==3);batch_release();CHECK(53,memory_free()==WORKSPACE_SIZE);
+    // Chaining to an image also held by an ancestor balances both references.
+    reset(100);runbatch();root=batch_image;batchpos=73;available=10;invoke("CHILD.BAT");target=batch_image;
+    strcpy(p1.name,"TEST.BAT");CHECK(54,runbatch()&&batch_image==root&&image_data(root)->refs==2&&image_data(target)->refs==0);
+    CHECK(55,batch_return()&&batch_image==root&&batchpos==73&&image_data(root)->refs==1);batch_release();
+    // Read failure and OOM leave the live source and its parser state intact.
+    reset(100);runbatch();root=batch_image;batchpos=73;batchdepth=1;batchloops[0].active=1;free=memory_free();
+    strcpy(p1.name,"FAIL.BAT");failread=1;CHECK(56,!runbatch());
+    CHECK(57,batch_image==root&&batchpos==73&&batchdepth==1&&batchloops[0].active&&image_data(root)->refs==1&&memory_free()==free);
+    failread=0;available=WORKSPACE_SIZE;CHECK(58,!runbatch());
+    CHECK(59,batch_image==root&&batchpos==73&&batchdepth==1&&batchloops[0].active&&image_data(root)->refs==1&&memory_free()==free);batch_release();
     puts("PASS dynamic descriptors, exact capacity, rollback, compact snapshots, cache reuse/eviction and memory-limited recursion");return 0;
 }
 `;

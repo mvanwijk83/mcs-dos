@@ -1,8 +1,9 @@
 // Execute the production interpreter and expansion code on the 6502. Commands
 // deliberately trash shared state between yields, as real shell commands do.
 require('./setup');
-const withCalls=process.argv.includes('--calls');
-const fixture=withCalls?'build/test-batch-calls.c':'build/test-batch-language.c';
+const withChains=process.argv.includes('--chains');
+const withCalls=withChains||process.argv.includes('--calls');
+const fixture=withChains?'build/test-batch-chains.c':withCalls?'build/test-batch-calls.c':'build/test-batch-language.c';
 const fs = require('fs'), {functions} = require('./source');
 const memoryHeader=fs.readFileSync('src/memory.h','utf8').split('void ram_read')[0]+'\n#endif\n';
 const arena=fs.readFileSync('src/memory.c','utf8').slice(fs.readFileSync('src/memory.c','utf8').indexOf('MemoryBlock *memory_blocks'));
@@ -35,7 +36,8 @@ typedef struct HostCursor { unsigned char dev,lfn,model,partitions,done,dates; }
 struct DirectoryEntry {char name[17];unsigned int size;unsigned char type,access,remainder;DateTime modified;};
 ${memoryHeader}
 #include "../src/batch.h"
-static char batchstorage[1025], *batch=batchstorage, line[LINE], working[24][128], output[2048], diagnostic[100];
+/* Fixture devices are 0, 8 and 9; leave the real user arena untouched. */
+static char batchstorage[1025], *batch=batchstorage, line[LINE], working[3][128], output[2048], diagnostic[100];
 static unsigned char batching, batchstop, aborted, echoon, drive=8, errorlevel, rawline[16];
 static unsigned int batchpos, batchlen, count, yields, beeps, scans;
 static Path p1;
@@ -144,8 +146,10 @@ static int call_run(const char *script){
     while(batching||batchdepth){
         if(!batch_next())continue;if(++yields>500)return 0;
         if(!strnicmp(line,"CALL ",5)){tokenize(line);callcmd();}
+        else if(!strnicmp(line,"RUN ",4)){tokenize(line);if(path(args[1],&p1)&&runbatch())batch_parameters(0);}
         else if(!strncmp(line,"SET V=",6)){strcpy(env,line+6);errorlevel=0;}
         else if(!strcmp(line,"FAIL"))errorlevel=1;
+        else if(tokenize(line)&&argc&&strlen(args[0])>=4&&!stricmp(args[0]+strlen(args[0])-4,".BAT")){if(path(args[0],&p1)&&runbatch())batch_parameters(1);}
         else {say(line);errorlevel=0;}
     }
     batch_release();return memory_free()==WORKSPACE_SIZE;
@@ -259,14 +263,20 @@ int main(void) {
     CHECK(67,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
     strcpy(batchtext,"EXIT 19");batch_begin();batching=0;
     CHECK(68,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
-    scripts[1].name="CHILD.BAT";scripts[1].source="ECHO CHILD=%1,%2,%9\\rEXIT 23\\r";
+    strcpy(batchtext,"EXIT /B 19");batch_begin();batching=0;
+    CHECK(86,!batch_next()&&errorlevel==73&&!*diagnostic&&!*output&&!batchdepth);
+    CHECK(87,run("FAIL\\rEXIT /b\\rECHO WRONG\\r")&&errorlevel==1&&!*output);
+    CHECK(88,run("EXIT /B 19\\rECHO WRONG\\r")&&errorlevel==19&&!*output);
+    CHECK(89,!run("EXIT /B 256\\rECHO WRONG\\r")&&!*output&&!strcmp(diagnostic,SYSOUT_SYNTAX_ERR));
+    CHECK(90,!run("EXIT /B 19 extra\\rECHO WRONG\\r")&&!*output&&!strcmp(diagnostic,SYSOUT_SYNTAX_ERR));
+    scripts[1].name="CHILD.BAT";scripts[1].source="ECHO CHILD=%1,%2,%9\\rEXIT /B 23\\r";
     CHECK(69,call_run("CALL CHILD.BAT one \\"two words\\"\\rIF ERRORLEVEL 23 ECHO CODE-OK\\rECHO PARENT=%1\\rCALL CHILD AGAIN\\r")&&!*diagnostic);
     CHECK(70,strstr(output,"ECHO CHILD=one,\\"two words\\",|")&&strstr(output,"ECHO CODE-OK|")&&strstr(output,"ECHO PARENT=ORIGINAL|")&&fileopens==2);
     scripts[1].source="SET V=AFTER\\rFOR %%a IN (X Y) DO ECHO CHILD=%%a\\r";
     CHECK(71,call_run("SET V=BEFORE\\rIF x==x (\\rCALL CHILD.BAT\\rECHO FROZEN=%V%\\r)\\rECHO LIVE=%V%\\rFOR %%a IN (A B) DO (\\rCALL CHILD.BAT\\rECHO PARENT=%%a\\r)\\r")&&!*diagnostic);
     CHECK(72,strstr(output,"ECHO FROZEN=BEFORE|")&&strstr(output,"ECHO LIVE=AFTER|")&&strstr(output,"ECHO PARENT=A|")&&strstr(output,"ECHO PARENT=B|")&&fileopens==2);
     CHECK(73,call_run("CALL MISSING.BAT\\rIF ERRORLEVEL 1 ECHO CAUGHT\\rECHO CONTINUED\\r")&&strstr(output,"ECHO CAUGHT|")&&strstr(output,"ECHO CONTINUED|"));
-    CHECK(74,call_run("CALL ROOT.BAT\\rEXIT\\r")&&!strcmp(diagnostic,SYSOUT_OUT_OF_MEMORY)&&fileopens==1);
+    CHECK(74,call_run("CALL ROOT.BAT\\rEXIT /B\\r")&&!strcmp(diagnostic,SYSOUT_OUT_OF_MEMORY)&&fileopens==1);
     scripts[1].source="IF x==x (\\r";
     CHECK(75,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!strcmp(diagnostic,SYSOUT_SYNTAX_ERR)&&!strstr(output,"WRONG"));
     scripts[1].source="FOR %%f IN (X Y) DO ECHO CHILD=%%f\\r";
@@ -276,6 +286,27 @@ int main(void) {
     CHECK(76,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!strcmp(diagnostic,SYSOUT_SYNTAX_ERR)&&!strstr(output,"WRONG"));
     memset(text,'X',300);text[300]=0;scripts[1].source=text;
     CHECK(77,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!strcmp(diagnostic,SYSOUT_BATCH_CMD_TOO_LONG)&&!strstr(output,"WRONG"));
+    scripts[1].source="EXIT 37\\rECHO WRONG\\r";
+    CHECK(91,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!*diagnostic&&!*output&&errorlevel==37);
+    scripts[1].source="FAIL\\rEXIT\\rECHO WRONG\\r";
+    CHECK(92,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!*diagnostic&&!*output&&errorlevel==1);
+    scripts[1].source="FAIL\\rEXIT /b\\rECHO WRONG\\r";
+    CHECK(93,call_run("CALL CHILD.BAT\\rIF ERRORLEVEL 1 ECHO CAUGHT\\r")&&!*diagnostic&&!strcmp(output,"ECHO CAUGHT|"));
+    scripts[1].source="FAIL\\rEXIT /B 0\\rECHO WRONG\\r";
+    CHECK(94,call_run("CALL CHILD.BAT\\rIF NOT ERRORLEVEL 1 ECHO ZERO\\r")&&!*diagnostic&&!strcmp(output,"ECHO ZERO|"));
+    scripts[1].source="EXIT /B invalid\\rECHO WRONG\\r";
+    CHECK(95,call_run("CALL CHILD.BAT\\rECHO WRONG\\r")&&!strcmp(diagnostic,SYSOUT_SYNTAX_ERR)&&!*output);
+    scripts[1].source="CALL GRAND.BAT\\rECHO WRONG\\r";
+    scripts[2].name="GRAND.BAT";scripts[2].source="FOR %%a IN (1 2) DO (IF x==x (EXIT 41))\\rECHO WRONG\\r";
+    CHECK(96,call_run("FOR %%a IN (A B) DO (CALL CHILD.BAT\\rECHO WRONG)\\rECHO WRONG\\r")&&!*diagnostic&&!*output&&errorlevel==41);
+    scripts[1].source="ECHO CHAIN=%0,%1,%2\\rEXIT /B 27\\r";
+    CHECK(97,call_run("CHILD.BAT one \\"two words\\"\\rECHO WRONG\\r")&&!*diagnostic&&!strcmp(output,"ECHO CHAIN=CHILD.BAT,one,\\"two words\\"|")&&errorlevel==27&&!batch_calls);
+    CHECK(98,call_run("RUN CHILD.BAT two\\rECHO WRONG\\r")&&!*diagnostic&&!strcmp(output,"ECHO CHAIN=CHILD.BAT,two,|")&&errorlevel==27);
+    scripts[1].source="GRAND.BAT %1\\rECHO WRONG\\r";
+    scripts[2].source="FOR %%a IN (X Y) DO ECHO GRAND=%%a,%1\\rEXIT /B 39\\r";
+    CHECK(99,call_run("FOR %%a IN (A B) DO (CALL CHILD.BAT %%a\\rIF ERRORLEVEL 39 ECHO STATUS-OK\\rECHO PARENT=%%a,%1)\\r")&&!*diagnostic&&!strstr(output,"WRONG")&&strstr(output,"ECHO GRAND=X,A|")&&strstr(output,"ECHO GRAND=Y,B|")&&strstr(output,"ECHO PARENT=A,ORIGINAL|")&&strstr(output,"ECHO PARENT=B,ORIGINAL|")&&fileopens==3);
+    CHECK(100,call_run("IF %1==ORIGINAL ROOT.BAT AGAIN\\rECHO SELF=%1\\rEXIT /B 29\\r")&&!*diagnostic&&!strcmp(output,"ECHO SELF=AGAIN|")&&errorlevel==29&&fileopens==1);
+    CHECK(101,call_run("FOR %%a IN (A B) DO (MISSING.BAT other\\rIF ERRORLEVEL 1 ECHO FAILED\\rECHO PARENT=%%a,%1)\\r")&&strstr(output,"ECHO FAILED|")&&strstr(output,"ECHO PARENT=A,ORIGINAL|")&&strstr(output,"ECHO PARENT=B,ORIGINAL|")&&!strcmp(diagnostic,SYSOUT_FILE_NOT_FOUND));
     memset(batchloops,0,sizeof(batchloops));batchloops[0].active=batchloops[0].wildcard=1;batchloops[0].variable='F';
     strcpy(batchtext,"CALL \\1F");{unsigned char native[8]={71,49,193,46,66,65,84,0};memcpy(batchloops[0].value,native,8);}
     CHECK(81,batch_leaf(0,7));for(i=5;i<12;++i)CHECK(82,rawget(rawline,i));
@@ -289,9 +320,13 @@ int main(void) {
 let generated=fs.readFileSync(fixture,'utf8');
 const callTests=generated.indexOf('    scripts[1].name="CHILD.BAT";');
 const finish=generated.indexOf('    puts("PASS batch parameters',callTests);
+const chainTests=generated.indexOf('    scripts[1].source="ECHO CHAIN=');
+const chainEnd=generated.indexOf('    memset(batchloops,0,sizeof(batchloops));batchloops[0].active=batchloops[0].wildcard=1;',chainTests);
 if(withCalls){
     const begin=generated.indexOf('    strcpy(working[1],"GAMES")');
-    generated=generated.slice(0,begin)+generated.slice(callTests);
+    generated=generated.slice(0,begin)+(withChains?
+        '    scripts[1].name="CHILD.BAT";scripts[2].name="GRAND.BAT";\n'+generated.slice(chainTests,chainEnd)+generated.slice(finish):
+        generated.slice(callTests,chainTests)+generated.slice(chainEnd));
     generated=generated.replace('char text[1025];','static char text[1025];');
     generated=generated.replace('strcpy(p->name,slash?slash+1:s);return 1;', 'filename(slash?slash+1:s,p->name);return 1;');
 }else{

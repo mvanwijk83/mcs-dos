@@ -109,15 +109,19 @@ static void activate(MemoryBlock *block)
     batching = 1;
 }
 
-__noinline void bank_runbatch(void)
+__noinline int bank_runbatch(void)
 {
     MemoryBlock *block;
-    if (batching) { error(SYSOUT_NESTED_BATCH); return; }
-    batch_release();
-    block = load_image();
-    if (!block) return;
+    if (!batching) batch_release();
+    block = find_image();
+    if (!block) block = load_image();
+    /* Load before retiring the current invocation, so a failed chain leaves
+     * its parameters, blocks and loops intact. Older CALL continuations stay. */
+    if (!block) return 0;
+    if (batching) --image_data(batch_image)->refs;
     batchstop = 0;
     activate(block);
+    return 1;
 }
 
 /* Completed statement frames need no snapshot. FOR frames must retain their

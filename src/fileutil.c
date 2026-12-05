@@ -459,13 +459,11 @@ __noinline void bank_runcmd(unsigned char implicit)
     n = strlen(p1.name);
     batchfile = n >= 4 && !stricmp(p1.name + n - 4, ".BAT");
     if (batchfile) {
-        if (batching) { error(SYSOUT_NESTED_BATCH); return; }
         if (implicit && (found = findfile(&p1)) < 0) {
             if (found == -1) error(SYSOUT_BAD_CMD_OR_FILE_NAME);
             return;
         }
-        runbatch();
-        if (batching) batch_parameters(implicit);
+        if (runbatch()) batch_parameters(implicit);
         return;
     }
     if ((implicit && argc != 1) || (!implicit && argc != 2 && argc != 4)) {

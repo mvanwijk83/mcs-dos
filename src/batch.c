@@ -474,10 +474,14 @@ __noinline unsigned char bank_batch_next(void)
         if (keyword(p, end, "EXIT")) {
             if (!batching) continue;
             next = spaces(p + 4, end);
-            if (next < end && (!number(&next, end, &value) || next != end))
-                return batch_error(SYSOUT_SYNTAX_ERR);
-            if (spaces(p + 4, end) < end) errorlevel = value;
-            if (batch_return()) continue;
+            result = keyword(next, end, "/B");
+            if (result) next = spaces(next + 2, end);
+            if (next < end) {
+                if (!number(&next, end, &value) || next != end)
+                    return batch_error(SYSOUT_SYNTAX_ERR);
+                errorlevel = value;
+            }
+            if (result && batch_return()) continue;
             batching = batchdepth = 0;
             memset(batchloops, 0, sizeof(batchloops));
             return 0;

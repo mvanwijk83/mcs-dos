@@ -47,6 +47,6 @@
   "FOR": "Runs a specified command for each file\nin a set of files.\n\nFOR %%var IN (set) DO command\n\n  %%var  References the current iterated item.\n  (set)  Specifies a set of one or more\n         files. Wildcards may be used.",
   "GOTO": "Directs to a labelled line in a batch\nprogram.\n\nGOTO label\n\n  label  Specifies a text string used in\n         a batch program as a label.\n\nYou type a label on a line by itself,\nbeginning with a colon.",
   "CHOICE": "Waits for the user to choose one of a\nset of choices.\n\nCHOICE [/C[:]choices] [/N] [/S] [text]\n\n  /C    Specifies allowable keys.\n        Default is YN.\n  /N    Do not display choices and ? at\n        the end of the prompt string.\n  /S    Treat choice keys as case-\n        sensitive.\n  text  Prompt string to be display\n\nERRORLEVEL is set to offset of the key\nthe user presses in choices.",
-  "EXIT": "Quits the current batch program.\n\nEXIT [code]\n\n  code  Specfies the numeric exit code.\n        ERRORLEVEL will be set to this\n        number.",
+  "EXIT": "Quits the entire batch job, or returns\nfrom the current batch program.\n\nEXIT [/B] [code]\n\n  /B    Specifies to exit the current\n        batch script instead of the\n        entire job.\n  code  Specifies the numeric exit code.\n        ERRORLEVEL will be set to this\n        number.",
   "CALL": "Calls one batch program from another.\n\nCALL [drive:][path]filename [arguments]"
 }

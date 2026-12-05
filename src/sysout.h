@@ -297,7 +297,7 @@
 #define SYSOUT_ULTIMATE_DOS_RESTORE_FAILED "Unable to restore Ultimate DOS path"
 #define SYSOUT_PARTITION_FAT "FAT"
 /* Date/time, clock sources and locale information */
-#define SYSOUT_NO_CLOCK_DEVICE "No clock device"
+#define SYSOUT_NO_CLOCK_DEVICE "Not a clock device"
 #define SYSOUT_NO_CLOCK_AVAILABLE "No clock device available"
 #define SYSOUT_CLOCK_NOT_SET "Clock device not set"
 #define SYSOUT_CLOCK_DEVICE_ERROR "Clock device error"

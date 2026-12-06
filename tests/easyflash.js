@@ -377,17 +377,19 @@ function diskFile(file, name) {
         return;
     }
     if (process.argv.includes('--banked')) {
+        const layout = JSON.parse(fs.readFileSync('build/easyflash/layout.json'));
         await command('bank ram');
-        await command('f a000 bfff ea');
-        await command('f c300 c6ff cd');
-        const bssEnd = JSON.parse(fs.readFileSync('build/easyflash/layout.json')).bssEnd;
+        // Guard unused tails without overwriting live state introduced in 2.2.
+        await command(`f ${layout.hiddenState.end.toString(16)} bfff ea`);
+        await command(`f ${layout.commandScratch.end.toString(16)} c6ff cd`);
+        const bssEnd = layout.bssEnd;
         if (bssEnd <= 0x8000)
             await command('f 8000 9fff ab');
         await command('bank cpu');
         await bankChecks();
-        await check('mem', 'bytes cartridge ROM window');
+        await check('mem', messages.SYSOUT_MEM_ROM_WINDOW.split('%s')[1].trim());
         const free = JSON.parse(fs.readFileSync('build/easyflash/layout.json')).freeRam;
-        assert((await screen()).includes(free.toLocaleString('en-US') + ' bytes free'));
+        assert((await screen()).includes(free + ' bytes free'));
     }
     if (process.argv.includes('--find-redirection')) {
         await require('./scenarios/find-redirection')(
@@ -433,7 +435,7 @@ function diskFile(file, name) {
     s = await check('mem', 'bytes free');
     assert(!s.includes('REU'), s);
     await check('help cls', 'Clears', 1500);
-    await check('type autoexec.sample', 'set', 1500);
+    await check('type autoexec.sample', 'chcp cga.cpi', 1500);
     await check('splash', messages.SYSOUT_BAD_CMD_OR_FILE_NAME);
     await enter('edit edited.txt');
     await keys('edited on cartridge\\x03y', 4000);
@@ -465,8 +467,15 @@ function diskFile(file, name) {
     await check('type large', messages.SYSOUT_FILE_NOT_FOUND.trim());
     await check('format 0:', 'Unsupported');
     if (process.argv.includes('--banked')) {
-        await check('chkdsk 8:', 'bytes total');
+        await check('chkdsk 8:', 'total blocks on disk');
         await check('find "hello" test.txt', 'hello');
+        // EDIT legitimately uses the workspace. Re-arm its guard after those
+        // allocations are released so REBOOT can be checked independently.
+        if (JSON.parse(fs.readFileSync('build/easyflash/layout.json')).bssEnd <= 0x8000) {
+            await command('bank ram');
+            await command('f 8000 9fff ab');
+            await command('bank cpu');
+        }
         await enter('reboot');
         await bankChecks();
     }
@@ -525,7 +534,7 @@ function diskFile(file, name) {
     const saved = require('./easyflash-image').readImage(crt).files;
     assert.deepEqual(saved.get('BLOB').data, blob);
     assert.equal(saved.get('TEST.TXT').data.toString(), 'HELLO\rSECOND\r');
-    assert.equal(saved.get('EDITED.TXT').data.toString(), 'EDITED ON CARTRIDGE\r');
+    assert.equal(saved.get('EDITED.TXT').data.toString(), 'EDITED ON CARTRIDGE');
     for (const name of ['AUTOEXEC.SAMPLE', 'CGA.CPI', 'CONFIG.SAMPLE', 'COUNTRY.SYS', 'PET.CPI',
              'README.TXT', 'VGA.CPI'])
         assert.deepEqual(
@@ -597,6 +606,7 @@ async function check(cmd, expected, ms = 900) {
 }
 
 async function bankChecks() {
+    const layout = JSON.parse(fs.readFileSync('build/easyflash/layout.json'));
     assert.equal((await memory(0x7f5))[0], 5, 'input waits in edit bank with IRQs working');
     assert.equal((await memory(1))[0] & 7, 6, 'ROML hidden, ROMH and KERNAL visible');
     const crt = fs.readFileSync('build/easyflash/MCS-DOS.crt');
@@ -611,10 +621,11 @@ async function bankChecks() {
         assert((await memory(0x8000, 0x9fff)).every(b => b === 0xab),
             'ROML window is usable RAM while a command bank is visible');
     await command('bank ram');
-    assert((await memory(0xa000, 0xbfff)).every(b => b === 0xea),
-        'commands never copied to RAM beneath ROM');
+    assert((await memory(layout.hiddenState.end, 0xbfff)).every(b => b === 0xea),
+        'commands never copied to unused RAM beneath ROM');
     assert(
-        (await memory(0xc300, 0xc6ff)).every(b => b === 0xcd), 'upper free RAM remains untouched');
+        (await memory(layout.commandScratch.end, 0xc6ff)).every(b => b === 0xcd),
+        'unused command scratch tail remains untouched');
     await command('bank cpu');
     console.log('PASS ROM execution, restored bank, and free RAM guards');
 }

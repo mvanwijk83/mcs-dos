@@ -21,5 +21,5 @@ const encoded = records.map(record => {
     return out;
 });
 fs.mkdirSync('build', {recursive: true});
-fs.writeFileSync('build/COUNTRY.SYS', Buffer.concat([header, ...encoded]));
+fs.writeFileSync(process.argv[3] || 'build/COUNTRY.SYS', Buffer.concat([header, ...encoded]));
 console.log(`COUNTRY.SYS: ${records.length} records, ${8 + records.length * 13} bytes`);

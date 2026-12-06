@@ -1,7 +1,7 @@
 require('./setup');
 const fs = require('fs'), assert = require('assert/strict');
 const {execFileSync} = require('child_process'), {tool} = require('./setup');
-require('./shell')('filename-completion', async ({disk, command, keys, enter, memory, until, monitorPort}) => {
+require('./shell')('filename-completion', async ({disk, command, keys, enter, memory, until}) => {
     const program = Buffer.from([
         1, 8, 11, 8, 10, 0, 0x9e, 50, 48, 54, 49, 0, 0, 0,
         0xa9, 0x41, 0x8d, 0xf0, 0xc2, 0x60
@@ -15,7 +15,7 @@ require('./shell')('filename-completion', async ({disk, command, keys, enter, me
     await command(`attach "${disk}" 8`);
     await enter('dir /b');
     async function complete(expected) {
-        await require('./modifier-key')(monitorPort);
+        await require('./modifier-key')(command);
         return until(text => expected.test(text.split('\n').at(-1)));
     }
     await enter('cls');
@@ -34,6 +34,7 @@ require('./shell')('filename-completion', async ({disk, command, keys, enter, me
         ['run', /^8:\\>RUN "[^"]+"$/i],
         ['type', /^8:\\>TYPE "[^"]+"$/i]
     ]) {
+        console.log('Checking completion: ' + prefix);
         await keys(prefix);
         await complete(expected);
         await keys('\\x03');

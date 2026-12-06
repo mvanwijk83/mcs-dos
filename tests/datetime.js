@@ -112,7 +112,7 @@ int main(void){
     clockcmd(1,"9: 05:06");if(writes!=4||devicevalue.hour!=5)return 8;
     state=RTC_OK;typed="";clockcmd(0,"");if(writes!=4)return 9;
     state=RTC_ERROR;clockcmd(0,"/T");if(strcmp(message,"Clock device error"))return 10;
-    state=RTC_NONE;clockcmd(0,"/T");if(strcmp(message,"No clock device"))return 11;
+    state=RTC_NONE;clockcmd(0,"/T");if(strcmp(message,SYSOUT_NO_CLOCK_DEVICE))return 11;
     state=RTC_UNSET;clockcmd(0,"2026-11-21");writeResult=RTC_ERROR;
     clockcmd(1,"03:04");if(writes!=5||pendingparts!=3||strcmp(message,"Clock device error"))return 12;
     writeResult=RTC_OK;clockcmd(1,"03:04");if(writes!=6||pendingparts)return 13;
@@ -196,8 +196,10 @@ int main(void){
 }
 `);
 simulate('build/test-timestamp.c', {regional: true});
-require('child_process').execFileSync(process.execPath, ['scripts/make-country.js'], {stdio: 'inherit'});
-const wire = fs.readFileSync('build/COUNTRY.SYS');
+require('child_process').execFileSync(process.execPath,
+    ['scripts/make-country.js', 'assets/country-cldr49.json', 'build/test-country.sys'],
+    {stdio: 'inherit'});
+const wire = fs.readFileSync('build/test-country.sys');
 assert.equal(wire.length, 8 + wire.readUInt16LE(6) * 13);
 const codes = Array.from({length: wire.readUInt16LE(6)}, (_, i) => wire.subarray(8 + i * 13, 15 + i * 13).toString('ascii').split('\0')[0]);
 assert.equal(codes.length, 59);

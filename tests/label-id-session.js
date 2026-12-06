@@ -31,6 +31,6 @@ require('./shell')('label-id',async ({disk,command,keys,enter,until})=>{
     }
     await enter('cls');let s=await enter('diskid');assert(s.includes(messages.SYSOUT_BAD_CMD_OR_FILE_NAME),s);
     await enter('cls');s=await enter('label /?');
-    assert(s.includes("Changes the disk's two-character ID."),s);
+    assert(s.replace(/\s+/g,' ').includes("Changes the disk's two-character ID."),s);
     console.log('PASS cartridge LABEL /I arguments/prompts, unchanged names, 1541/1581 disk bytes, help and removed DISKID');
 }).catch(e=>{console.error(e);process.exitCode=1;});

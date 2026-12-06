@@ -1,6 +1,7 @@
 // Real cartridge locale switching, external paths and DIR option precedence.
 require('./setup');
 const fs = require('fs'), assert = require('assert/strict');
+const messages = require('./output');
 require('./shell')('datetime', async ({enter: rawEnter, command, memory}) => {
     async function enter(text) {
         console.log('Checking ' + text);
@@ -35,8 +36,8 @@ require('./shell')('datetime', async ({enter: rawEnter, command, memory}) => {
     await enter('cls'); await check('nlsfunc NL 8:\\missing.sys', 'COUNTRY.SYS not found');
     await enter('echo broken >8:broken.sys');
     await enter('cls'); await check('nlsfunc NL 8:\\broken.sys', 'Invalid COUNTRY.SYS');
-    await enter('cls'); await check('date 8: /t', 'No clock device');
-    await enter('cls'); await check('time 8: /t', 'No clock device');
+    await enter('cls'); await check('date 8: /t', messages.SYSOUT_NO_CLOCK_DEVICE);
+    await enter('cls'); await check('time 8: /t', messages.SYSOUT_NO_CLOCK_DEVICE);
     await enter('cls'); await check('date /d 8:', 'No clock device available');
     await enter('cls'); await check('time /t/d 8:', 'No clock device available');
     await enter('cls');

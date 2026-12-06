@@ -18,6 +18,7 @@ assert(fs.readFileSync(base + 'shell-prg.asm').equals(fs.readFileSync(base + 'sh
 // MMIO ordering is essential: Oscar64 can move palette accesses across the
 // unlock even for volatile pointers. Check the linked probe, not just its C.
 const assembly = fs.readFileSync(base + 'shell-prg.asm', 'utf8');
+require('./kawari-linked')(image, assembly);
 const megaProbe = assembly.split('bank_vicalias:')[1].split('--------------------------------------------------------------------')[0];
 const accesses = [...megaProbe.matchAll(/\b(LDA|LDX|LDY|STA|STX|STY) \$(d000|d100|d02f)\b/g)]
     .map(m => (m[1].startsWith('ST') ? 'write ' : 'read ') + m[2]);
@@ -83,7 +84,7 @@ for (const generation of [2, 3, 4]) {
     }
 }
 assert.deepEqual(
-    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir']);
+    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'clock', 'locale', 'timestamp', 'batch', 'expand', 'call']);
 for (const b of layout.commandBanks) {
     assert(b.used > 0 && b.used <= 8192);
     assert.equal(b.used + b.free, 8192);
@@ -98,22 +99,37 @@ assert.equal(prg.length, layout.payload + 2);
 assert.equal(
     layout.executableBytes, prg.length + layout.commandBanks.reduce((n, b) => n + b.used, 0));
 assert.deepEqual(
-    image.get('10:32768').subarray(0, layout.helpBytes), fs.readFileSync(base + 'help.bin'));
+    Buffer.concat([image.get('10:32768'), image.get('10:40960')]).subarray(0, layout.helpBytes), fs.readFileSync(base + 'help.bin'));
 assert.equal(layout.tapeBank, 11);
 assert.equal(layout.tapeBufferBytes, 45056);
 assert.deepEqual(
     image.get('11:40960').subarray(0, layout.tapeBytes), fs.readFileSync(base + 'tape.bin'));
-assert.equal(layout.filesystemVersion, 3);
-assert.equal(layout.residentBytes, layout.bssEnd - 0x801);
+assert.equal(layout.filesystemVersion, 4);
+assert.equal(layout.residentBytes, layout.workspace.start - 0x801 + 0xa000 - layout.workspace.end +
+    960 + layout.hiddenStateBytes + 1440);
 assert.equal(layout.freeRam, layout.freeRanges.reduce((n, [a, b]) => n + b - a, 0));
-// Keep the 1 KiB command staging area and 256 bytes of resident headroom.
-assert(layout.freeRam >= 1280, 'banked shell must retain command staging and resident headroom');
-assert(layout.bssEnd <= 0xa000);
+assert.equal(layout.workspace.start, 0x8000, 'native program base stays fixed');
+assert(layout.freeRam >= 4096, 'contiguous workspace must retain at least 4 KiB');
+assert.equal(layout.freeRanges.length, 1);
+assert(layout.bssEnd <= layout.workspace.start);
+assert.equal(layout.workspace.end, 0xa000);
+assert.equal(layout.freeRam, 8192);
+assert.equal(layout.hiddenState.end-layout.hiddenState.start, layout.hiddenStateBytes);
+assert(layout.hiddenState.end <= 0xc000);
+const ramMap = fs.readFileSync(base + 'shell.map', 'utf8');
+for (const name of ['working', 'cachedir', 'selecteddir', 'keybindings', 'mounts', 'mount_hostdir', 'mount_cwd']) {
+    const record = ramMap.match(new RegExp('^([0-9a-f]+) - ([0-9a-f]+) : ' + name + ',', 'm'));
+    assert(record, name + ' allocation must be linked');
+    assert(parseInt(record[1], 16) >= layout.hiddenState.start &&
+        parseInt(record[2], 16) <= layout.hiddenState.end, name + ' must live under ROM');
+}
+assert(!/^.* : startupdir,/m.test(ramMap), 'unused startup directory must not consume RAM');
+
 assert.deepEqual(layout.romWindow, {start: 0xa000, end: 0xc000});
 assert(layout.wedge > 0 && layout.wedge <= 0x1e0, 'wedge must not overlap resume token');
 assert.deepEqual(layout.sessionBanks, [48, 55]);
-assert.equal(layout.sessionBytes, 7696);
-assert.deepEqual(layout.freeRanges[1], [0xc300, 0xc700]);
+assert.equal(layout.sessionBytes, 7743);
+assert.deepEqual(layout.freeRanges[0], [layout.workspace.start, layout.workspace.end]);
 for (let bank = 48; bank <= 55; bank++)
     for (const address of [0x8000, 0xa000]) {
         const sector = image.get(bank + ':' + address);

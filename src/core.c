@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 /* Resident shell state and services. Command banks share these buffers and
  * call back here for output, parsing and I/O while their ROM bank is visible. */
 #include "core.h"
@@ -9,7 +12,10 @@ unsigned char directory_locks[(MAXFILES + 7) / 8];
 #pragma bss(bss)
 unsigned int count;
 unsigned char cachedev, cachevalid, drive;
-char working[LOCATIONCOUNT][PATHSIZE], cachedir[PATHSIZE];
+#pragma bss(hidden_state)
+char working[LOCATIONCOUNT][PATHSIZE];
+char cachedir[PATHSIZE];
+#pragma bss(bss)
 unsigned int freeblocks;
 char volume[17], diskid[3];
 unsigned char ox, oy, fg = 15, bg = 0, bd = 0, quit, reboot, echoon = 1, batching;
@@ -18,16 +24,23 @@ unsigned char copysuppress;
 unsigned int ultimatebase;
 /* Optional DIR disk-ID lookup must not turn an otherwise valid listing into errors. */
 unsigned char optionalheader;
+/* Zero outside COPY/MOVE, one while running, two after a reported error.
+ * Probes may distinguish a file from a directory only while no error occurred. */
+unsigned char transfer_errors;
 unsigned char pagelines, aborted, editprompt;
 unsigned int screenbase = 0x0400;
 char environment[ENVSIZE];
 unsigned int envused;
 /* Seven terminated strings, in F1..F7 order, packed into one 256-byte buffer. */
+#pragma bss(hidden_state)
 char keybindings[KEYBUFSIZE];
+#pragma bss(bss)
 /* Behavioral settings remain inactive until AUTOEXEC has unwound. */
 unsigned char envready;
 char line[LINE];
 char prompttext[ENVVALUE + 1];
+char activecharset[17];
+unsigned char driveids;
 /* Completed bytes live in the command itself, never as cache indices. */
 unsigned char rawline[RAWMAP];
 #pragma bss(history_ram)
@@ -42,12 +55,16 @@ unsigned char eof[16];
 unsigned char cmddev[2], cmdslot;
 /* Current raw operation's geometry; refreshed from the medium, never cached. */
 unsigned char headertrack, labeloff, idoff, disktracks;
-char batch[BATCHMAX + 1];
+char *batch;
 /* Commands execute one at a time. DIR, FIND and REL COPY use EDIT's idle
  * workspace; EDIT initializes it before use. Keep batch storage separate:
  * a batch can invoke any of these commands and must survive their return. */
+#pragma bss(command_scratch)
 char workspace[EDITROWS * 40];
+#pragma bss(bss)
 unsigned int batchpos, batchlen;
+unsigned char batchstop;
+unsigned char errorlevel;
 char *args[MAXARGS];
 char parsebuf[LINE + MAXARGS];
 unsigned char argc;
@@ -64,6 +81,10 @@ unsigned int launchaddress;
 
 unsigned char noseparators;
 unsigned char resume_requested;
+LocaleFormat locale;
+char locale_code[7];
+unsigned char dir_dates;
+unsigned char clockkind, clockdevice;
 
 /* Both copies run in low RAM while KERNAL and the editor bank are hidden. */
 __noinline void history_recall(char *buf, unsigned char slot)
@@ -80,8 +101,10 @@ __noinline void history_recall(char *buf, unsigned char slot)
 const char *const commands[] = {
     "BEEP",  "CHKDSK", "CLS",    "COPY",   "DEL",   "DIR",      "DISKCOPY", "ECHO",
     "EDIT",  "BASIC",  "FORMAT", "HELP",   "LABEL", "MEM",      "MOVE",     "PAUSE",
-    "PRINT", "REM",    "REN",    "RUN",    "TYPE",  "VOL",      "VER",      "DISKID",
-    "SET",   "REBOOT", "ATTRIB", "SPLASH", "FIND",  "DISKINIT", "TAPECOPY", "SYSINFO", "KEY", "CD", "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK"};
+    "PRINT", "REM",    "REN",    "RUN",    "TYPE",  "VOL",      "VER",      "SET",
+    "REBOOT", "ATTRIB", "FIND", "DISKINIT", "TAPECOPY", "SYSINFO", "KEY", "CD",
+    "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK", "DATE", "TIME", "NLSFUNC",
+    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL"};
 
 /* Clear the screen and reset the shell cursor to its top-left corner. */
 void clear(void)
@@ -188,8 +211,18 @@ void say(const char *s)
  * s: Error message. */
 void error(const char *s)
 {
+    if (subst_validating) {
+        subst_diagnostic(s);
+        return;
+    }
     if (optionalheader)
         return;
+    errorlevel = 1;
+    if (transfer_errors) {
+        if (!strcmp(s, SYSOUT_PARTITION_NOT_FOUND) || !strcmp(s, SYSOUT_DIRECTORY_NOT_FOUND))
+            s = SYSOUT_PATH_NOT_FOUND;
+        transfer_errors = 2;
+    }
     if (editprompt) {
         editprompt = 0;
         screen_reverse(0);
@@ -261,8 +294,8 @@ __noinline char *bank_decimal(unsigned long bytes)
     unsigned char pos = 13, group = 0;
     number[pos] = 0;
     do {
-        if (group == 3 && !noseparators) {
-            number[--pos] = ',';
+        if (group == 3 && !noseparators && locale.thousands) {
+            number[--pos] = locale.thousands;
             group = 0;
         }
         number[--pos] = '0' + bytes % 10;
@@ -326,6 +359,30 @@ void caret_show(unsigned char x, unsigned char y)
     POKE(0xd015, PEEK(0xd015) | 1);
 }
 
+/* Remember a consumed RUN/STOP until the batch loop can ask after command cleanup. */
+#undef getch
+int shell_getch(void)
+{
+    int c = getch();
+    if (batching && c == CH_STOP)
+        batchstop = 1;
+    return c;
+}
+#define getch() shell_getch()
+
+/* Confirm a batch interruption once; No resumes at the next command. */
+void batchcheck(void)
+{
+    if (!batching || !batchstop)
+        return;
+    batchstop = 0;
+    if (yesno(SYSOUT_TERMINATE_BATCH))
+        batching = batchdepth = 0;
+    else
+        aborted = 0;
+    batchstop = 0;
+}
+
 /* Poll for RUN/STOP, setting the command abort flag when pressed; return nonzero on abort. */
 unsigned char stop(void)
 {
@@ -357,11 +414,12 @@ unsigned char yesno(const char *s)
     return toupper(c) == 'Y';
 }
 
-/* Pause after a screenful of output; return zero if the user aborts. */
+/* Pause after a screenful unless PAGE=OFF; return zero if the user aborts. */
 unsigned char page(void)
 {
     unsigned char c;
-    if (redirected)
+    char *setting = !redirected && envready ? envget("PAGE") : (char *)0;
+    if (redirected || (setting && !stricmp(setting, "OFF")))
         return !aborted && !stop();
     if (++pagelines < 22)
         return !stop();
@@ -445,15 +503,10 @@ char *envget(const char *name)
     return 0;
 }
 
-/* Return nonzero when the active DRIVEIDS setting selects DOS drive letters. */
+/* Return nonzero when MODE DRV selects DOS drive letters. */
 unsigned char dosdrives(void)
 {
-    char *v = envready ? envget("DRIVEIDS") : (char *)0;
-    if (!v)
-        return 0;
-    while (*v == ' ')
-        ++v;
-    return toupper(*v) == 'D';
+    return driveids;
 }
 
 /* Format a device using the current drive naming setting; result uses static storage.
@@ -508,7 +561,9 @@ __noinline void bank_showprompt(void)
                 outs(drivename(drive));
                 outc(':');
                 outc(0x5c);
-                displaypath(drive, working[location_index(drive)], io);
+                subst_cwd(drive, io);
+                if (subst_find(drive)) uppername(io, io);
+                else displaypath(drive, io, io);
                 outs(io);
                 ++s;
                 continue;
@@ -543,23 +598,6 @@ __noinline void bank_showprompt(void)
 }
 #pragma code(code)
 #pragma data(data)
-
-/* A 12-character stem leaves room for .CPI in a native 16-byte filename.
- *
- * Check that a charset stem is valid and leaves room for its .CPI suffix.
- *
- * s: Terminated stem; return nonzero if accepted. */
-unsigned char charsetname(const char *s)
-{
-    unsigned char n = 0;
-    while (s[n]) {
-        /* Literal '_' is remapped to $a4 by cc65; native filenames use $5f. */
-        if (n == 12 || (!isalnum(s[n]) && s[n] != ' ' && s[n] != '-' && s[n] != 95))
-            return 0;
-        ++n;
-    }
-    return n != 0;
-}
 
 /* Closing a 1541 command channel also closes its data channels. Keep two
  * command channels resident so two-drive copying never closes a live file.
@@ -724,54 +762,109 @@ const char *typename(unsigned char t)
     }
 }
 
-/* Load p1 into the separate batch buffer and schedule execution; reject nesting or overflow. */
-void runbatch(void)
-{
-    int n;
-    if (batching) {
-        say(SYSOUT_NESTED_BATCH);
-        return;
-    }
-    if (!openread(&p1, 2))
-        return;
-    n = readio(2, batch, BATCHMAX);
-    batchlen = n > 0 ? n : 0;
-    if (n == BATCHMAX && readio(2, io, 1) > 0)
-        n = -1;
-    channel_close(2);
-    if (n < 0) {
-        say(SYS_BATCH_TOO_LARGE_OR_UNREADABLE);
-        return;
-    }
-    batch[batchlen] = 0;
-    batchpos = 0;
-    batching = 1;
-}
-
 #pragma code(hostdir_code)
 #pragma data(hostdir_data)
-
-/* Return free shell RAM after the linked end of global data and reserved regions. */
-static unsigned int freememory(void)
+/* Shared SID implementation for BEEP and CHOICE's invalid-key warning. */
+__noinline void bank_shell_beep(unsigned int ms)
 {
-    return 0xa000U - ((unsigned int)&BSSEnd) + 0x0400U;
+    clock_t until;
+    POKE(0xd418, 15);
+    POKE(0xd400, 220);
+    POKE(0xd401, 28);
+    POKE(0xd402, 0);
+    POKE(0xd403, 8);
+    POKE(0xd405, 0);
+    POKE(0xd406, 0xf0);
+    POKE(0xd404, 0x41);
+    until = clock() + ((unsigned long)ms * CLOCKS_PER_SEC + 999) / 1000;
+    while (clock() < until)
+        if (stop()) break;
+    POKE(0xd404, 0);
 }
 
-/* Validate and execute MEM, showing how the fixed memory layout uses RAM. */
+
+/* MEM accounts for the complete fixed layout, including state beneath ROM.
+ * Unused resident-region space is reserved for shell growth, not allocatable. */
+static unsigned int freememory(void)
+{
+    return memory_free();
+}
+
+/* Right-align RAM counts with two spaces before the widest formatted value. */
+static char *memory_amount(unsigned long bytes, unsigned char width)
+{
+    char *value = decimal(bytes);
+    unsigned char length = strlen(value);
+    while (length++ < width) outc(' ');
+    return value;
+}
+
+static void memory_address(unsigned int value, char *text)
+{
+    unsigned char i = 5;
+    text[i] = 0;
+    while (--i) {
+        text[i] = "0123456789ABCDEF"[value & 15];
+        value >>= 4;
+    }
+    text[0] = '$';
+}
+
+static void memory_listing(void)
+{
+    MemoryBlock *block;
+    unsigned int address;
+    unsigned char listed = 0;
+    char name[17], first[6], last[6];
+    outs(SYSOUT_MEM_COLUMNS);
+    if (redirected || ox) newline();
+    outs(SYSOUT_MEM_RULE);
+    if (redirected || ox) newline();
+    for (block = memory_blocks; block; block = block->next) {
+        listed = 1;
+        address = memory_start(block);
+        if (block->kind == MEMORY_BATCH || block->kind == MEMORY_NATIVE)
+            uppername(block->name, name);
+        else
+            strcpy(name, block->name);
+        memory_address(address, first);
+        memory_address(address + block->size - 1, last);
+        print(SYSOUT_MEM_MODULE, first, last, decimal(block->size), name,
+            block->kind == MEMORY_CONTEXT ? "" :
+            block == batch_image || block->state == MEMORY_RUN ? SYSOUT_MEM_RUN : SYSOUT_MEM_WAIT);
+        if (redirected || ox) newline();
+    }
+    if (!listed) outs(SYSOUT_MEM_NONE);
+}
+
 __noinline void bank_memcmd(void)
 {
     unsigned long reserved;
-    if (argc > 1) {
+    unsigned char width;
+    unsigned int shell = WORKSPACE_START - 0x0801U + 0xa000U - WORKSPACE_END +
+        EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History);
+    unsigned int used = WORKSPACE_SIZE - freememory();
+    if (argc > 2 || (argc == 2 && stricmp(args[1], "/C"))) {
         error(SYSOUT_INVALID_PARAM);
         return;
     }
-    reserved = 65536UL - ((unsigned int)&BSSEnd - 0x0801) - SHELL_STACK_SIZE - freememory() - 8192U;
-    print(SYSOUT_MEM_TOTAL, decimal(65536UL));
-    print(SYSOUT_MEM_SHELL, decimal((unsigned int)&BSSEnd - 0x0801));
-    print(SYSOUT_MEM_STACK, decimal(SHELL_STACK_SIZE));
-    print(SYSOUT_MEM_ROM_WINDOW, decimal(8192U));
-    print(SYSOUT_MEM_SYSTEM, decimal(reserved));
-    print(SYSOUT_MEM_FREE, decimal(freememory()));
+    if (argc == 2) {
+        outs(SYSOUT_MEM_MODULES);
+        memory_listing();
+        newline();
+        outs(SYSOUT_MEM_SUMMARY);
+    }
+    reserved = 65536UL - shell - SHELL_STACK_SIZE - WORKSPACE_SIZE -
+        (8192U - HIDDEN_STATE_SIZE);
+    width = strlen(decimal(65536UL)) + 2;
+    print(SYSOUT_MEM_TOTAL, memory_amount(65536UL, width));
+    print(SYSOUT_MEM_SHELL, memory_amount(shell, width));
+    print(SYSOUT_MEM_STACK, memory_amount(SHELL_STACK_SIZE, width));
+    /* This shared address window also covers RAM already counted in shell. */
+    print(SYSOUT_MEM_ROM_WINDOW, memory_amount(8192U, width));
+    print(SYSOUT_MEM_SYSTEM, memory_amount(reserved, width));
+    print(SYSOUT_MEM_ALLOCATED, memory_amount(used, width));
+    print(SYSOUT_MEM_FREE, memory_amount(freememory(), width));
 }
 
 /* Validate and dispatch one command using the shared argument and path workspaces.
@@ -782,11 +875,11 @@ __noinline void bank_executecommand(char *s)
     char *tail, *end;
     unsigned char i, c;
     unsigned long ms;
-    clock_t until;
     int id;
     aborted = 0;
     copysuppress = 0;
     noseparators = 0;
+    dir_dates = 0;
     while (*s == ' ')
         ++s;
     if (*s == '@')
@@ -804,13 +897,23 @@ __noinline void bank_executecommand(char *s)
         *tail = 0;
         id = commandid(s);
         *tail = c;
-        if (id == 7 || id == 17 || id == 24 || id == 15 || id == 32) {
+        if (id == 7 || id == 17 || id == 23 || id == 15 || id == 30 || id == 37 ||
+            id == 38 || id == 41 || id == 47) {
             ++tail;
             if (!strcmp(tail, "/?")) {
                 help(id);
                 return;
             }
-            if (id == 32) {
+            if (id == 47) { choicecmd(tail); return; }
+            if (id == 41) {
+                settingscmd(41, tail);
+                return;
+            }
+            if (id == 37 || id == 38) {
+                clockcmd(id == 38, tail);
+                return;
+            }
+            if (id == 30) {
                 keycmd(tail);
                 return;
             }
@@ -822,7 +925,7 @@ __noinline void bank_executecommand(char *s)
                 consoleline();
                 return;
             }
-            if (id == 24) {
+            if (id == 23) {
                 setcmd(tail);
                 return;
             }
@@ -856,7 +959,7 @@ __noinline void bank_executecommand(char *s)
         if (!path(args[0], &p1))
             return;
         if (!p1.name[0]) {
-            drive = p1.dev;
+            drive = p1.logical;
             cachevalid = 0;
             return;
         }
@@ -871,20 +974,54 @@ __noinline void bank_executecommand(char *s)
             help(id);
             return;
         }
+    /* Idle images must not hide edits or media changes. */
+    if (id == 1 || id == 3 || id == 4 || id == 6 || id == 8 || id == 10 || id == 12 || id == 14 ||
+        id == 18 || id == 25 || id == 27 || id == 28 || (id >= 32 && id <= 36))
+        batch_cache_clear();
     switch (id) {
+    case 49:
+        callcmd();
+        break;
+    case 47:
+        args[0][0] = 0;
+        choicecmd(args[0]);
+        break;
+    case 44:
+    case 45:
+    case 46:
+    case 48:
+        error(SYSOUT_SYNTAX_ERR);
+        break;
+    case 43:
+        substcmd();
+        break;
+    case 40:
+    case 41:
+    case 42:
+        if (argc == 1) args[0][0] = 0;
+        settingscmd(id, argc > 1 ? args[1] : args[0]);
+        break;
+    case 37:
+    case 38:
+        args[0][0] = 0;
+        clockcmd(id == 38, args[0]);
+        break;
+    case 39:
+        nlscmd();
+        break;
+    case 31:
+    case 32:
     case 33:
+        navcmd(id - 31);
+        break;
     case 34:
     case 35:
-        navcmd(id - 33);
+        mountcmd(id - 34);
         break;
     case 36:
-    case 37:
-        mountcmd(id - 36);
-        break;
-    case 38:
         makediskcmd();
         break;
-    case 32:
+    case 30:
         args[0][0] = 0;
         keycmd(args[0]);
         break;
@@ -894,19 +1031,7 @@ __noinline void bank_executecommand(char *s)
             error(SYSOUT_INVALID_DURATION);
             break;
         }
-        POKE(0xd418, 15);
-        POKE(0xd400, 220);
-        POKE(0xd401, 28);
-        POKE(0xd402, 0);
-        POKE(0xd403, 8);
-        POKE(0xd405, 0);
-        POKE(0xd406, 0xf0);
-        POKE(0xd404, 0x41);
-        until = clock() + (ms * CLOCKS_PER_SEC + 999) / 1000;
-        while (clock() < until)
-            if (stop())
-                break;
-        POKE(0xd404, 0);
+        bank_shell_beep(ms);
         break;
     case 1:
         volcmd(1);
@@ -987,9 +1112,6 @@ __noinline void bank_executecommand(char *s)
         print(SYSOUT_BANNER, MCS_BUILD_NUMBER);
         break;
     case 23:
-        diskidcmd();
-        break;
-    case 24:
         if (argc > 2) {
             error(SYSOUT_INVALID_PARAM);
             break;
@@ -997,33 +1119,26 @@ __noinline void bank_executecommand(char *s)
         if (argc == 1) args[0][0] = 0;
         setcmd(argc == 2 ? args[1] : args[0]);
         break;
-    case 25:
+    case 24:
         if (argc != 1) {
             error(SYSOUT_INVALID_PARAM);
             break;
         }
         reboot = 1;
         break;
-    case 28:
+    case 26:
         findcmd();
         break;
-    case 29:
+    case 27:
         diskinitcmd();
         break;
-    case 30:
+    case 28:
         tapecopycmd();
         break;
-    case 26:
+    case 25:
         attribcmd();
         break;
-    case 27:
-        if (argc != 1) {
-            error(SYSOUT_INVALID_PARAM);
-            break;
-        }
-        bootsplash(0);
-        break;
-    case 31:
+    case 29:
         if (argc > 2 || (argc == 2 && stricmp(args[1], "/probe14"))) {
             error(SYSOUT_INVALID_PARAM);
             break;
@@ -1032,3 +1147,5 @@ __noinline void bank_executecommand(char *s)
         break;
     }
 }
+
+#pragma optimize(pop)

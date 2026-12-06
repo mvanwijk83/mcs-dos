@@ -1,4 +1,4 @@
-/* MFJ3: 32-byte committed records, contiguous immutable file payloads.
+/* MFJ4: 40-byte committed records, contiguous immutable file payloads.
  * Directory indexes are scratch RAM, rebuilt from committed flash records.
  * $C200..$C2FF is reserved while the shell runs (not needed by BASIC). */
 #define heads ((unsigned int *)0xc200)
@@ -7,13 +7,15 @@
 #define LIMIT 65504U
 #define CAPACITY 64000U
 #define MAXFILES 40
-#define HEADER 32U
+#define HEADER 40U
 
 /* Record header byte offsets (all words are low byte first):
  * 0-16 name and terminator; 17 file type; 18-19 payload offset;
  * 20-21 payload length; 22 read-only flag; 23 directory slot;
  * 24-25 record span; 26-27 CRC; 28 record tag; 29 record kind;
  * 30 replaced slot (255=none); 31 commit marker, programmed last.
+ * 32-38 optional modification time (year LE, month/day/hour/minute/second);
+ * 39 reserved, zero. A zero year denotes no timestamp.
  * Metadata-only records refer to earlier immutable payloads in the same chip. */
 /* Each channel remembers immutable payload coordinates. A later replacement does not change an open reader. */
 typedef struct {
@@ -28,7 +30,7 @@ static Channel channels[CART_CHANNEL_COUNT];
  * concatenation; zero means idle. dirty marks an abandoned/damaged tail,
  * and rotating means a replacement is waiting to seal its compacted sector. */
 static unsigned char active, count, writer, error, target, mounted, failed, dirty, rotating, wslot;
-static unsigned char entry[32], newtype;
+static unsigned char entry[40], newdate[7], newtype;
 static char newname[17];
 static unsigned int generation, tail, livebytes, cursor, writebase, oldlen, data_crc;
 /* Byte lookup avoids a bit loop on every mounted/written byte. */
@@ -118,14 +120,14 @@ static void putword(unsigned int at, unsigned int v)
     put(at + 1, v >> 8);
 }
 
-/* Load a complete 32-byte journal header into the shared entry buffer.
+/* Load a complete journal header into the shared entry buffer.
  *
  * side: Flash chip selector.
  * at: Record header offset. */
 static void readentry(unsigned char side, unsigned int at)
 {
     unsigned char i;
-    for (i = 0; i < 32; ++i)
+    for (i = 0; i < HEADER; ++i)
         entry[i] = get(side, at + i);
 }
 
@@ -189,15 +191,17 @@ static unsigned char matches(const char *p, const char *s)
  *
  * side: Flash chip selector.
  * at: Record header offset.
- * span: Total record bytes, including its 32-byte header. */
+ * span: Total record bytes, including its 40-byte header. */
 static unsigned int recordcrc(unsigned char side, unsigned int at, unsigned int span)
 {
     unsigned int crc = 0xffff, i;
-    for (i = 32; i < span; ++i)
+    for (i = HEADER; i < span; ++i)
         crc = crcbyte(crc, get(side, at + i));
     for (i = 0; i < 26; ++i)
         crc = crcbyte(crc, get(side, at + i));
     for (i = 28; i < 31; ++i)
+        crc = crcbyte(crc, get(side, at + i));
+    for (i = 32; i < HEADER; ++i)
         crc = crcbyte(crc, get(side, at + i));
     return crc;
 }
@@ -237,8 +241,8 @@ static unsigned int headerend(unsigned char side)
 {
     unsigned int crc = 0xffff, base;
     unsigned char i;
-    if (get(side, 0) != 77 || get(side, 1) != 70 || get(side, 2) != 74 || get(side, 3) != 3 ||
-        get(side, 15) != 0xa5)
+    if (get(side, 0) != 77 || get(side, 1) != 70 || get(side, 2) != 74 ||
+        get(side, 3) != 4 || get(side, 15) != 0xa5)
         return 0;
     for (i = 0; i < 8; ++i)
         crc = crcbyte(crc, get(side, i));
@@ -256,7 +260,7 @@ static unsigned char scan(unsigned char side)
     dirty = 0;
     if (!base)
         return 0;
-    while (at <= LIMIT - 32) {
+    while (at <= LIMIT - HEADER) {
         readentry(side, at);
         if (entry[0] == 255 && entry[28] == 255)
             break;
@@ -264,11 +268,11 @@ static unsigned char scan(unsigned char side)
         off = eword(18);
         len = eword(20);
         /* Validate lengths and references before reading payloads or changing the directory index. */
-        if (span < 32 || span > LIMIT - at || entry[28] != 74 || entry[31] != 0xa5 ||
+        if (span < HEADER || span > LIMIT - at || entry[28] != 74 || entry[31] != 0xa5 ||
             entry[23] >= 40 || entry[29] < 1 || entry[29] > 3 || !entry[0] || entry[16] ||
             entry[22] > 1 || (entry[30] != 255 && (entry[30] >= 40 || entry[30] == entry[23])) ||
-            (entry[29] == 1 && (off != at + 32 || len != span - 32)) ||
-            (entry[29] != 1 && span != 32) || len > CAPACITY ||
+            (entry[29] == 1 && (off != at + HEADER || len != span - HEADER)) ||
+            (entry[29] != 1 && span != HEADER) || len > CAPACITY ||
             (entry[29] == 2 && (off < 32 || off > at || len > at - off)) ||
             recordcrc(side, at, span) != eword(26)) {
             dirty = 1;
@@ -350,6 +354,10 @@ static void finishrecord(unsigned char slot, unsigned char kind, unsigned char d
         crc = crcbyte(crc, entry[i]);
         put(writebase + i, entry[i]);
     }
+    for (i = 32; i < HEADER; ++i) {
+        crc = crcbyte(crc, entry[i]);
+        put(writebase + i, entry[i]);
+    }
     putword(writebase + 26, crc);
     if (failed || recordcrc(target, writebase, span) != crc) {
         failed = 1;
@@ -372,7 +380,7 @@ static void seal(void)
     put(0, 77);
     put(1, 70);
     put(2, 74);
-    put(3, 3);
+    put(3, 4);
     putword(4, generation + 1);
     putword(6, cursor);
     for (i = 0; i < 8; ++i)
@@ -410,9 +418,16 @@ static void activate(void)
 static unsigned char compact(unsigned char pending)
 {
     unsigned char i, source = active;
-    unsigned int part = cursor - writebase - 32, partoff = writebase + 32, partcrc = data_crc;
+    unsigned int part = cursor - writebase - HEADER, partoff = writebase + HEADER;
+    unsigned int partcrc = data_crc;
     unsigned int off, len, j, start;
     if (rotating) {
+        error = 72;
+        failed = 1;
+        return 0;
+    }
+    /* Live payloads and headers must fit before erasing the destination. */
+    if ((unsigned long)livebytes + 32UL + (unsigned int)count * HEADER > LIMIT) {
         error = 72;
         failed = 1;
         return 0;
@@ -443,11 +458,11 @@ static unsigned char compact(unsigned char pending)
             len = eword(20);
             start = cursor;
             writebase = cursor;
-            cursor += 32;
+            cursor += HEADER;
             data_crc = 0xffff;
             for (j = 0; j < len; ++j)
                 payload(get(source, off + j));
-            finishrecord(i, 1, 255, start + 32, len);
+            finishrecord(i, 1, 255, start + HEADER, len);
             if (failed)
                 return 0;
             nextheads[i] = start;
@@ -456,7 +471,7 @@ static unsigned char compact(unsigned char pending)
     if (pending) {
         rotating = 1;
         writebase = cursor;
-        cursor += 32;
+        cursor += HEADER;
         data_crc = 0xffff;
         put(writebase + 28, 74);
         for (j = 0; j < part; ++j)
@@ -481,11 +496,15 @@ static unsigned char prepare(void)
         return 0;
     }
     failed = rotating = 0;
-    if ((dirty || tail > LIMIT - 32) && !compact(0))
+    if ((dirty || tail > LIMIT - HEADER) && !compact(0))
         return 0;
+    if (tail > LIMIT - HEADER) {
+        error = 72;
+        return 0;
+    }
     target = active;
     writebase = tail;
-    cursor = tail + 32;
+    cursor = tail + HEADER;
     data_crc = 0xffff;
     put(writebase + 28, 74);
     if (failed)
@@ -498,9 +517,11 @@ static unsigned char prepare(void)
  * n: Additional payload bytes needed; return nonzero if space is available. */
 static unsigned char reserve(unsigned int n)
 {
-    unsigned int length = cursor - writebase - 32;
+    unsigned int length = cursor - writebase - HEADER;
     /* Count live files plus the new payload, subtracting the version this write replaces. */
-    if (n > CAPACITY - (livebytes - oldlen) - length) {
+    unsigned int capacity = LIMIT - 32U - (unsigned int)(count + !heads[wslot]) * HEADER;
+    if (capacity > CAPACITY) capacity = CAPACITY;
+    if ((unsigned long)(livebytes - oldlen) + length + n > capacity) {
         error = 72;
         failed = 1;
         return 0;
@@ -541,6 +562,7 @@ static unsigned char startwrite(int index, const char *name, unsigned char type)
     oldlen = heads[wslot] ? word(active, heads[wslot] + 20) : 0;
     strcpy(newname, name);
     newtype = type;
+    memset(newdate, 0, 7);
     writer = 7;
     return 1;
 }
@@ -548,12 +570,13 @@ static unsigned char startwrite(int index, const char *name, unsigned char type)
 /* Commit the finished file and, if necessary, its compacted sector; keep old data on failure. */
 static void completewrite(void)
 {
-    unsigned int len = cursor - writebase - 32;
-    memset(entry, 0, 32);
+    unsigned int len = cursor - writebase - HEADER;
+    memset(entry, 0, HEADER);
     strcpy((char *)entry, newname);
     entry[17] = newtype;
+    memcpy(entry + 32, newdate, 7);
     if (!failed)
-        finishrecord(wslot, 1, 255, writebase + 32, len);
+        finishrecord(wslot, 1, 255, writebase + HEADER, len);
     /* Sealing during close makes compaction and the replacement one recoverable operation. */
     if (!failed && rotating) {
         nextheads[wslot] = writebase;

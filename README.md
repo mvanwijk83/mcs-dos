@@ -15,33 +15,28 @@ your C64 in a similar, command-line driven manner that works for the platform.
 The author makes no claims as to its real-life usefulness and emphasizes that
 this was made for fun and novelty.
 
-## Features
+## Main features
 
 * Classic DOS look and feel.
-* Many familiar disk commands and utilities are implemented.
+* Many familiar commands and utilities are implemented.
 * Configuration via `AUTOEXEC.BAT` and `CONFIG.SYS`.
-* Some batch file support.
-* Supports 1541, 1541-II, 1570, 1571 and 1581, CMD HD/FD, SD2IEC and SoftIEC (Ultimate).
+* Batch scripting including parameters, variables, conditionals, branching, etc.
+* Supports 1541, 1541-II, 1570, 1571 and 1581, CMD HD/FD, SD2IEC and Ultimate (Software IEC).
 * Supports partitions, subdirectories, and disk images on relevant storage devices.
-* Drives can be optionally displayed and addressed with DOS-style drive letters.
-* Simple built-in text editor.
-* Run programs and use BASIC, with return to the MCS-DOS shell (under some conditions).
-* Quality of life features such as command history, file name auto-completion, and key bindings.
-* Environment variables.
-* Output redirection.
-* File printing.
+* Date/time support via CMD, SD2IEC and/or Ultimate clocks.
+* Built-in text editor.
+* Run programs and use BASIC, with return to shell (under some conditions).
 * Command help easily accessible from the shell (`/?` and `HELP`).
-* Customizable shell including prompts, colors and custom character sets.
+* Customizations shell including prompts, colors and custom character sets.
+* Environment variables, output redirection, file printing, and more.
 
 ## Notable limitations and omissions
 
 * No fastload or other disk access optimization routines are implemented; use KERNAL replacements such as JiffyDOS or DolphinDOS for improved speed.
-* Native programs cannot always return to the MCS-DOS shell.
-* Batch files do not support variables, conditionals, labels, or parameters.
+* No native apps built for MCS-DOS.
 * No piping (`|` syntax) or input redirection (`<`).
 * Disk duplication is only supported between the same drive models.
 * Due to the shell's mixed-case mode, half of PETSCII's graphics characters do not display correctly.
-* No internationalization.
 * No REU support.
 
 Future versions may address (some of) these and other shortcomings where possible.

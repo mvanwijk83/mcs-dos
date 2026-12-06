@@ -4,6 +4,39 @@
 
 #define SHELL_RAM_END 53248U
 #define SHELL_STACK_SIZE 2048U
+#define WORKSPACE_START 0x8000U
+#define WORKSPACE_END 0xa000U
+#define WORKSPACE_SIZE (WORKSPACE_END - WORKSPACE_START)
+#define MEMORY_BATCH 1
+#define MEMORY_NATIVE 2
+#define MEMORY_TEMP 3
+#define MEMORY_RUN 1
+#define MEMORY_WAIT 2
+#define MEMORY_CONTEXT 4
+#define HIDDEN_STATE_SIZE 4415U
+typedef struct MemoryBlock {
+    struct MemoryBlock *next;
+    unsigned int size, bytes;
+    char name[17];
+    unsigned char kind, state;
+} MemoryBlock;
+extern MemoryBlock *memory_blocks;
+extern MemoryBlock *batch_image, *batch_calls;
+void memory_reset(void);
+MemoryBlock *memory_alloc(unsigned int size, const char *name, unsigned char kind);
+void memory_release(MemoryBlock *block);
+unsigned int memory_start(const MemoryBlock *block);
+unsigned int memory_free(void);
+unsigned int memory_largest(void);
+void memory_shrink(MemoryBlock *block, unsigned int size);
+void batch_release(void);
+void ram_read(void *dst, const void *src, unsigned int size);
+void ram_string(char *dst, const char *src);
+int ram_equal(const char *hidden, const char *visible);
+unsigned char ram_byte(const void *src);
+void working_get(unsigned char dev, char *dst);
+void working_set(unsigned char dev, const char *src);
+void working_clear(unsigned char dev);
 
 #ifdef MCS_DEFINE_LAYOUT
 #pragma section(startup, 0)
@@ -12,7 +45,20 @@
  * explicitly for the directory lock bitmap and small formatting buffers. */
 #pragma section(dir_cache, 0, , , bss)
 #pragma region(dir_cache, 0x0980, 0x0a00, , , {dir_cache})
-#pragma region(main, 0x0a00, 0xa000, , , {code, data, bss, heap})
+/* Only named command banks are consumed from the compiler's CRT output. Its
+ * automatic bank-zero boot image otherwise compresses the whole resident shell
+ * into one bank. Give that unused image a one-byte main region; the real loader
+ * consumes the separately linked PRG. $097F is beyond the 255-byte bridge. */
+#pragma section(crt_stub, 0)
+#pragma region(main, 0x097f, 0x0980, , , {crt_stub})
+#pragma data(crt_stub)
+__export const unsigned char cartridge_link_stub = 0;
+#pragma data(data)
+#pragma region(resident, 0x0a00, 0x8000, , , {code, data, bss, heap})
+#pragma section(command_scratch, 0, , , bss)
+#pragma region(command_scratch, 0xc300, 0xc6c0, , , {command_scratch})
+#pragma section(hidden_state, 0, , , bss)
+#pragma region(hidden_state, 0xa000, 0xb13f, , , {hidden_state})
 /* The shell writes through KERNAL ROM and maps it out only for history reads. */
 #pragma section(history_ram, 0, , , bss)
 #pragma region(history, 0xf800, 0xfda0, , , {history_ram})

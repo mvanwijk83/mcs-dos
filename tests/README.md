@@ -30,6 +30,12 @@ substitute the hardware result in disposable cartridges to check actual boot
 and shell output; they do not emulate those machines. The `image` suite checks
 the compiled probe's bus access order.
 
+The image suite also executes the linked Kawari probe against absent, locked,
+bad-signature and active/inactive register models. It checks repeated activation,
+bounded firmware/variant reads and restoration of port flags, address, extension
+visibility and interrupt state. `ultimate-models` checks the Kawari report and
+exclusion on C128, C65 and MEGA65. These models do not replace Kawari hardware tests.
+
 `sd2iec-models` checks provisional SD2IEC/uIEC identification using X? under
 ASCII and PETSCII encoding, before ROM-emulation probes, and raw-operation
 rejection. `dir-filter` checks SD2IEC sizes without block/free-space fields.
@@ -55,7 +61,7 @@ renaming; its SD2IEC mode still exercises the ordinary IEC rename path.
 
 `cmd-storage` checks SoftIEC identification through a verified UCI bus ID,
 its IO1/IO2 mappings, and rejection of raw geometry operations. `sysinfo-pal`
-checks DRIVEIDS letters and numbers, plus DISKID rejection with a simulated
+checks MODE DRV letters and numbers, plus LABEL /I rejection with a simulated
 SoftIEC identification and a substituted target
 handshake. A stock emulated 1541 is not a SoftIEC filesystem backend.
 
@@ -63,17 +69,54 @@ No build is needed for `unit`; most tests compile temporary C fixtures from
 production function bodies and execute them in Oscar64's 6502 simulator. `image`
 needs a build but no emulator. The other groups need the tools indicated below.
 
+`batch-language` executes the production interpreter and expansion code in both
+ordinary and PETSCII compiler modes. It covers parameters, global variables,
+frozen block expansion, comparisons, labels, sequential loops, nested-loop
+rejection, directory-cache replacement, clock snapshots, CHOICE statuses and
+case sensitivity, quiet file-existence probes (including large streamed directories),
+and expanded-statement boundaries. The shell
+suite `batch-session` checks the corresponding ROM-bank and interactive paths
+in VICE; `implicit-batch` and `batch-interrupt-session` cover loading and RUN/STOP.
+
 `banking` compiles the production mapping helpers and representative resident
 gates with nested services. It checks argument forwarding, byte/word/pointer
 returns, restoration of cartridge and cartridge-disabled mappings, interrupt
 state, and CPU stack balance across repeated calls.
 
 `batch-loading` checks the configured batch-size boundary, terminator storage,
-oversized-file rejection, adjacent RAM, read/open failures, and nested-batch
-protection. `startup-settings` checks the 256-byte environment capacity and
-refusal to grow a full environment by one byte.
+oversized-file rejection, adjacent RAM, read/open failures, source references
+and transactional batch replacement. `batch-chains` checks direct transfers,
+parameters, self-chaining and older CALL continuations in both character modes.
+`implicit-batch` and `batch-call-session` exercise chaining through the actual
+dispatcher and ROM banks, including failed transfers and allocation cleanup.
+`batch-interrupt` checks RUN/STOP tracking and Y/N confirmation;
+`batch-interrupt-session` exercises PAUSE and BEEP interruption in VICE.
+`label-id` checks LABEL /I parsing, prompts, validation, current/explicit drives,
+volume-name isolation and all three 1581 ID copies.
+`label-id-session` verifies argument and prompted IDs on 1541 and 1581 images,
+preserved volume names, command help and removal of DISKID in VICE.
+`charset-patches` verifies the exact underscore bitmap and checksum in every
+shipped CPI; `fonts-pal` compares their complete loaded fonts in VICE.
+`startup-settings` checks the 256-byte environment capacity and
+refusal to grow a full environment by one byte. It also checks immediate color
+and prompt changes, invalid values, and settings independent of environment
+capacity. `device-settings` exercises CHCP, PROMPT and MODE through the real
+parser and bank gates in VICE, including exact device status reports, drive-qualified
+and quoted CPI paths, defaults, invalid parameters, and ordinary SET variables.
 
 ## Selecting coverage
+
+`datetime` checks Gregorian calendar boundaries, locale input/output, malformed
+and duplicate country records, century interpretation and per-device staged RTC
+initialization in the 6502 simulator. `datetime-session` checks the linked
+cartridge's locale switching, external COUNTRY.SYS paths and error fallbacks,
+no-clock behavior and DIR /D option precedence in VICE. Physical clock reads and
+writes still require hardware checks; stock VICE drive fixtures have no such RTC.
+
+`cartridge-timestamps` checks the production mailbox adapters with controlled
+clock replies, including unavailable clocks and copied timestamps or their
+absence. `cartridge-timestamps-session` verifies bundled dates, undated imports,
+DIR /D and /C, metadata edits, compaction and reboot in VICE.
 
 The standalone disk-wide 1581 CHKDSK experiment uses full D81 fixtures and
 normal-speed VICE timing (PAL, true drive emulation, warp off):
@@ -218,6 +261,17 @@ and partition 13. System and non-CBM regions are not validated.
 including native directory headers, preserved contents and conflict rejection.
 It also verifies implicit COPY destinations for single files and wildcards,
 both within one drive and from another drive, using independent byte decoding.
+It also checks rejected COPY/MOVE paths on 1581 and every supported CMD
+partition type, requiring one `Path not found` message and byte-identical disk
+images. `host-session` applies the same checks to the SoftIEC and SD2IEC protocol
+stand-ins, including absent partitions, nested directories and trailing slashes.
+Use `node tests/host-session.js --path-failures` (optionally with `--sd2iec`)
+for just those host regressions, or `node tests/dos-fileops.js --path-failures`
+for the 1581/CMD cases. Physical hardware verification is still needed.
+
+`overwrite-refusal` runs cartridge and disk COPY/MOVE through the linked bank
+gates, checking that No and RUN/STOP preserve both files, `/-P` overrides
+COPYCMD, and Yes permits replacement.
 
 `dir-layout-session` verifies full-width screen rows and redirected listings,
 CMD root partition types, and aligned file/free byte counts on 1581 and 1541

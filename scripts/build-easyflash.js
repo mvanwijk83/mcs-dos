@@ -44,19 +44,34 @@ compile(['-n','-Os','-Oo','-psci',`-dCART_RUN_SIZE=${run.length}`,`-rt=${out}/ru
 // CRT supplies named ROM banks. Assert the complete generated code agrees.
 fs.writeFileSync(`${out}/shell-runtime.c`,'#undef OSCAR_TARGET_CRT_EASYFLASH\n#undef OSCAR_BASIC_START\n#define OSCAR_BASIC_START 0x0801\n'+
  fs.readFileSync(path.resolve(path.dirname(compiler),'../include/crt.c'),'utf8'));
-for(const format of ['prg','crt']) compile(['-n','-Os','-Oo','-psci',`-rt=${out}/shell-runtime.c`,
+// Outlining is enabled locally in size-constrained modules. Global -Oo retains
+// every suffix tree between passes in Oscar64 1.32.273 and exhausts host RAM.
+for(const format of ['prg','crt']) compile(['-n','-Os','-psci',`-rt=${out}/shell-runtime.c`,
  `-tf=${format}`,`-o=${out}/shell-${format}.${format}`,'src/mcsdos.c']);
 if(!fs.readFileSync(`${out}/shell-prg.asm`).equals(fs.readFileSync(`${out}/shell-crt.asm`)))
  throw Error('Resident and banked links disagree');
 for(const extension of ['prg','map','asm','lbl'])fs.copyFileSync(`${out}/shell-prg.${extension}`,`${out}/shell.${extension}`);
 const map=fs.readFileSync(`${out}/shell.map`,'utf8');
+const memoryHeader=fs.readFileSync('src/memory.h','utf8');
+const memoryLimit=name=>Number(memoryHeader.match(new RegExp('^#define '+name+' (0x[0-9a-f]+|[0-9]+)U?$', 'm'))[1]);
+const workspaceStart=memoryLimit('WORKSPACE_START'),workspaceEnd=memoryLimit('WORKSPACE_END');
+const hiddenStateBytes=memoryLimit('HIDDEN_STATE_SIZE');
+const region=name=>{
+ const m=map.match(new RegExp('^([0-9a-f]+) - ([0-9a-f]+) : BSS, '+name+'$', 'm'));
+ if(!m)throw Error('Missing RAM section: '+name);
+ return {start:parseInt(m[1],16),end:parseInt(m[2],16)};
+};
+const hiddenState=region('hidden_state'),commandScratch=region('command_scratch');
+if(workspaceEnd<=workspaceStart||workspaceEnd>0xa000)throw Error('Invalid user space bounds');
+if(hiddenState.start!==0xa000||hiddenState.end>0xc000||hiddenState.end-hiddenState.start!==hiddenStateBytes)throw Error('Hidden state layout mismatch');
+if(commandScratch.start!==0xc300||commandScratch.end>0xc700)throw Error('Command scratch overlaps driver stack');
 const bss=map.match(/^[\da-f]+ - ([\da-f]+) : BSS, bss/m);
-if(!bss||parseInt(bss[1],16)>0xa000) throw Error('Resident shell overlaps ROM window');
+if(!bss||parseInt(bss[1],16)>workspaceStart) throw Error('Resident shell overlaps fixed workspace');
 const code=map.match(/^([\da-f]+) - ([\da-f]+) : DATA, code/m);
 // Filesystem calls temporarily expose ROML too; resident services must be
 // below $8000 even though persistent data may extend through $9FFF.
 if(!code||parseInt(code[2],16)>0x8000)throw Error('Resident code overlaps filesystem ROML');
-const commandBanks=['edit','fileutil','filemgmt','disk','boot','storage','nav','transfer','volume','host','hostdir','mount','ultdir','softiec','nativedir','fatdir'].map((name,i)=>{
+const commandBanks=['edit','fileutil','filemgmt','disk','boot','storage','nav','transfer','volume','host','hostdir','mount','ultdir','softiec','nativedir','fatdir','clock','locale','timestamp','batch','expand','call'].map((name,i)=>{
  const sections=[...map.matchAll(new RegExp(`^([\\da-f]+) - ([\\da-f]+) : DATA, ${name}_(?:code|data)$`,'gm'))]
   .map(m=>[parseInt(m[1],16),parseInt(m[2],16)]).filter(([a,b])=>b>a);
  if(!sections.length||sections.some(([a,b])=>a<0xa000||b>0xc000))throw Error('Command bank overflow: '+name);
@@ -110,18 +125,26 @@ for(let at=64;at<banks.length;at+=banks.readUInt32BE(at+4)){
 const driver=fs.readFileSync(`${out}/fs.bin`); if(driver.length>0x3f00)throw Error('Driver bank overflow'); driver.copy(rom,4*16384);
 const executableBytes=prg.length+commandBanks.reduce((n,b)=>n+b.used,0);
 if(run.length>120)throw Error('RUN loader exceeds transfer buffer'); insert(4,1,run,0x1f00);
-const help=fs.readFileSync(`${out}/help.bin`);insert(10,0,help);
+const help=fs.readFileSync(`${out}/help.bin`);insert(10,0,help.subarray(0,8192));
+if(help.length>8192)insert(10,1,help.subarray(8192));
 const tape=fs.readFileSync(`${out}/tape.bin`);insert(11,1,tape);
 exec(process.execPath,['scripts/make-examples.js'],{stdio:'inherit',windowsHide:true});
-for(const name of ['CGA.CPI','PET.CPI','VGA.CPI'])fs.copyFileSync('disk-content/'+name,'build/'+name);
+function sourceTime(source,output){const stat=fs.statSync(source);fs.utimesSync(output,stat.atime,stat.mtime);}
+for(const name of ['CGA.CPI','PET.CPI','VGA.CPI']){
+ fs.copyFileSync('disk-content/'+name,'build/'+name);
+ sourceTime('disk-content/'+name,'build/'+name);
+}
 fs.writeFileSync('build/README.TXT',require('./petscii')(fs.readFileSync('disk-content/readme.txt','utf8')));
 fs.writeFileSync('build/AUTOEXEC.SAMPLE',require('./petscii')(fs.readFileSync('disk-content/AUTOEXEC.SAMPLE','utf8')));
 // Configuration keys use unshifted PETSCII, as written by the shell's ECHO.
 fs.writeFileSync('build/CONFIG.SAMPLE',require('./petscii')(fs.readFileSync('disk-content/CONFIG.SAMPLE','utf8').toLowerCase()));
-const names=['AUTOEXEC.SAMPLE','CGA.CPI','CONFIG.SAMPLE','PET.CPI','README.TXT','VGA.CPI'];
+exec(process.execPath,['scripts/make-country.js'],{stdio:'inherit',windowsHide:true});
+for(const [source,output] of [['readme.txt','README.TXT'],['AUTOEXEC.SAMPLE','AUTOEXEC.SAMPLE'],['CONFIG.SAMPLE','CONFIG.SAMPLE']])
+ sourceTime('disk-content/'+source,'build/'+output);
+const names=['AUTOEXEC.SAMPLE','CGA.CPI','CONFIG.SAMPLE','COUNTRY.SYS','PET.CPI','README.TXT','VGA.CPI'];
 const {image,used,fileBytes,available}=require('./journal-image')(names);
 for(let i=0;i<8;i++)insert(56+i,0,image.subarray(i*8192,(i+1)*8192));
-const header=Buffer.alloc(64);header.write('C64 CARTRIDGE   ');header.writeUInt32BE(64,16);header.writeUInt16BE(0x100,20);header.writeUInt16BE(32,22);header[24]=1;header.write('MCS-DOS 2.1',32);
+const header=Buffer.alloc(64);header.write('C64 CARTRIDGE   ');header.writeUInt32BE(64,16);header.writeUInt16BE(0x100,20);header.writeUInt16BE(32,22);header[24]=1;header.write('MCS-DOS 2.2',32);
 // REU-aware EasyFlash subtype: $DF00-$DF1F is free (EasyAPI uses $DF80-$DFFF).
 // Ultimate otherwise disables UCI after selecting its $DE1C relocation on load.
 header[0x1a]=1;
@@ -133,12 +156,14 @@ for(let bank=0;bank<64;bank++)if(bank<=Math.max(...commandBanks.map(b=>b.bank))|
 }
 fs.writeFileSync(`${out}/MCS-DOS.crt`,Buffer.concat(packets));
 fs.writeFileSync(`${out}/SHA256SUMS.txt`,require('crypto').createHash('sha256').update(Buffer.concat(packets)).digest('hex')+'  MCS-DOS.crt\n');
-const bssEnd=parseInt(bss[1],16),residentBytes=bssEnd-0x0801;
+const bssEnd=parseInt(bss[1],16),residentBytes=workspaceStart-0x0801+0xa000-workspaceEnd+
+ (commandScratch.end-commandScratch.start)+hiddenStateBytes+1440;
 fs.writeFileSync(`${out}/layout.json`,JSON.stringify({buildNumber,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
- executableBytes,commandBanks,residentBytes,bssEnd,romWindow:{start:0xa000,end:0xc000},
- wedge:wedge.length,sessionBytes:7696,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
- freeRam:0xa000-bssEnd+0x400,freeRanges:[[bssEnd,0xa000],[0xc300,0xc700]],
- helpBank:10,helpBytes:help.length,filesystemVersion:3,used,fileBytes,available},null,2));
+ executableBytes,commandBanks,residentBytes,bssEnd,workspace:{start:workspaceStart,end:workspaceEnd},
+ hiddenState,commandScratch,hiddenStateBytes,romWindow:{start:0xa000,end:0xc000},
+ wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
+ freeRam:workspaceEnd-workspaceStart,freeRanges:[[workspaceStart,workspaceEnd]],
+ helpBank:10,helpBytes:help.length,filesystemVersion:4,used,fileBytes,available},null,2));
 fs.appendFileSync(countFile, '\n');
 console.log(`Built ${out}/MCS-DOS.crt (build ${buildNumber})`);
 

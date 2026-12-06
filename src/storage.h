@@ -41,7 +41,6 @@ struct Path;
 unsigned char partition_root(unsigned char dev);
 unsigned char partition_info(unsigned char dev, unsigned char number, PartitionInfo *info);
 unsigned char startup_path(struct Path *p);
-extern char startupdir[];
 unsigned char partition_lookup(unsigned char dev, const char *name, PartitionInfo *info);
 
 /* Locations use an empty directory string for the root. Only explicit CD

@@ -23,6 +23,7 @@ typedef struct MountRecord {
     char dir[128], name[17];
 } MountRecord;
 extern MountRecord mounts[MOUNT_COUNT];
+void mount_get(unsigned char slot, MountRecord *dst);
 extern char mount_hostdir[128];
 extern unsigned char mount_bypass;
 struct Path;
@@ -33,7 +34,7 @@ unsigned char mount_active(unsigned char dev);
 unsigned char mount_geometry(unsigned char dev);
 void mountcmd(unsigned char unmount);
 void makediskcmd(void);
-unsigned char makedisk_title(const char *label, const char *id, ImageLabel *title);
+int makedisk_title(const char *label, const char *id, ImageLabel *title);
 unsigned char softiec_makedisk(const Path *p, unsigned char kind, const ImageLabel *label);
 unsigned int image_metadata(unsigned char kind, unsigned char index,
                             const ImageLabel *label, unsigned char *data);

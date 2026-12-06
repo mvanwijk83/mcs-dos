@@ -60,9 +60,9 @@ __noinline void bank_dirwalk(unsigned char flags, unsigned char filter)
                      !DIR_RECURSE_DIR(filter)) ||
                     !match(pattern, directory_entries[j].name))
                     continue;
-                displaypath(p1.dev, p1.dir, diskcmd);
-                snprintf(io, sizeof(io), SYSOUT_FULL_PATH, drivename(p1.dev), 0x5c,
-                         diskcmd, p1.dir[0] ? "\\" : "", directory_entries[j].name);
+                pathdisplay(&p1, diskcmd);
+                snprintf(io, sizeof(io), SYSOUT_FULL_PATH, drivename(p1.logical), 0x5c,
+                         diskcmd, *pathdir(&p1) ? "\\" : "", directory_entries[j].name);
                 if (!(flags & 2))
                     uppername(io, io);
                 say(io);
@@ -147,8 +147,9 @@ static unsigned char switchedcopy(unsigned char type)
     return 1;
 }
 
-__noinline unsigned char bank_copyfile(unsigned char moving)
+__noinline int bank_copyfile(unsigned char moving)
 {
+    DateTime modified;
     int n = -1, i;
     unsigned char type, ok = 1, sourcehost = host_device(p1.dev), targethost = host_device(p2.dev);
     if (!p2.name[0])
@@ -164,6 +165,9 @@ __noinline unsigned char bank_copyfile(unsigned char moving)
         return 0;
     }
     type = directory_entries[i].type;
+    memset(&modified, 0, sizeof(modified));
+    if (!p2.dev && !file_datetime(p1.name, 0, &modified))
+        memset(&modified, 0, sizeof(modified));
     if (type == CBM_T_REL && (sourcehost || targethost)) {
         error(SYSOUT_UNSUPPORTED_FILE_TYPE);
         return 0;
@@ -188,10 +192,12 @@ __noinline unsigned char bank_copyfile(unsigned char moving)
         } else {
             if (!openreadtype(&p1, 2, type))
                 return 0;
-            if (!openwrite(&p2, type)) {
+            /* Bit 7 suppresses RTC probing while the source reader is open. */
+            if (!openwrite(&p2, type | 128)) {
                 channel_close(2);
                 return 0;
             }
+            if (!p2.dev) cart_settime(3, &modified);
             uppername(p1.name, statusbuf);
             outs(statusbuf);
             for (;;) {
@@ -223,7 +229,7 @@ __noinline unsigned char bank_copyfile(unsigned char moving)
     }
     cachevalid = 0;
     if (!ok) {
-        say(SYSOUT_COPY_NOT_COMPLETED);
+        error(SYSOUT_COPY_NOT_COMPLETED);
         return 0;
     }
     /* MOVE deletes the source only after the destination closes successfully. */
@@ -425,6 +431,7 @@ __noinline unsigned char bank_output_open(unsigned char kind, unsigned char appe
                 error(SYSOUT_WRITE_FAULT_ERR);
                 return 0;
             }
+            cart_touch(OUTPUT_CHANNEL);
         }
     } else if (kind != OUTPUT_CONSOLE && kind != OUTPUT_NUL &&
                !bank_printer_open(OUTPUT_CHANNEL, kind))
@@ -436,7 +443,7 @@ __noinline unsigned char bank_output_open(unsigned char kind, unsigned char appe
 
 /* Redirected output is committed in closed chunks, so a directory listing or
  * source reader can switch locations without a live destination writer. */
-__noinline unsigned char bank_output_append(void)
+__noinline int bank_output_append(void)
 {
     unsigned char ok;
     char command[24];

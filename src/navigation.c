@@ -7,7 +7,9 @@
 
 static unsigned char models[LOCATIONCOUNT], touched[LOCATIONCOUNT];
 static unsigned char physicaldev, filesystem, firsttrack, lasttrack, directorytrack;
+#pragma bss(hidden_state)
 static char selecteddir[2][PATHSIZE];
+#pragma bss(bss)
 static unsigned char selecteddev[2], selectedfs[2], selectedfirst[2], selectedlast[2], selectedheader[2], nextslot;
 /* Publish selection results in resident state across nested bank transitions. */
 volatile unsigned char location_success;
@@ -16,7 +18,6 @@ __noinline void bank_location_select(unsigned char dev, const char *dir);
 #define select_ok(d,p) (bank_location_select(d,p), location_success)
 static Path navpath;
 static char full[PATHSIZE], component[17];
-char startupdir[PATHSIZE];
 
 /* Cache model identification within a shell session, without resetting DOS. */
 static unsigned char modelof(unsigned char dev)
@@ -144,7 +145,8 @@ __noinline unsigned char bank_path(const char *s, Path *p)
             s = q + 1;
         }
     }
-    strcpy(p->dir, working[location_index(p->dev)]);
+    subst_check(p->dev);
+    subst_cwd(p->dev, p->dir);
     if ((unsigned char)*s == 0x5c) {
         p->dir[0] = 0;
         ++s;
@@ -184,6 +186,7 @@ __noinline unsigned char bank_path(const char *s, Path *p)
         error(SYSOUT_PATH_TOO_LONG);
         return 0;
     }
+    if (!subst_resolve(p)) return 0;
     if (modelof(p->dev) >= DRIVE_SOFTIEC && (strchr(p->name, '/') || strchr(p->dir, '/'))) {
         error(SYSOUT_INVALID_FILE_NAME);
         return 0;
@@ -218,7 +221,7 @@ __noinline void bank_location_select(unsigned char dev, const char *dir)
     if (physicaldev == 255)
         selecteddev[0] = selecteddev[1] = 255;
     for (slot = 0; slot < 2; ++slot)
-        if (selecteddev[slot] == dev && !strcmp(selecteddir[slot], dir)) {
+        if (selecteddev[slot] == dev && ram_equal(selecteddir[slot], dir)) {
             physicaldev = dev;
             filesystem = selectedfs[slot];
             firsttrack = selectedfirst[slot];
@@ -518,10 +521,13 @@ static unsigned char removenative(Path *p)
  * allocation rules. CMD's virtual root is deliberately navigation-only. */
 __noinline void bank_navcmd(unsigned char operation)
 {
+    char remembered[PATHSIZE];
     unsigned char i, recursive = 0, suppress = 0, changedrive = 0;
     unsigned long sectors = 0;
     char *target = 0, *end;
+    char *defaults = operation == 2 && envready ? envget("DELCMD") : (char *)0;
     int exists;
+    suppress = defaults && !stricmp(defaults, "/P");
     for (i = 1; i < argc; ++i) {
         if (!operation && !stricmp(args[i], "/D"))
             changedrive = 1;
@@ -533,6 +539,8 @@ __noinline void bank_navcmd(unsigned char operation)
             recursive = 1;
         else if (operation == 2 && !stricmp(args[i], "/P"))
             suppress = 1;
+        else if (operation == 2 && !stricmp(args[i], "/-P"))
+            suppress = 0;
         else if (target || args[i][0] == '/') {
             goto syntax;
         } else
@@ -547,23 +555,27 @@ __noinline void bank_navcmd(unsigned char operation)
         if (!target || !*target || target[strlen(target) - 1] == ':') {
             if (changedrive && target) {
                 if (select_ok(navpath.dev, navpath.dir))
-                    drive = navpath.dev;
+                    drive = navpath.logical;
                 return;
             }
-            bank_displaypath(navpath.dev, working[location_index(navpath.dev)], full);
-            print(SYSOUT_CURRENT_DIRECTORY, drivename(navpath.dev), 0x5c,
+            pathdisplay(&navpath, full);
+            print(SYSOUT_CURRENT_DIRECTORY, drivename(navpath.logical), 0x5c,
                   full);
             return;
         }
         if (!bank_path_join(&navpath) || !select_ok(navpath.dev, navpath.dir))
             return;
-        strcpy(working[location_index(navpath.dev)], navpath.dir);
+        working_set(navpath.logical, navpath.dir);
         if (changedrive)
-            drive = navpath.dev;
+            drive = navpath.logical;
         return;
     }
     /* A trailing slash denotes the directory itself; split it back into a
      * parent and a leaf for MD/RD. Never allow either command to target root. */
+    if (subst_root(&navpath)) {
+        error(SYSOUT_INVALID_DEST);
+        return;
+    }
     if (!navpath.name[0] && navpath.dir[0]) {
         char *slash = strrchr(navpath.dir, 0x5c);
         strcpy(navpath.name, slash ? slash + 1 : navpath.dir);
@@ -608,7 +620,8 @@ __noinline void bank_navcmd(unsigned char operation)
     strcpy(full, navpath.dir);
     if (!appendpart(full, navpath.name))
         return;
-    end = working[location_index(navpath.dev)];
+    working_get(navpath.logical, remembered);
+    end = remembered;
     i = strlen(full);
     if (!strncmp(end, full, i) && (!end[i] || (unsigned char)end[i] == 0x5c)) {
         error(SYSOUT_CANNOT_REMOVE_CURRENT_DIRECTORY);
@@ -649,9 +662,13 @@ syntax:
 
 /* Restore every device touched by a command. Failed paths recover to their
  * device root; an unreachable selected device falls back to cartridge zero. */
+#pragma code(volume_code)
+#pragma data(volume_data)
 __noinline void bank_nav_finish(void)
 {
     unsigned char i, dev;
+    char dir[PATHSIZE];
+    Substitution *s;
     rawreadmask = rawreading = 0;
     touched[location_index(drive)] = 1;
     for (i = 0; i < LOCATIONCOUNT; ++i) {
@@ -659,16 +676,29 @@ __noinline void bank_nav_finish(void)
             continue;
         touched[i] = 0;
         dev = i ? i + 7 : 0;
+        working_get(dev, dir);
+        s = subst_find(dev);
+        if (s) {
+            /* Never lose the target prefix or recover above the alias root. */
+            if (!location_select(s->target, dir)) {
+                dir[s->length] = 0;
+                working_set(dev, dir);
+                if (!location_select(s->target, dir) && drive == dev)
+                    drive = 0;
+                say(SYSOUT_WORKING_DIRECTORY_RESET);
+            }
+            continue;
+        }
         if (dev && !drivepresent(dev)) {
             working[i][0] = 0;
             if (drive == dev)
                 drive = 0;
             continue;
         }
-        if (!select_ok(dev, working[i])) {
+        if (!location_select(dev, dir)) {
             working[i][0] = 0;
             physicaldev = 255;
-            if (!select_ok(dev, "") && drive == dev)
+            if (!location_select(dev, "") && drive == dev)
                 drive = 0;
             say(SYSOUT_WORKING_DIRECTORY_RESET);
         }
@@ -710,8 +740,10 @@ void nav_invalidate(void)
 void nav_reset(void)
 {
     mount_reset();
+    memset(substitutions, 0, sizeof(substitutions));
+    subst_validating = 0;
+    subst_begin();
     memset(working, 0, sizeof(working));
-    startupdir[0] = 0;
     rawreadmask = rawreading = 0;
     memset(models, 0, sizeof(models));
     memset(touched, 0, sizeof(touched));

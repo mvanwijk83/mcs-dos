@@ -83,7 +83,8 @@ static unsigned char host_begin(unsigned char dev, unsigned char lfn, unsigned c
     struct DirectoryEntry header;
     unsigned char address[2];
     char request[8];
-    strcpy(request, partitions ? "$=p" : hidden && drivemodel(dev, 0) == DRIVE_SD2IEC ? "$*=h" : "$");
+    strcpy(request, partitions ? "$=p" : hidden & 2 ? "$=t:*=l" :
+        hidden & 1 && drivemodel(dev, 0) == DRIVE_SD2IEC ? "$*=h" : "$");
     if (channel_open(lfn, dev, 0, request)) {
         channel_close(lfn);
         error(SYSOUT_ERR_READING_BANK_DIR);
@@ -104,6 +105,8 @@ __noinline unsigned char bank_host_open(const Path *p, HostCursor *cursor, unsig
     cursor->dev = p->dev; cursor->lfn = lfn; cursor->done = 0;
     cursor->model = drivemodel(p->dev, 0);
     cursor->partitions = cursor->model == DRIVE_SD2IEC && !mount_active(p->dev) && !p->dir[0];
+    cursor->dates = (hidden & 2) && !cursor->partitions && cursor->model == DRIVE_SD2IEC;
+    hidden = (hidden & 1) | (cursor->dates ? 2 : 0);
     cachevalid = 0;
     if (!location_select(p->dev, p->dir) ||
         !host_begin(p->dev, lfn, cursor->partitions, hidden)) {
@@ -118,7 +121,9 @@ __noinline unsigned char bank_host_next(HostCursor *cursor, struct DirectoryEntr
     unsigned char r;
     if (cursor->done) return 2;
     do {
-        r = cursor->partitions ? host_partition(cursor->lfn, entry) : directory_read(cursor->lfn, entry);
+        entry->modified.year = 0;
+        r = cursor->partitions ? host_partition(cursor->lfn, entry) :
+            cursor->dates ? timestamp_read(cursor->lfn, entry) : directory_read(cursor->lfn, entry);
         if (!r && cursor->partitions && (!entry->name[0] || strpbrk(entry->name, "\\:,\"*?/@") ||
             !strcmp(entry->name, ".") || !strcmp(entry->name, "..")))
             snprintf(entry->name, sizeof(entry->name), "@%u", entry->size);
@@ -152,8 +157,12 @@ __noinline unsigned char bank_host_partfind(unsigned char dev, const char *name,
 {
     struct DirectoryEntry entry;
     unsigned char number = 0, r;
+    /* Keep one observable result on every exit. Oscar64 can otherwise omit
+     * the zero return value in the linked cartridge's failure epilogue. */
+    static volatile unsigned char result;
     unsigned int value;
     const char *s;
+    result = 0;
     if (name[0] == '@') {
         value = 0; s = name + 1;
         if (!*s) goto absent;
@@ -162,24 +171,29 @@ __noinline unsigned char bank_host_partfind(unsigned char dev, const char *name,
             if (value > 254) goto absent;
         }
         if (*s || !value) goto absent;
-        if (!partition_info(dev, value, info)) return 0;
+        if (!partition_info(dev, value, info)) goto finished;
         if (!info->type || info->type == 255) goto absent;
-        return 1;
+        result = 1;
+        goto finished;
     }
-    if (!host_begin(dev, 6, 1, 0)) return 0;
+    if (!host_begin(dev, 6, 1, 0)) goto finished;
     while (!(r = host_partition(6, &entry)))
         if (entry.size && entry.size <= 254 && !stricmp(entry.name, name)) {
             if (number) {
-                channel_close(6); error(SYSOUT_AMBIGUOUS_PARTITION); return 0;
+                channel_close(6); error(SYSOUT_AMBIGUOUS_PARTITION); goto finished;
             }
             number = entry.size;
         }
     channel_close(6);
-    if (r != 2) { error(SYSOUT_ERR_READING_BANK_DIR); return 0; }
-    if (number) return partition_info(dev, number, info);
+    if (r != 2) { error(SYSOUT_ERR_READING_BANK_DIR); goto finished; }
+    if (number) {
+        result = partition_info(dev, number, info);
+        goto finished;
+    }
 absent:
     error(SYSOUT_PARTITION_NOT_FOUND);
-    return 0;
+finished:
+    return result;
 }
 
 __noinline unsigned char bank_host_select(unsigned char dev, const char *dir, unsigned char model)

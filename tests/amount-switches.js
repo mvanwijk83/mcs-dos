@@ -2,10 +2,10 @@
 require('./setup');
 const fs = require('fs');
 const {functions} = require('./source');
-let code = 'static unsigned char noseparators,validate;\n' +
-           functions('decimal', 'allocated', 'reportoptions', 'memcmd', 'deletable',
+let code = 'static unsigned char noseparators,validate,ox;\n' +
+           functions('decimal', 'allocated', 'reportoptions', 'memory_amount', 'memory_address', 'memory_listing', 'memcmd', 'deletable',
                'delcmd', 'mounted_image_info', 'driveinfo', 'volcmd');
-code = code.replace(/static unsigned char deletable\(const Path \*p\)\s*\{[\s\S]*?\n\}/,
+code = code.replace(/static (?:unsigned char|int) deletable\(const Path \*p\)\s*\{[\s\S]*?\n\}/,
     'static unsigned char deletable(void *p) { return 1; }');
 const harness = `
 
@@ -25,11 +25,27 @@ static int argc, errors, prompts, deleted, answer = 1;
 static char *args[12], argstore[2][20];
 static char out[1000], volume[17] = "TEST", io[256];
 static unsigned char drive = 8, redirected, idoff = 162, aborted;
+static unsigned char envready;
+static char *envget(const char *name) { return 0; }
 static unsigned int count = 2;
 static unsigned int freeblocks = 660;
 static char BSSEnd;
 #define SHELL_STACK_SIZE 2048U
-static unsigned int freememory(void) { return 2000; }
+#define WORKSPACE_START 32768U
+#define WORKSPACE_END 40960U
+#define WORKSPACE_SIZE (WORKSPACE_END-WORKSPACE_START)
+#define HIDDEN_STATE_SIZE 4415U
+#define EDITROWS 24
+typedef struct {char data[1440];} History;
+#define MEMORY_RUN 1
+#define MEMORY_BATCH 1
+#define MEMORY_NATIVE 2
+#define MEMORY_CONTEXT 4
+typedef struct MemoryBlock {struct MemoryBlock *next;unsigned int size,bytes;char name[17];unsigned char kind,state;} MemoryBlock;
+static MemoryBlock records[3], *memory_blocks, *batch_image;
+static unsigned int memory_start(const MemoryBlock *b) {return b==records?0x8000:b==records+1?0x9800:0x9c00;}
+static unsigned int freebytes=2000;
+static unsigned int freememory(void) { return freebytes; }
 
 static struct {
     unsigned char dev; char name[17]; char dir[128];
@@ -199,10 +215,7 @@ static int drivemodel(int d, int report)
  *
  * s: Source name.
  * d: Destination name buffer. */
-static void uppername(const char *s, char *d)
-{
-    strcpy(d, s);
-}
+${functions('uppername')}
 
 /* Provide the volume-heading hook without introducing unrelated directory output.
  *
@@ -227,6 +240,7 @@ ${code}
 static void reset(const char *a, const char *b)
 {
     out[0] = 0;
+    ox = 1;
     errors = prompts = deleted = noseparators = 0;
     freeblocks = 660;
     argc = 1;
@@ -268,7 +282,7 @@ int main(void)
     }
     reset(0, 0);
     memcmd();
-    if (errors || !strstr(out, "65,536 bytes total") || !strstr(out, "bytes reserved for system") ||
+    if (errors || !strstr(out, "65,536 bytes total") || !strstr(out, "bytes reserved for C64") ||
         strstr(out, "REU"))
         return 3;
     reset("/s", 0);
@@ -314,7 +328,7 @@ int main(void)
         return 25;
     reset("/C", 0);
     memcmd();
-    if (!errors || compactions != 3)
+    if (errors || compactions != 3)
         return 26;
     if (strstr(out, "Drive model"))
         return 28;
@@ -438,6 +452,39 @@ int main(void)
         driveinfo(9);
         if (!strstr(out, "Disk image:  11:\\\\@1\\\\GAME.D64\\n")) return 37;
     }
+    freebytes=WORKSPACE_SIZE;
+    reset(0,0);memcmd();
+    if(!strstr(out,"       0 bytes allocated in user space") || strstr(out,"Memory summary:")) return 41;
+    reset("/C",0);memcmd();
+    if(!strstr(out,"Modules using memory:\\n\\nStart End") ||
+       !strstr(out,"----\\nNone\\n\\nMemory summary:\\n\\n")) return 42;
+    freebytes=WORKSPACE_SIZE-1792;
+    reset("/C",0);
+    memory_blocks=records;records[0].next=records+1;records[1].size=1024;records[1].bytes=1023;
+    strcpy(records[1].name,"BUILD.BAT");records[1].state=2;
+    records[0].size=768;records[0].bytes=768;
+    strcpy(records[0].name,"TOOL.EXE");records[0].state=1;
+    memcmd();
+    if(errors || !strstr(out,"$8000 $82FF    768 TOOL.EXE         run") ||
+       !strstr(out,"$9800 $9BFF  1,024 BUILD.BAT        wait")) return 39;
+    if(strstr(out,"TOOL.EXE")>strstr(out,"BUILD.BAT")) return 40;
+    if(strstr(out,"\\nNone\\n") || !strstr(out,"\\n\\nMemory summary:\\n\\n")) return 43;
+    { char *row=out;while(*row){char *end=strchr(row,10),*bytes=strstr(row," bytes ");
+      if(bytes && (!end||bytes<end) && (row[0]!=' '||row[1]!=' '||bytes-row!=8)) return 44;
+      if(!end)break;row=end+1;} }
+
+    reset(0,0);memcmd();
+    if(!strstr(out,"   1,792 bytes allocated in user space") || strstr(out,"Modules using memory:")) return 45;
+    if(!strstr(out,"   8,192 bytes ROM window (shared)")) return 47;
+    locale.thousands=0;reset(0,0);memcmd();
+    if(!strstr(out,"  65536 bytes total memory") || !strstr(out,"   1792 bytes allocated in user space")) return 46;
+    records[0].kind=records[1].kind=MEMORY_BATCH;
+    records[0].state=records[1].state=2;strcpy(records[0].name,"parent.bat");strcpy(records[1].name,"build.bat");
+    records[1].next=records+2;records[2].size=54;records[2].kind=MEMORY_CONTEXT;records[2].state=2;strcpy(records[2].name,SYSOUT_CALL_STATE);
+    batch_image=records+1;reset("/C",0);memcmd();
+    if(!strstr(out,"PARENT.BAT       wait")||!strstr(out,"BUILD.BAT        run")||!strstr(out,"Call state       \\n")||strstr(out,"CALL STATE"))return 48;
+    batch_image=records;reset("/C",0);memcmd();
+    if(!strstr(out,"PARENT.BAT       run")||!strstr(out,"BUILD.BAT        wait")||!strstr(out,"Call state       \\n"))return 49;
     return 0;
 }
 `;

@@ -12,9 +12,16 @@ const harness=`
 #define MCS_BUILD_NUMBER "test"
 #define print(...) ((void)0)
 #include "../src/sysout.h"
+#define callcmd() ((void)0)
+#define batch_cache_clear() ((void)0)
 #define POKE(a,b) ((void)0)
 static unsigned char aborted,copysuppress,noseparators,cachevalid,drive,quit,echoon,reboot;
 static int argc,reads,helpid=-1;
+static unsigned char batching;
+static int parameters,batchfail;
+#define batch_parameters(i) (++parameters)
+#define choicecmd(s) ((void)0)
+
 static char *args[33];
 static unsigned char rawparse[13], rawline[9];
 static char parsebuf[98], line[65];
@@ -35,7 +42,7 @@ static void say(const char *s) {strcat(output,s);strcat(output,"\\n");}
 static void newline(void) {strcat(output,"\\n");}
 #define consoleout outs
 #define consoleline newline
-static void error(const char *s) {strcat(output,"ERROR");}
+static void error(const char *s) {strcat(output,s);}
 static int getch(void) {++reads;return 'X';}
 static void help(int id) {helpid=id;}
 static int commandid(const char *s) {return !stricmp(s,"CLS")?2:!stricmp(s,"RUN")?19:-1;}
@@ -53,7 +60,7 @@ static int commandid(const char *s) {return !stricmp(s,"CLS")?2:!stricmp(s,"RUN"
 #define typecmd(n) ((void)0)
 #define renamecmd() ((void)0)
 
-#define diskidcmd() ((void)0)
+#define settingscmd(k,s) ((void)0)
 #define setcmd(s) ((void)0)
 #define keycmd(s) ((void)0)
 #define findcmd() ((void)0)
@@ -71,16 +78,18 @@ static int findfile(void *p) {
     ++probes;
     if(!strcmp(p1.name,"fault"))return -2;
     if(strcmp(p1.name,"program") && strcmp(p1.name,"two words") && strcmp(p1.name,"CLS") && strcmp(p1.name,"data") && stricmp(p1.name,"test.bat") && strcmp(p1.name,"two words.bat"))return -1;
-    files[0].type=(!strcmp(p1.name,"data") || strstr(p1.name,".bat"))?16:CBM_T_PRG;
+    files[0].type=(!strcmp(p1.name,"data") || (strlen(p1.name)>=4 && !stricmp(p1.name+strlen(p1.name)-4,".bat")))?16:CBM_T_PRG;
     return 0;
 }
-static void runbatch(void) {++batches;}
+static int runbatch(void) {++batches;return !batchfail;}
 static int session_run(void) {++saved;return !fault;}
 static int cart_launch(const char *s,unsigned char a,unsigned int n) {++launched;return 1;}
 static void launch(void) {++launched;}
+#define shell_beep(ms) ((void)0)
 ${functions('tokenize','runcmd','executecommand')}
+
 static void run(const char *s) {
-    strcpy(line,s);output[0]=0;launched=saved=batches=cleared=probes=fault=0;
+    strcpy(line,s);output[0]=0;launched=saved=batches=cleared=probes=fault=parameters=0;
     cachevalid=1;launchabsolute=1;launchname[0]=0;
     executecommand(line);
 }
@@ -124,9 +133,15 @@ int main(void) {
     run("missing.bat");
     if(batches || launched || !strstr(output,SYSOUT_BAD_CMD_OR_FILE_NAME))return 19;
     run("test.bat /A 8192");
-    if(batches || launched)return 20;
+    if(batches!=1 || launched)return 20;
     run("RUN test.bat /A 8192");
-    if(batches || launched)return 21;
+    if(batches!=1 || launched)return 21;
+    batching=1;run("test.bat");
+    if(batches!=1 || parameters!=1 || output[0])return 22;
+    run("RUN test.bat");
+    if(batches!=1 || parameters!=1 || output[0])return 23;
+    batchfail=1;run("test.bat");
+    if(batches!=1 || parameters)return 24;
     return 0;
 }
 `;

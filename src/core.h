@@ -6,12 +6,14 @@
 
 #include "cart.h"
 #include "banking.h"
+#include "memory.h"
 #include "session.h"
 #include "storage.h"
 #include "host.h"
 #include "mount.h"
 #include "dir-filter.h"
 #include "device-name.h"
+#include "datetime.h"
 extern unsigned char resume_requested;
 #include <conio.h>
 #include <stdio.h>
@@ -20,6 +22,12 @@ extern unsigned char resume_requested;
 #include <ctype.h>
 #include <stdarg.h>
 #include <time.h>
+
+/* Record RUN/STOP even when a command consumes it in a prompt or PAUSE. */
+int shell_getch(void);
+#define getch() shell_getch()
+void batchcheck(void);
+extern unsigned char batchstop;
 
 /* Classic DOS limits include the terminating byte. */
 #define LINE 128
@@ -31,18 +39,40 @@ extern unsigned char resume_requested;
 #define ENVSIZE 256
 #define KEYBUFSIZE 256
 #define FUNCTIONKEYS 7
-#define VERSION "2.1"
+#define VERSION "2.2"
 #include "sysout.h"
 
 #define MAXFILES 296
 #define EDITROWS 24
-#define BATCHMAX 1024
 
 typedef struct Path {
     unsigned char dev; /* 0 is cartridge storage; disk devices are 8-30. */
     char name[17];     /* Native filename bytes, at most 16 plus a terminator. */
     char dir[PATHSIZE]; /* Absolute parent directory; empty means the root. */
+    unsigned char logical; /* Original shell drive; dev/dir are resolved for I/O. */
 } Path;
+
+/* A substituted drive's working path contains its immutable target prefix,
+ * followed by its independent current directory. No second path buffer is needed. */
+#define SUBST_COUNT 5
+typedef struct Substitution {
+    unsigned char dev, target, length;
+} Substitution;
+extern Substitution substitutions[SUBST_COUNT];
+extern unsigned char subst_validating;
+extern char subst_error[64];
+void subst_diagnostic(const char *message);
+Substitution *subst_find(unsigned char dev);
+Substitution *subst_check(unsigned char dev);
+void subst_begin(void);
+void subst_remove(unsigned char dev);
+void subst_cwd(unsigned char dev, char *dst);
+unsigned char subst_resolve(Path *p);
+unsigned char subst_guard(const Path *p, const char *message);
+unsigned char subst_root(const Path *p);
+const char *pathdir(const Path *p);
+void pathdisplay(const Path *p, char *dst);
+void substcmd(void);
 
 typedef struct Entry {
     char name[17];
@@ -59,6 +89,7 @@ typedef char DirectoryLocksFit[(MAXFILES + 7) / 8 <= 128 ? 1 : -1];
 extern unsigned int count;
 extern unsigned char cachedev, cachevalid, drive;
 extern unsigned char optionalheader;
+extern unsigned char transfer_errors;
 extern char working[LOCATIONCOUNT][PATHSIZE], cachedir[PATHSIZE];
 extern unsigned int freeblocks;
 extern char volume[17], diskid[3];
@@ -74,6 +105,8 @@ extern char keybindings[KEYBUFSIZE];
 extern unsigned char envready;
 extern char line[LINE];
 extern char prompttext[ENVVALUE + 1];
+extern char activecharset[17];
+extern unsigned char driveids;
 #define RAWMAP ((LINE + 7) / 8)
 typedef struct History {
     char text[10][LINE];
@@ -90,7 +123,7 @@ extern unsigned char io[256];
 extern unsigned char eof[16];
 extern unsigned char cmddev[2], cmdslot;
 extern unsigned char headertrack, labeloff, idoff, disktracks;
-extern char batch[BATCHMAX + 1];
+extern char *batch;
 extern char workspace[EDITROWS * 40];
 #define editbuf workspace
 extern unsigned int batchpos, batchlen;
@@ -114,7 +147,9 @@ extern char launchname[17];
 extern unsigned char launchdevice, launchlength, launchabsolute;
 extern unsigned int launchaddress;
 extern unsigned char noseparators;
-#define COMMANDCOUNT 39
+#define COMMANDCOUNT 50
+#include "batch.h"
+extern unsigned char errorlevel;
 #include "tape.h"
 extern const char *const commands[COMMANDCOUNT];
 /* Display and loader services implemented in resident RAM or generated code. */
@@ -161,9 +196,9 @@ const char *drivename(unsigned char dev);
 void showprompt(void);
 unsigned char diroption(const char *s, unsigned char *flags);
 unsigned char dirdefaults(const char *s, unsigned char *flags);
-unsigned char charsetname(const char *s);
+void settingscmd(unsigned char kind, const char *s);
 void setcmd(const char *s);
-unsigned char output_append(void);
+int output_append(void);
 unsigned char output_open(unsigned char kind, unsigned char append);
 void output_finish(void);
 unsigned char printer_device(const char *name);
@@ -172,25 +207,25 @@ extern unsigned char rawreadmask, rawreading;
 unsigned char raw_reader_open(const Path *p, unsigned char lfn);
 int raw_reader_read(unsigned char lfn, void *buffer, unsigned int size);
 void raw_reader_clone(void);
-unsigned char deletable(const Path *p);
-unsigned char copyfile(unsigned char moving);
+int deletable(const Path *p);
+int copyfile(unsigned char moving);
 unsigned char path(const char *s, Path *p);
 /* Channel services and shared file helpers. Success is nonzero unless a
  * routine explicitly returns a count, status code or directory index. */
 unsigned char statuschannel(unsigned char dev);
 unsigned char diskstatus(unsigned char dev, unsigned char report);
 int readio(unsigned char lfn, void *buf, unsigned int size);
-unsigned char setcharset(const char *value, unsigned char device);
+unsigned char setcharset(const char *value);
 unsigned char command(unsigned char dev, const char *s);
 unsigned char directory(unsigned char dev);
 int findfile(const Path *p);
 unsigned char match(const char *p, const char *s);
 const char *typename(unsigned char t);
 unsigned char scratch(const Path *p);
-unsigned char preparewrite(const Path *p);
+int preparewrite(const Path *p);
 unsigned char openreadtype(const Path *p, unsigned char lfn, unsigned char type);
 unsigned char openread(const Path *p, unsigned char lfn);
-unsigned char openwrite(const Path *p, unsigned char type);
+int openwrite(const Path *p, unsigned char type);
 unsigned char input(char *buf, unsigned int max, unsigned char mode);
 /* Command entry points consume args/argc and use the shared workspaces. */
 void dircmd(void);
@@ -198,7 +233,9 @@ void copycmd(unsigned char moving);
 void typecmd(unsigned char printer);
 void findcmd(void);
 void editcmd(void);
-void runbatch(void);
+/* 1: fits, 0: insufficient space, -1: capacity unknown. */
+int editspace(const Path *p, unsigned int bytes);
+int runbatch(void);
 void runcmd(unsigned char implicit);
 void keycmd(const char *s);
 unsigned char blockio(unsigned char dev, unsigned char track, unsigned char sector,
@@ -213,7 +250,6 @@ void delcmd(void);
 void volcmd(unsigned char stats);
 void labelcmd(void);
 void formatcmd(void);
-void diskidcmd(void);
 void diskinitcmd(void);
 void diskcopycmd(void);
 void attribcmd(void);

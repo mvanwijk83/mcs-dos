@@ -12,6 +12,8 @@ const harness=`
 #define MCS_BUILD_NUMBER "test"
 #define print(...) ((void)0)
 #include "../src/sysout.h"
+#define callcmd() ((void)0)
+#define batch_cache_clear() ((void)0)
 #define POKE(a,b) ((void)0)
 static unsigned char aborted,copysuppress,noseparators,cachevalid,drive,quit,echoon,reboot;
 static int argc,reads,helpid=-1;
@@ -32,6 +34,7 @@ static void help(int id) {helpid=id;}
 static int commandid(const char *s) {return !stricmp(s,"PAUSE")?15:-1;}
 static int tokenize(char *s) {argc=1;args[0]=s;return 1;}
 #define volcmd(n) ((void)0)
+#define settingscmd(k,s) ((void)0)
 #define clear() ((void)0)
 #define copycmd(n) ((void)0)
 #define delcmd() ((void)0)
@@ -44,7 +47,6 @@ static int tokenize(char *s) {argc=1;args[0]=s;return 1;}
 #define typecmd(n) ((void)0)
 #define renamecmd() ((void)0)
 #define runcmd(n) ((void)0)
-#define diskidcmd() ((void)0)
 #define setcmd(s) ((void)0)
 #define keycmd(s) ((void)0)
 #define findcmd() ((void)0)
@@ -52,6 +54,8 @@ static int tokenize(char *s) {argc=1;args[0]=s;return 1;}
 #define tapecopycmd() ((void)0)
 #define attribcmd() ((void)0)
 #define bootsplash(n) ((void)0)
+#define choicecmd(s) ((void)0)
+#define shell_beep(ms) ((void)0)
 ${fn('executecommand')}
 static int check(const char *text,const char *expected) {
     char command[65];strcpy(command,text);output[0]=0;reads=0;

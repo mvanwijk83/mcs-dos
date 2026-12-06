@@ -5,22 +5,23 @@
 #pragma data(filemgmt_data)
 __noinline unsigned char bank_directory(unsigned char dev);
 __noinline int bank_findfile(const Path *p);
-__noinline unsigned char bank_preparewrite(const Path *p);
+__noinline int bank_preparewrite(const Path *p);
 __noinline unsigned char bank_openreadtype(const Path *p, unsigned char lfn, unsigned char type);
 __noinline unsigned char bank_openread(const Path *p, unsigned char lfn);
-__noinline unsigned char bank_openwrite(const Path *p, unsigned char type);
+__noinline int bank_openwrite(const Path *p, unsigned char type);
 __noinline unsigned char bank_scratch(const Path *p);
 __noinline unsigned char bank_diroption(const char *s, unsigned char *flags);
 __noinline unsigned char bank_dirdefaults(const char *s, unsigned char *flags);
 __noinline int bank_dircompare(unsigned int a, unsigned int b, unsigned char flags);
 __noinline void bank_dircmd(void);
 __noinline void bank_copycmd(unsigned char moving);
-__noinline unsigned char bank_deletable(const Path *p);
+__noinline int bank_deletable(const Path *p);
 __noinline void bank_delcmd(void);
 __noinline void bank_attribcmd(void);
 __noinline void bank_concatcmd(void);
 __noinline void bank_renamecmd(void);
 static int write_target(const Path *p);
+static unsigned char transfer_parent(const Path *p);
 
 #pragma code(ultdir_code)
 #pragma data(ultdir_data)
@@ -82,7 +83,7 @@ __noinline void bank_dircmd(void)
             explicit = 1;
     if (defaults) {
         native = bank_dirdefaults(defaults, &flags) & 2;
-        if (explicit) flags = 0;
+        if (explicit) { flags = 0; dir_dates = 0; }
     }
     if (!path("", &p1))
         return;
@@ -147,6 +148,7 @@ __noinline void bank_dircmd(void)
     lower = flags & 2;
     sort = flags & 4;
     wide = flags & 8;
+    if (bare || wide || native || recursive) dir_dates = 0;
     if (!mount_guard(&p1)) return;
     path_directory(&p1);
     if (!p1.name[0])
@@ -168,10 +170,12 @@ __noinline void bank_dircmd(void)
     soft = location_root(p1.dev, p1.dir) || host_device(p1.dev);
     if (!bare) {
         if (!location_root(p1.dev, p1.dir))
-            volumeheader(p1.dev);
+            volumeheader(p1.logical);
+        if (!p1.dev)
+            --headerlines;
         headerlines += partitionheader(p1.dev);
-        displaypath(p1.dev, p1.dir, io);
-        print(SYSOUT_DIR_HEADER, drivename(p1.dev), 0x5c, io);
+        pathdisplay(&p1, io);
+        print(SYSOUT_DIR_HEADER, drivename(p1.logical), 0x5c, io);
     }
     /* Sort an index rather than the shared entries, preserving lookup and completion order. */
     for (i = 0; i < count; ++i)
@@ -188,7 +192,7 @@ __noinline void bank_dircmd(void)
         }
     pagelines = headerlines;
     /* These are display entries, never cached files or traversal targets. */
-    if (p1.dir[0] && DIR_MATCH(filter, ".", CBM_T_DIR, CBM_A_RW)) {
+    if (*pathdir(&p1) && DIR_MATCH(filter, ".", CBM_T_DIR, CBM_A_RW)) {
         for (j = 0; j < 2; ++j) {
             const char *dot = j ? ".." : ".";
             if (!match(p1.name, dot))
@@ -341,7 +345,8 @@ static void copy_console(const char *destination)
               SYSOUT_INVALID_FILE_NAME);
         return;
     }
-    if (!path(destination, &p2) || (found = write_target(&p2)) == -2)
+    if (!path(destination, &p2) || !transfer_parent(&p2) ||
+        (found = write_target(&p2)) == -2)
         return;
     do {
         more = input(line, LINE, INPUT_COPY_CON);
@@ -389,6 +394,19 @@ write_failed:
     error(SYSOUT_WRITE_FAULT_ERR);
 }
 
+/* Validate parents before probing destination names or changing any files.
+ * Backend selection errors are replaced by one DOS path diagnostic. */
+static unsigned char transfer_parent(const Path *p)
+{
+    unsigned char quiet = optionalheader, ok;
+    optionalheader = 1;
+    ok = location_select(p->dev, p->dir);
+    optionalheader = quiet;
+    if (!ok)
+        error(SYSOUT_PATH_NOT_FOUND);
+    return ok;
+}
+
 /* Execute COPY or MOVE, including wildcard expansion and concatenation handling.
  *
  * moving: Nonzero selects MOVE; zero selects COPY. */
@@ -398,10 +416,13 @@ __noinline void bank_copycmd(unsigned char moving)
     int found;
     char *source = 0, *destination = 0;
     char pattern[17];
-    copysuppress = 0;
+    char *defaults = envready ? envget("COPYCMD") : (char *)0;
+    copysuppress = defaults && !stricmp(defaults, "/P");
     for (i = 1; i < argc; ++i) {
         if (!stricmp(args[i], "/P"))
             copysuppress = 1;
+        else if (!stricmp(args[i], "/-P"))
+            copysuppress = 0;
         else if (args[i][0] == '/' || (source && destination))
             break;
         else if (!source)
@@ -437,13 +458,16 @@ __noinline void bank_copycmd(unsigned char moving)
     }
     if (!path(source, &p1) || !path(destination, &p2))
         return;
+    if (moving && subst_root(&p1)) { error(SYSOUT_INVALID_DEST); return; }
+    if (!transfer_parent(&p1) || !transfer_parent(&p2))
+        return;
     if (moving) {
         found = findfile(&p1);
         if (found == -2)
             return;
         if (found >= 0 && (directory_entries[found].type == CBM_T_DIR ||
                            directory_entries[found].type == CBM_T_CBM)) {
-            /* REN consumes exactly two operands; /P has already been parsed. */
+            /* REN consumes exactly two operands; prompt switches have already been parsed. */
             i = argc;
             argc = 3;
             renamecmd();
@@ -452,6 +476,9 @@ __noinline void bank_copycmd(unsigned char moving)
         }
     }
     path_directory(&p2);
+    /* A failed directory/partition probe must never become a filename target. */
+    if (transfer_errors == 2)
+        return;
     if (!moving && strpbrk(p1.name, "*?")) {
         if (host_device(p1.dev)) {
             host_wildcopy();
@@ -472,7 +499,7 @@ __noinline void bank_copycmd(unsigned char moving)
         /* Destination checks replace the shared bank_directory cache. Reload the
          * unchanged source before using the next source bank_directory index. */
         for (i = 0; i < limit && !aborted; ++i) {
-            if (!cachevalid || cachedev != p1.dev || strcmp(cachedir, p1.dir))
+            if (!cachevalid || cachedev != p1.dev || !ram_equal(cachedir, p1.dir))
                 if (!location_list(p1.dev, p1.dir))
                     return;
             if (i >= count)
@@ -504,7 +531,7 @@ __noinline void bank_copycmd(unsigned char moving)
  * Check a file can be deleted; return zero for an unreadable or read-only file.
  *
  * p: Path or wildcard selection to inspect. */
-__noinline unsigned char bank_deletable(const Path *p)
+__noinline int bank_deletable(const Path *p)
 {
     struct DirectoryEntry ent;
     unsigned char r;
@@ -540,9 +567,13 @@ __noinline void bank_delcmd(void)
     unsigned int entry, matches = 0;
     char *name = 0;
     char pattern[17], shown[17], request[24];
+    char *defaults = envready ? envget("DELCMD") : (char *)0;
+    suppress = defaults && !stricmp(defaults, "/P");
     for (i = 1; i < argc; ++i) {
         if (!stricmp(args[i], "/P"))
             suppress = 1;
+        else if (!stricmp(args[i], "/-P"))
+            suppress = 0;
         else if (args[i][0] == '/' || name)
             break;
         else
@@ -690,7 +721,7 @@ __noinline void bank_concatcmd(void)
     unsigned char len, first = 1;
     char *source = args[1], *next;
     char request[41];
-    if (!path(args[2], &p1))
+    if (!path(args[2], &p1) || !transfer_parent(&p1))
         return;
     if (!p1.name[0] || strpbrk(p1.name, "*?=@")) {
         error(SYSOUT_INVALID_DEST);
@@ -703,7 +734,7 @@ __noinline void bank_concatcmd(void)
         next = strchr(source, '+');
         if (next)
             *next++ = 0;
-        if (!path(source, &p2))
+        if (!path(source, &p2) || !transfer_parent(&p2))
             return;
         if (!sameplace(&p1, &p2)) {
             error(SYSOUT_FILES_SAME_DISK);
@@ -728,8 +759,17 @@ __noinline void bank_concatcmd(void)
         first = 0;
         source = next;
     } while (source);
-    if (bank_preparewrite(&p1) && command(p1.dev, request))
-        say(SYSOUT_ONE_FILE_COPIED);
+    if (!bank_preparewrite(&p1)) return;
+    if (p1.dev) {
+        if (!command(p1.dev, request)) return;
+    } else {
+        cachevalid = 0;
+        if (cart_concat(request)) {
+            error(SYSOUT_CRT_OP_FAILED);
+            return;
+        }
+    }
+    say(SYSOUT_ONE_FILE_COPIED);
 }
 
 /* Validate two paths and rename within one device, checking the destination first. */
@@ -745,17 +785,19 @@ __noinline void bank_renamecmd(void)
     }
     if (!path(args[1], &p1) || !path(args[2], &p2))
         return;
+    if (subst_root(&p1)) { error(SYSOUT_INVALID_DEST); return; }
     if (reserved_device(p2.name)) {
         error(SYSOUT_INVALID_FILE_NAME);
         return;
     }
     if (!strchr(args[2], ':') && !strchr(args[2], 0x5c)) {
         p2.dev = p1.dev;
+        p2.logical = p1.logical;
         strcpy(p2.dir, p1.dir);
     }
     if (!mount_guard(&p1) || !mount_guard(&p2)) return;
     if (!sameplace(&p1, &p2)) {
-        say(SYSOUT_CANNOT_RENAME_ACROSS_DRIVES);
+        error(SYSOUT_CANNOT_RENAME_ACROSS_DRIVES);
         return;
     }
     if (!strcmp(p1.name, p2.name))
@@ -855,7 +897,7 @@ __noinline int bank_findfile(const Path *p)
     unsigned int i;
     if (host_device(p->dev))
         return host_find(p);
-    if (!cachevalid || cachedev != p->dev || strcmp(cachedir, p->dir))
+    if (!cachevalid || cachedev != p->dev || !ram_equal(cachedir, p->dir))
         if (!location_list(p->dev, p->dir))
             return -2;
     for (i = 0; i < count; ++i)
@@ -891,7 +933,7 @@ static int write_target(const Path *p)
 /* Validate a destination and ask before replacement; disks scratch the old file first.
  *
  * p: Exact destination path; return nonzero when writing may proceed. */
-__noinline unsigned char bank_preparewrite(const Path *p)
+__noinline int bank_preparewrite(const Path *p)
 {
     int i = write_target(p);
     if (i == -2)
@@ -961,17 +1003,20 @@ __noinline unsigned char bank_openread(const Path *p, unsigned char lfn)
     return bank_openreadtype(p, lfn, directory_entries[i].type);
 }
 
-/* Open the destination on logical file 3; replacement must already be approved.
+/* Word-sized bank results avoid Oscar64 byte-return epilogue miscompilation.
+ * Open the destination on logical file 3; replacement must already be approved.
  *
  * p: Destination path.
- * type: Commodore file type; return nonzero on success. */
-__noinline unsigned char bank_openwrite(const Path *p, unsigned char type)
+ * type: Commodore file type; bit 7 preserves source metadata for a copy and skips RTC
+ * probing (which can evict an IEC command channel and close its live reader).
+ * Return nonzero on success. */
+__noinline int bank_openwrite(const Path *p, unsigned char type)
 {
     char t = 's';
     if (!mount_guard(p)) return 0;
-    if (type == CBM_T_PRG)
+    if ((type & 127) == CBM_T_PRG)
         t = 'p';
-    else if (type == CBM_T_USR)
+    else if ((type & 127) == CBM_T_USR)
         t = 'u';
     if (!location_file(p->dev, p->dir))
         return 0;
@@ -985,6 +1030,7 @@ __noinline unsigned char bank_openwrite(const Path *p, unsigned char type)
         channel_close(3);
         return 0;
     }
+    if (!p->dev && !(type & 128)) cart_touch(3);
     return 1;
 }
 
@@ -1012,6 +1058,10 @@ __noinline unsigned char bank_diroption(const char *s, unsigned char *flags)
         *flags |= 1;
     else if (!stricmp(s, "/L"))
         *flags |= 2;
+    else if (!stricmp(s, "/D"))
+        dir_dates = 1;
+    else if (!stricmp(s, "/C"))
+        dir_dates = 2;
     else if (s[0] == '/' && toupper(s[1]) == 'O') {
         unsigned char mode = 4;
         s += 2;

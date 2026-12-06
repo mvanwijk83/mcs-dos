@@ -16,7 +16,7 @@ __noinline unsigned char bank_copyrel(void);
 __noinline void bank_volcmd(unsigned char stats);
 __noinline void bank_labelcmd(void);
 __noinline void bank_formatcmd(void);
-__noinline void bank_diskidcmd(void);
+static void labelid(const char *value);
 __noinline void bank_diskinitcmd(void);
 __noinline void bank_diskcopycmd(void);
 
@@ -161,13 +161,15 @@ __noinline unsigned char bank_bam(unsigned char dev)
  * the parent path and legacy IEC aliases already use PETSCII. */
 static void mounted_image_info(unsigned char dev)
 {
+    MountRecord saved;
     const MountRecord *record;
     const char *path, *leaf;
     unsigned int offset, prefix;
     unsigned char i, c, column, indent = sizeof(SYSOUT_CHKDSK_IMAGE) - 1;
-    for (i = 0; i < MOUNT_COUNT && mounts[i].dev != dev; ++i) {}
+    for (i = 0; i < MOUNT_COUNT && ram_byte(&mounts[i].dev) != dev; ++i) {}
     if (i == MOUNT_COUNT) return;
-    record = &mounts[i];
+    mount_get(i, &saved);
+    record = &saved;
     path = record->dir;
     if (record->type & MOUNT_NATIVE) {
         leaf = strrchr(path, 0x5c);
@@ -352,6 +354,7 @@ __noinline void bank_volcmd(unsigned char stats)
             return;
     } else if (argc > 2 || (argc == 2 && !path(args[1], &p1)))
         return;
+    if (stats && !subst_guard(&p1, SYSOUT_SUBST_CHKDSK)) return;
     model = p1.dev ? drivemodel(p1.dev, 0) : 0;
     whole1581 = stats && (model == DRIVE_1581 || mount_geometry(p1.dev) == 3);
     if (model >= DRIVE_SOFTIEC && !mount_geometry(p1.dev)) {
@@ -452,10 +455,10 @@ __noinline void bank_volcmd(unsigned char stats)
         if (!validate)
             bank_driveinfo(p1.dev);
     } else
-        volumeheader(p1.dev);
+        volumeheader(p1.logical);
 }
 
-/* Validate LABEL and update the volume name in the disk header. */
+/* Validate LABEL and update either the volume name or the two-character ID. */
 __noinline void bank_labelcmd(void)
 {
     unsigned char i, a = 1;
@@ -471,15 +474,27 @@ __noinline void bank_labelcmd(void)
         }
         ++a;
     }
-    if (!disk_location(&p1))
+    if (!subst_guard(&p1, SYSOUT_SUBST_LABEL) || !disk_location(&p1))
         return;
+    if (a < argc && !argquoted[a] && !stricmp(args[a], "/I")) {
+        ++a;
+        if (argc > a + 1 || (argc > a && !argquoted[a] && args[a][0] == '/'))
+            error(SYSOUT_SYNTAX_LABEL);
+        else
+            labelid(argc > a ? args[a] : (const char *)0);
+        return;
+    }
+    if (a < argc && !argquoted[a] && args[a][0] == '/') {
+        error(SYSOUT_SYNTAX_LABEL);
+        return;
+    }
     if (argc > a + 1) {
         error(SYSOUT_SYNTAX_LABEL);
         return;
     }
     if (argc == a + 1) {
         if (strlen(args[a]) > 16) {
-            say(SYSOUT_VOLUME_LABEL_TOO_LONG);
+            error(SYSOUT_VOLUME_LABEL_TOO_LONG);
             return;
         }
         filename(args[a], name);
@@ -487,7 +502,7 @@ __noinline void bank_labelcmd(void)
         if (!directory(p1.dev) || !bank_bam(p1.dev))
             return;
         uppername(volume, name);
-        print(SYSOUT_LABEL_VOLUME, drivename(p1.dev), name);
+        print(SYSOUT_LABEL_VOLUME, drivename(p1.logical), name);
         print(SYSOUT_LABEL_DISK_ID, toupper(io[idoff]), toupper(io[idoff + 1]));
         outs(SYSOUT_LABEL_PROMPT);
         if (!input(line, 17, 0))
@@ -551,6 +566,7 @@ __noinline void bank_formatcmd(void)
     root[n] = 0x5c; root[n + 1] = 0;
     if (!path(root, &p1))
         return;
+    if (!subst_guard(&p1, SYSOUT_SUBST_FORMAT)) return;
     if (p1.name[0] || p1.dir[0]) {
         error(SYSOUT_INVALID_DRIVE_SPEC);
         return;
@@ -602,7 +618,7 @@ __noinline void bank_formatcmd(void)
         return;
     if (diskid && !quick && !format_id(diskid, id))
         return;
-    print(SYSOUT_INSERT_DISK, drivename(p1.dev));
+    print(SYSOUT_INSERT_DISK, drivename(p1.logical));
     say(SYSOUT_ALL_DATA_LOST);
     if (format)
         print(SYSOUT_FORMAT_TYPE, format);
@@ -661,7 +677,7 @@ __noinline void bank_diskinitcmd(void)
         error(SYSOUT_SYNTAX_DISKINIT);
         return;
     }
-    p1.dev = drive;
+    if (!path("", &p1)) return;
     if (argc == 2) {
         if (!path(args[1], &p1))
             return;
@@ -670,6 +686,7 @@ __noinline void bank_diskinitcmd(void)
             return;
         }
     }
+    if (!subst_guard(&p1, SYSOUT_SUBST_INIT)) return;
     if (!p1.dev) {
         error(SYSOUT_UNSUPPORTED_OP_CRT);
         return;
@@ -685,32 +702,19 @@ __noinline void bank_diskinitcmd(void)
 }
 
 /* Read or change the two-byte disk ID after validating the disk header. */
-__noinline void bank_diskidcmd(void)
+static void labelid(const char *value)
 {
     char id[3];
-    unsigned char a = 1, ok, se;
-    p1.dev = drive;
-    p1.name[0] = 0;
-    if (argc > 1 && strchr(args[1], ':')) {
-        if (!path(args[1], &p1) || p1.name[0]) {
-            error(SYSOUT_INVALID_DRIVE_SPEC);
-            return;
-        }
-        ++a;
-    }
-    if (argc > a + 1) {
-        error(SYSOUT_SYNTAX_DISKID);
-        return;
-    }
+    unsigned char ok, se;
     /* Reject unsupported media before asking for an ID. */
     if (!drivetype(p1.dev, 1))
         return;
-    if (argc == a + 1) {
-        if (strlen(args[a]) != 2) {
+    if (value) {
+        if (strlen(value) != 2) {
             say(SYSOUT_DISK_ID_FORMAT);
             return;
         }
-        filename(args[a], id);
+        filename(value, id);
     } else {
         outs(SYSOUT_DISK_ID_PROMPT);
         if (!input(line, LINE, 0))
@@ -757,6 +761,7 @@ __noinline void bank_diskcopycmd(void)
         error(SYSOUT_SYNTAX_DISKCOPY);
         return;
     }
+    if (!subst_guard(&p1, SYSOUT_SUBST_COPY) || !subst_guard(&p2, SYSOUT_SUBST_COPY)) return;
     if (p1.dev == p2.dev) {
         say(SYSOUT_TWO_DIFF_DRIVES);
         return;
@@ -882,7 +887,7 @@ static unsigned char format_id(const char *diskid, char *id)
     return 0;
 }
 
-__noinline unsigned char bank_makedisk_title(const char *label, const char *id, ImageLabel *title)
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title)
 {
     if ((label && !format_label_valid(label)) || (id && !format_id(id, title->id)) ||
         !format_label(label, title->name) || (!id && !format_id(0, title->id)))

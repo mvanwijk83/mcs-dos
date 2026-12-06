@@ -1,8 +1,10 @@
-#include "core.h"
 #define MCS_DEFINE_LAYOUT
+#include "core.h"
 #include "memory.h"
 #include "bank-layout.h"
 #pragma compile("core.c")
+#pragma compile("memory.c")
+#pragma compile("call.c")
 #pragma compile("banking.c")
 #pragma compile("bank-gates.c")
 #pragma compile("edit.c")
@@ -13,6 +15,7 @@
 #pragma compile("storage-cbm.c")
 #pragma compile("storage-cmd.c")
 #pragma compile("navigation.c")
+#pragma compile("subst.c")
 #pragma compile("transfer.c")
 #pragma compile("volume.c")
 #pragma compile("host.c")
@@ -25,12 +28,16 @@
 #pragma compile("boot.c")
 #pragma compile("session.c")
 #pragma compile("tape.c")
+#pragma compile("locale.c")
+#pragma compile("clock.c")
+#pragma compile("timestamp.c")
+#pragma compile("batch.c")
+#pragma compile("expand.c")
 
 /* Initialize the shell, then alternate between batch commands and interactive input until exit. */
 int main(void)
 {
-    unsigned char overflow, tape_resume;
-    unsigned int n;
+    unsigned char tape_resume;
 
     /* Keep KERNAL available and read PETSCII without library translation. */
     POKE(1, 0x36);
@@ -48,6 +55,7 @@ int main(void)
     if (!resume_requested)
         bootsplash(1);
 restart:
+    memory_reset();
     nav_reset();
     bootstart();
     if (resume_requested) {
@@ -61,32 +69,18 @@ restart:
     }
 again:
     while (!quit) {
-        if (batching) {
+        if (!batching) batch_release();
+        if (batching || batchdepth) {
             memset(rawline, 0, sizeof(rawline));
-            if (stop() || batchpos >= batchlen) {
-                batching = 0;
+            stop();
+            batchcheck();
+            if (!batching && !batchdepth) {
                 newline();
                 continue;
             }
-            n = overflow = 0;
-            while (batchpos < batchlen && batch[batchpos] != 13 && batch[batchpos] != 10) {
-                if (n < LINE - 1)
-                    line[n++] = batch[batchpos];
-                else
-                    overflow = 1;
-                ++batchpos;
-            }
-            if (batchpos < batchlen && batch[batchpos++] == 13 && batch[batchpos] == 10)
-                ++batchpos;
-            line[n] = 0;
-            if (overflow) {
-                say(SYSOUT_BATCH_CMD_TOO_LONG);
-                batching = 0;
+            if (!batch_next()) {
+                if (!batching && !quit) newline();
                 continue;
-            }
-            if (echoon && line[0] != '@') {
-                showprompt();
-                say(line);
             }
         } else {
             showprompt();
@@ -99,15 +93,25 @@ again:
                 if (histcount < 10)
                     ++histcount;
             }
+            if (shell_expand(line, strlen(line), batchtext, sizeof(batchtext))) {
+                batch_begin();
+                if (!batch_next()) continue;
+            } else {
+                error(SYSOUT_BATCH_CMD_TOO_LONG);
+                continue;
+            }
         }
         execute(line);
         nav_finish();
+        batchio = 0;
+        if (!batching) batch_release();
         /* Unwind the old batch before restarting startup processing. */
         if (reboot)
             goto restart;
+        batchcheck();
         if (aborted)
-            batching = 0;
-        if (!batching && !quit)
+            batching = batchdepth = 0;
+        if (!batching && !batchdepth && !quit)
             newline();
     }
     if (session_save() || yesno(SYSOUT_SHELL_SAVE_WARNING_BASIC))

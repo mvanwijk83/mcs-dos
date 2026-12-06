@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 /* Full-screen text editing and command-line input. EDIT owns the shared
  * workspace only while active; other commands may reuse it between edits. */
 #include "core.h"
@@ -44,12 +47,12 @@ __noinline void bank_keycmd(const char *s)
     unsigned char key, quoted, clearing;
     while (*s == ' ')
         ++s;
+    ram_read(table, keybindings, KEYBUFSIZE);
     if (!*s) {
         for (key = 1; key <= FUNCTIONKEYS; ++key)
-            bank_keyshow(keybindings, key);
+            bank_keyshow(table, key);
         return;
     }
-    memcpy(table, keybindings, KEYBUFSIZE);
     while (*s) {
         clearing = 0;
         if (!strnicmp(s, "/CLEAR", 6)) {
@@ -123,12 +126,16 @@ invalid:
     error(SYSOUT_INVALID_SWITCH);
 }
 
-/* Clear and select the reverse-video editor status line. */
+/* Share CALL's spare ROM space; keep shell input in its original bank. */
+#pragma code(call_code)
+#pragma data(call_data)
+/* Clear and select the cyan reverse-video editor status line. */
 __noinline void bank_editstatus(void)
 {
     ox = 0;
     oy = 24;
     gotoxy(0, 24);
+    textcolor(3);
     screen_reverse(1);
     screen_clear(40);
 }
@@ -140,9 +147,7 @@ __noinline void bank_editsaving(void)
     outs(SYSOUT_SAVING);
 }
 
-/* Only these two reverse-video digit cells change while editing.
- *
- * Update a two-digit counter directly in reverse-video screen cells.
+/* Update a two-digit counter directly in reverse-video screen cells.
  *
  * address: Screen address of the first digit.
  * n: Value to display as two digits (0-99). */
@@ -152,15 +157,251 @@ __noinline void bank_editnumber(unsigned int address, unsigned char n)
     POKE(address + 1, 176 + n % 10);
 }
 
-/* Redraw the 24 editable rows from the shared editor buffer. */
+/* Packed text: CR alone terminates a logical line. Scratch is used first;
+ * overflow remains a single tracked allocation in user RAM. */
+static MemoryBlock *editextra;
+static unsigned int editlen, editcap, editpos, editline, editview;
+static unsigned int editrownum, editviewrow, editleft;
+
+static __noinline char *editaddress(unsigned int pos)
+{
+    return pos < sizeof(editbuf) ? editbuf + pos :
+        (char *)memory_start(editextra) + pos - sizeof(editbuf);
+}
+
+/* A transfer may straddle scratch and RAM underneath cartridge ROM. */
+static __noinline void editread(char *dst, unsigned int pos, unsigned int n)
+{
+    unsigned int first = pos < sizeof(editbuf) ? sizeof(editbuf) - pos : n;
+    if (first > n) first = n;
+    if (first) ram_read(dst, editaddress(pos), first);
+    if (n > first) ram_read(dst + first, editaddress(pos + first), n - first);
+}
+
+static __noinline void editwrite(unsigned int pos, const char *src, unsigned int n)
+{
+    unsigned int first = pos < sizeof(editbuf) ? sizeof(editbuf) - pos : n;
+    if (first > n) first = n;
+    if (first) memcpy(editaddress(pos), src, first);
+    if (n > first) memcpy(editaddress(pos + first), src + first, n - first);
+}
+
+static __noinline unsigned char editgrow(unsigned int needed)
+{
+    unsigned int bytes;
+    if (needed <= editcap) return 1;
+    if (!editextra) {
+        bytes = memory_largest();
+        if (bytes) {
+            editextra = memory_alloc(bytes, "EDIT", MEMORY_TEMP);
+            if (editextra) editcap += bytes;
+        }
+    }
+    return needed <= editcap;
+}
+
+/* Reserve before moving anything, so refusal never loses a byte. */
+static __noinline unsigned char editsplice(unsigned int pos, unsigned int remove,
+                                         const char *src, unsigned int add)
+{
+    unsigned int from = pos + remove, to = pos + add, n = editlen - from, size;
+    char text[40];
+    if (!editgrow(editlen - remove + add)) return 0;
+    if (to > from) {
+        while (n) {
+            size = n > sizeof(text) ? sizeof(text) : n;
+            n -= size;
+            editread(text, from + n, size);
+            editwrite(to + n, text, size);
+        }
+    } else if (to < from) {
+        while (n) {
+            size = n > sizeof(text) ? sizeof(text) : n;
+            editread(text, from, size);
+            editwrite(to, text, size);
+            from += size; to += size; n -= size;
+        }
+    }
+    if (add) editwrite(pos, src, add);
+    editlen = editlen - remove + add;
+    return 1;
+}
+
+/* Scan in chunks instead of switching the RAM mapping for every character. */
+static __noinline unsigned int editend(unsigned int pos)
+{
+    char text[40];
+    unsigned int n;
+    unsigned char i;
+    while (pos < editlen) {
+        n = editlen - pos;
+        if (n > sizeof(text)) n = sizeof(text);
+        editread(text, pos, n);
+        for (i = 0; i < n; ++i)
+            if (text[i] == 13) return pos + i;
+        pos += n;
+    }
+    return editlen;
+}
+
+static __noinline unsigned int editprev(unsigned int pos)
+{
+    char text[40];
+    unsigned int n;
+    if (pos) --pos; /* Skip the delimiter ending the previous line. */
+    while (pos) {
+        n = pos > sizeof(text) ? sizeof(text) : pos;
+        pos -= n;
+        editread(text, pos, n);
+        while (n)
+            if (text[--n] == 13) return pos + n + 1;
+    }
+    return 0;
+}
+
+static __noinline void editdrawline(unsigned int start, unsigned int end, unsigned char row)
+{
+    static const unsigned char codes[8] = {128, 32, 0, 64, 192, 96, 64, 96};
+    char text[40];
+    unsigned int n, address = screenbase + row * 40;
+    unsigned char c, ch;
+    memset(text, ' ', sizeof(text));
+    if (end - start > editleft) {
+        n = end - start - editleft;
+        if (n > sizeof(text)) n = sizeof(text);
+        editread(text, start + editleft, n);
+    }
+    for (c = 0; c < 40; ++c) {
+        ch = (unsigned char)text[c];
+        if (ch == 96) ch = ' ';
+        POKE(address++, codes[ch >> 5] + (ch & 31));
+    }
+}
+
 __noinline void bank_renderedit(void)
 {
-    unsigned char r, c;
-    for (r = 0; r < EDITROWS; ++r) {
-        gotoxy(0, r);
-        for (c = 0; c < 40; ++c)
-            displayc(editbuf[(unsigned int)r * 40 + c]);
+    unsigned int pos = editview, end;
+    unsigned char r;
+    for (r = 1; r <= 23; ++r) {
+        end = editend(pos);
+        editdrawline(pos, end, r);
+        pos = end < editlen ? end + 1 : editlen;
     }
+}
+
+/* Move only the document cells, keeping the title, status and sprite pointers.
+ * One non-overlapping row per RAM gate also handles screens beneath ROM. */
+static __noinline void editscroll(unsigned char down)
+{
+    unsigned char r;
+    if (down) {
+        for (r = 1; r < 23; ++r)
+            ram_read((void *)(screenbase + r * 40),
+                     (void *)(screenbase + (r + 1) * 40), 40);
+        editdrawline(editline, editend(editline), 23);
+    } else {
+        for (r = 23; r > 1; --r)
+            ram_read((void *)(screenbase + r * 40),
+                     (void *)(screenbase + (r - 1) * 40), 40);
+        editdrawline(editview, editend(editview), 1);
+    }
+}
+
+/* Rewrite the counter area so shrinking numbers leave no stale characters. */
+static __noinline void editposition(unsigned int row, unsigned int col)
+{
+    char text[24];
+    unsigned char i, c, n;
+    n = snprintf(text, sizeof(text), SYSOUT_EDIT_POSITION, row, col);
+    for (i = 0; i < 24; ++i) {
+        c = i < n ? text[i] : ' ';
+        /* These labels contain only letters, digits and spaces. */
+        if (c >= 64 && c < 96) c -= 64;
+        POKE(screenbase + 960 + i, c | 128);
+    }
+}
+
+/* Return 0 for cursor-only movement, 1 for a line redraw, 2 for the viewport,
+ * 3 for a typed character, or 4/5 for a one-line viewport move down/up. */
+static __noinline unsigned char editkey(unsigned char c)
+{
+    unsigned int col = editpos - editline, pos, end;
+    unsigned int oldview = editviewrow, oldleft = editleft, r;
+    unsigned char redraw = 0, ch;
+    if (c == CH_CURS_LEFT) {
+        if (editpos) {
+            --editpos;
+            if (!col) { editline = editprev(editline); --editrownum; }
+        }
+    } else if (c == CH_CURS_RIGHT) {
+        if (editpos < editlen) {
+            if (ram_byte(editaddress(editpos)) == 13) {
+                editline = editpos + 1; ++editrownum;
+            }
+            ++editpos;
+        }
+    } else if (c == CH_CURS_UP) {
+        if (editrownum) {
+            pos = editprev(editline); end = editline - 1;
+            editpos = pos + (col < end - pos ? col : end - pos);
+            editline = pos; --editrownum;
+        }
+    } else if (c == CH_CURS_DOWN) {
+        end = editend(editline);
+        if (end < editlen) {
+            pos = end + 1; end = editend(pos);
+            editpos = pos + (col < end - pos ? col : end - pos);
+            editline = pos; ++editrownum;
+        }
+    } else if (c == CH_HOME) {
+        editpos = editline = editrownum = 0;
+    } else if (c == CH_ENTER) {
+        ch = 13;
+        if (editsplice(editpos, 0, (char *)&ch, 1)) {
+            editline = ++editpos; ++editrownum; redraw = 2;
+        }
+    } else if (!c) {
+        ch = 13;
+        if (editsplice(editline, 0, (char *)&ch, 1)) {
+            editpos = editline; redraw = 2;
+        }
+    } else if (c == CH_DEL) {
+        if (editpos) {
+            if (!col) {
+                editline = editprev(editline); --editrownum; redraw = 2;
+            } else redraw = 1;
+            editsplice(editpos - 1, 1, (char *)0, 0);
+            --editpos;
+        }
+    } else if (c == CH_INS) {
+        ch = ' ';
+        if (editsplice(editpos, 0, (char *)&ch, 1)) redraw = 1;
+    } else if (c >= 32 && (c < 128 || c >= 160)) {
+        if (editpos < editlen && ram_byte(editaddress(editpos)) != 13) {
+            editwrite(editpos, (char *)&c, 1); ++editpos; redraw = 3;
+        } else if (editsplice(editpos, 0, (char *)&c, 1)) {
+            ++editpos; redraw = 3;
+        }
+    }
+    if (editrownum < editviewrow) editviewrow = editrownum;
+    if (editrownum >= editviewrow + 23) editviewrow = editrownum - 22;
+    if (redraw == 2 || (oldview != editviewrow &&
+        editviewrow != oldview + 1 && oldview != editviewrow + 1)) {
+        editview = editline;
+        for (r = editrownum; r > editviewrow; --r) editview = editprev(editview);
+    } else if (editviewrow == oldview + 1) {
+        editview = editend(editview) + 1;
+    } else if (oldview == editviewrow + 1) {
+        editview = editprev(editview);
+    }
+    col = editpos - editline;
+    if (col < editleft) editleft = col / 8 * 8;
+    if (col >= editleft + 40) editleft = (col - 32) / 8 * 8;
+    if (oldleft != editleft) redraw = 2;
+    else if (oldview != editviewrow && redraw != 2)
+        redraw = editviewrow == oldview + 1 ? 4 :
+                 oldview == editviewrow + 1 ? 5 : 2;
+    return redraw;
 }
 
 /* Treat a device as an existing target without opening a disk file. */
@@ -173,14 +414,154 @@ static unsigned char editpath(const char *name)
     return 1;
 }
 
+/* Normalize CR/LF while retaining explicit returns, spaces and final EOF. */
+static __noinline unsigned char editload(void)
+{
+    unsigned char c, prevcr = 0, overflow = 0;
+    int n = 0, i, exists;
+    editextra = (MemoryBlock *)0;
+    editcap = sizeof(editbuf);
+    editlen = editpos = editline = editview = editrownum = editviewrow = editleft = 0;
+    if (p1.name[0] && !reserved_device(p1.name)) {
+        cachevalid = 0;
+        exists = findfile(&p1);
+        if (exists == -2) return 0;
+        if (exists >= 0) {
+            if (directory_entries[exists].type != CBM_T_SEQ) {
+                say(SYSOUT_UNSUPPORTED_FILE_TYPE); return 0;
+            }
+            if (!openreadtype(&p1, 2, CBM_T_SEQ)) return 0;
+            while (!overflow && (n = readio(2, io, sizeof(io))) > 0) {
+                for (i = 0; i < n; ++i) {
+                    c = io[i];
+                    if (c == 10 && prevcr) { prevcr = 0; continue; }
+                    prevcr = c == 13;
+                    if (c == 10) c = 13;
+                    if (!editgrow(editlen + 1)) { overflow = 1; break; }
+                    *editaddress(editlen++) = c == 13 ||
+                        (c >= 32 && (c < 128 || c >= 160)) ? c : '.';
+                }
+            }
+            channel_close(2);
+            if (overflow || n < 0) {
+                error(SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE);
+                if (editextra) memory_release(editextra);
+                editextra = (MemoryBlock *)0;
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/* Repaint after a prompt or a device error cleared the screen. */
+static __noinline void editframe(void)
+{
+    screen_reverse(0);
+    textcolor(fg);
+    clear();
+    bank_renderedit();
+    screen_reverse(1);
+    /* Petmate screen code 100 rails flank a 16-cell reverse title. */
+    memset((void *)screenbase, 100, 40);
+    memset((void *)(screenbase + 12), 160, 16);
+    if (p1.name[0])
+        uppername(p1.name, statusbuf);
+    else
+        strcpy(statusbuf, SYSOUT_UNTITLED);
+    gotoxy((40 - strlen(statusbuf)) / 2, 0);
+    screen_puts(statusbuf);
+    bank_editstatus();
+    outs(SYSOUT_EDIT_INITIAL_POS);
+    ox = 26;
+    outs(SYSOUT_RUN_STOP_QUIT);
+    POKE(screenbase + 984, 221);
+    editposition(1, 1);
+    screen_reverse(0);
+    textcolor(fg);
+}
+
+/* Save the packed document exactly, including spaces and explicit CR endings.
+ * Return nonzero only when the user chooses to continue editing. */
+static __noinline unsigned char editsave(void)
+{
+    unsigned int pos, filled;
+    unsigned char r, approved = 0, suppress;
+    int n;
+    editprompt = 1;
+    if (!yesno(SYSOUT_SAVE_CHANGES))
+        return 0;
+saveas:
+    if (!p1.name[0]) {
+        bank_editstatus();
+        outs(SYSOUT_FILE_NAME);
+        if (!input(line, LINE, 0) || !editpath(line) || !p1.name[0])
+            return 0;
+    }
+    if (reserved_device(p1.name)) {
+        if (yesno(SYSOUT_OVERWRITE_FILE))
+            error(SYSOUT_INVALID_FILE_NAME);
+        return 0;
+    }
+    if (editspace(&p1, editlen) == 0)
+        return yesno(SYSOUT_EDIT_DISK_FULL);
+    for (;;) {
+        errorlevel = 0;
+        editprompt = 1;
+        bank_editsaving();
+        suppress = copysuppress;
+        if (approved)
+            copysuppress = 1;
+        n = preparewrite(&p1);
+        copysuppress = suppress;
+        if (!n && !errorlevel) {
+            /* Declining replacement enters the existing save-as flow. */
+            p1.name[0] = 0;
+            approved = 0;
+            goto saveas;
+        }
+        if (n) {
+            approved = 1;
+            if (openwrite(&p1, CBM_T_SEQ)) {
+                n = 1;
+                for (pos = 0; pos < editlen; pos += filled) {
+                    filled = editlen - pos;
+                    if (filled > sizeof(io)) filled = sizeof(io);
+                    editread(io, pos, filled);
+                    if (channel_write(3, io, filled) != (int)filled) { n = -1; break; }
+                }
+                channel_close(3);
+                cachevalid = 0;
+                if (diskstatus(p1.dev, 1) < 20) {
+                    if (n >= 0) {
+                        errorlevel = 0;
+                        return 0;
+                    }
+                    error(SYSOUT_WRITE_FAULT_ERR);
+                }
+            }
+        }
+        editframe();
+        editprompt = 1;
+        bank_editstatus();
+        outs(SYSOUT_EDIT_WRITE_FAILURE);
+        do {
+            r = toupper(getch());
+        } while (r != 'R' && r != 'Q' && r != CH_STOP);
+        if (r != 'R')
+            return 0;
+        /* Reopen and serialize from byte zero, replacing any partial copy. */
+    }
+}
+
 /* Run EDIT: load bounded text, handle editing keys, and save only after confirmation. */
 __noinline void bank_editcmd(void)
 {
-    unsigned int pos = 0, idx, last, filled;
-    unsigned char x = 0, y = 0, c, prevcr = 0, overflow = 0, r, end, wrapped = 0, redraw;
-    int n = 0, i, exists = -1;
+    unsigned char savefg, savebg, savebd;
+    unsigned char c, redraw;
+    int i;
     clock_t blink;
-    unsigned char visible, oldx, oldy, insertheld = 0, insertdown;
+    unsigned char visible, insertheld = 0, insertdown;
     p1.dev = drive;
     p1.name[0] = 0;
     for (i = 1; i < argc; ++i) {
@@ -188,78 +569,24 @@ __noinline void bank_editcmd(void)
             error(SYSOUT_INVALID_SWITCH);
             return;
         } else if (p1.name[0]) {
-            say(SYSOUT_TOO_MANY_PARAMS);
+            error(SYSOUT_TOO_MANY_PARAMS);
             return;
         } else if (!editpath(args[i]))
             return;
     }
-    memset(editbuf, ' ', sizeof(editbuf));
-    if (p1.name[0] && !reserved_device(p1.name)) {
-        cachevalid = 0;
-        exists = findfile(&p1);
-        if (exists == -2)
-            return;
-        if (exists >= 0) {
-            if (directory_entries[exists].type != CBM_T_SEQ) {
-                say(SYSOUT_UNSUPPORTED_FILE_TYPE);
-                return;
-            }
-            if (!openreadtype(&p1, 2, CBM_T_SEQ))
-                return;
-            while (!overflow && (n = readio(2, io, 256)) > 0)
-                for (i = 0; i < n; ++i) {
-                    c = io[i];
-                    if (c == 10 && prevcr) {
-                        prevcr = 0;
-                        continue;
-                    }
-                    prevcr = c == 13;
-                    if (c == 10 || c == 13) {
-                        /* A full row has already advanced to the next row. */
-                        if (!wrapped) {
-                            pos = (pos / 40 + 1) * 40;
-                            x = 0;
-                        }
-                        wrapped = 0;
-                        if (pos > sizeof(editbuf)) {
-                            overflow = 1;
-                            break;
-                        }
-                    } else {
-                        if (pos >= sizeof(editbuf)) {
-                            overflow = 1;
-                            break;
-                        }
-                        editbuf[pos++] = (c >= 32 && (c < 128 || c >= 160)) ? c : '.';
-                        x = pos % 40;
-                        wrapped = !x;
-                    }
-                }
-            channel_close(2);
-            if (overflow || n < 0) {
-                say(SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE);
-                return;
-            }
-        }
-    }
-    clear();
-    bank_renderedit();
-    x = y = 0;
+    if (!editload())
+        return;
+    savefg = fg;
+    savebg = bg;
+    savebd = bd;
+    fg = 15;
+    bg = bd = 6;
+    colors();
     textcursor(0);
     caret_init();
-    bank_editstatus();
-    outs(SYSOUT_EDIT_INITIAL_POS);
-    if (p1.name[0]) {
-        uppername(p1.name, statusbuf);
-        outs(statusbuf);
-    } else
-        outs(SYSOUT_UNTITLED);
-    /* Leave one trailing space; the longest filename still has two before it. */
-    ox = 26;
-    outs(SYSOUT_RUN_STOP_QUIT);
-    screen_reverse(0);
+    editframe();
     for (;;) {
-        caret_show(x, y);
+        caret_show(editpos - editline - editleft, editrownum - editviewrow + 1);
         visible = 1;
         blink = clock();
         for (;;) {
@@ -280,140 +607,47 @@ __noinline void bank_editcmd(void)
                 visible = !visible;
                 blink = clock();
                 if (visible)
-                    caret_show(x, y);
+                    caret_show(editpos - editline - editleft, editrownum - editviewrow + 1);
                 else
                     caret_hide();
             }
         }
         caret_hide();
-        idx = (unsigned int)y * 40 + x;
-        redraw = 0;
-        if (c == CH_STOP)
-            break;
-        oldx = x;
-        oldy = y;
-        if (c == CH_CURS_LEFT) {
-            if (x)
-                --x;
-            else if (y) {
-                --y;
-                x = 39;
-            }
-        } else if (c == CH_CURS_RIGHT) {
-            if (x < 39)
-                ++x;
-            else if (y < 23) {
-                ++y;
-                x = 0;
-            }
-        } else if (c == CH_CURS_UP) {
-            if (y)
-                --y;
-        } else if (c == CH_CURS_DOWN) {
-            if (y < 23)
-                ++y;
-        } else if (c == CH_HOME)
-            x = y = 0;
-        else if (c == CH_ENTER) {
-            x = 0;
-            if (y < 23)
-                ++y;
-        } else if (c == 0) {
-            /* CTRL + INST/DEL: make room only if no bottom-row text is lost. */
-            for (r = 0; r < 40 && editbuf[sizeof(editbuf) - 40 + r] == ' '; ++r) {
-            }
-            if (r == 40) {
-                idx = (unsigned int)y * 40;
-                memmove(editbuf + idx + 40, editbuf + idx, sizeof(editbuf) - idx - 40);
-                memset(editbuf + idx, ' ', 40);
-                x = 0;
-                bank_renderedit();
-            }
-        } else if (c == CH_DEL) {
-            if (x) {
-                --x;
-                --idx;
-                memmove(editbuf + idx, editbuf + idx + 1, 39 - x);
-                editbuf[(unsigned int)y * 40 + 39] = ' ';
-                redraw = 1;
-            }
-        } else if (c == CH_INS) {
-            memmove(editbuf + idx + 1, editbuf + idx, 39 - x);
-            editbuf[idx] = ' ';
-            redraw = 1;
-        } else if (c >= 32 && (c < 128 || c >= 160)) {
-            editbuf[idx] = c;
-            gotoxy(x, y);
+        if (c == CH_STOP) {
+            if (!editsave())
+                break;
+            editprompt = 0;
+            editframe();
+            editposition(editrownum + 1, editpos - editline + 1);
+            continue;
+        }
+        redraw = editkey(c);
+        if (redraw >= 4) editscroll(redraw == 4);
+        else if (redraw == 2) bank_renderedit();
+        else if (redraw == 1)
+            editdrawline(editline, editend(editline), editrownum - editviewrow + 1);
+        else if (redraw == 3) {
+            gotoxy(editpos - editline - editleft - 1, editrownum - editviewrow + 1);
             displayc(c);
-            if (x < 39)
-                ++x;
-            else if (y < 23) {
-                x = 0;
-                ++y;
-            }
         }
-        if (redraw) {
-            gotoxy(0, y);
-            for (r = 0; r < 40; ++r)
-                displayc(editbuf[(unsigned int)y * 40 + r]);
-        }
-        if (y != oldy)
-            bank_editnumber(screenbase + 961, y + 1);
-        if (x != oldx)
-            bank_editnumber(screenbase + 964, x + 1);
+        editposition(editrownum + 1, editpos - editline + 1);
     }
     caret_hide();
-    editprompt = 1;
-    if (!yesno(SYSOUT_SAVE_CHANGES))
-        goto done;
-    if (!p1.name[0]) {
-        bank_editstatus();
-        outs(SYSOUT_FILE_NAME);
-        if (!bank_input(line, LINE, 0) || !editpath(line) || !p1.name[0])
-            goto done;
-    }
-    if (reserved_device(p1.name)) {
-        if (yesno(SYSOUT_OVERWRITE_FILE))
-            error(SYSOUT_INVALID_FILE_NAME);
-        goto done;
-    }
-    bank_editsaving();
-    if (!preparewrite(&p1) || !openwrite(&p1, CBM_T_SEQ))
-        goto done;
-    last = sizeof(editbuf);
-    while (last && editbuf[last - 1] == ' ')
-        --last;
-    /* Keep the existing trimmed-line/CR format, batching serial writes. */
-    n = 1;
-    filled = 0;
-    for (r = 0; r < EDITROWS && (unsigned int)r * 40 < last; ++r) {
-        end = 40;
-        while (end && editbuf[(unsigned int)r * 40 + end - 1] == ' ')
-            --end;
-        if (filled + end + 1 > sizeof(io)) {
-            if (channel_write(3, io, filled) != (int)filled) {
-                n = -1;
-                break;
-            }
-            filled = 0;
-        }
-        memcpy(io + filled, editbuf + (unsigned int)r * 40, end);
-        filled += end;
-        io[filled++] = 13;
-    }
-    if (n >= 0 && filled && channel_write(3, io, filled) != (int)filled)
-        n = -1;
-    channel_close(3);
-    cachevalid = 0;
-    if (diskstatus(p1.dev, 1) < 20 && n < 0)
-        error(SYSOUT_WRITE_FAULT_ERR);
-done:
+    if (editextra)
+        memory_release(editextra);
+    fg = savefg;
+    bg = savebg;
+    bd = savebd;
+    colors();
+    memset((void *)0xd800, fg, 1000);
     screen_reverse(0);
     if (editprompt)
         clear();
     editprompt = 0;
 }
 
+#pragma code(edit_code)
+#pragma data(edit_data)
 /* The KERNAL's CTRL table maps function keys to $ff, so GETIN never
  * receives them. Use its physical scan index instead, once per key press.
  * Keep the latch across prompts so a held shortcut cannot execute twice. */
@@ -543,7 +777,7 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
                         lead[i + 1] = 0;
                     }
                 ci = 0;
-                if (!host_device(cp.dev) && (!cachevalid || cachedev != cp.dev || strcmp(cachedir, cp.dir))) {
+                if (!host_device(cp.dev) && (!cachevalid || cachedev != cp.dev || !ram_equal(cachedir, cp.dir))) {
                     caret_hide();
                     /* Successful directory reads are silent: keep this row. */
                     ox = 0;
@@ -613,7 +847,8 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
         if (recall && !editprompt && c >= 133 && c <= 139) {
             const char *binding;
             n = c <= 136 ? (c - 133) * 2 + 1 : (c - 137) * 2 + 2;
-            binding = bank_keytext(keybindings, n);
+            ram_read(workspace, keybindings, KEYBUFSIZE);
+            binding = bank_keytext(workspace, n);
             if (*binding) {
                 strcpy(buf, binding);
                 memset(rawline, 0, sizeof(rawline));
@@ -727,11 +962,11 @@ __noinline int bank_commandid(const char *s)
     if (!stricmp(s, "DELETE") || !stricmp(s, "ERASE"))
         return 4;
     if (!stricmp(s, "CHDIR"))
-        return 33;
+        return 31;
     if (!stricmp(s, "MKDIR"))
-        return 34;
+        return 32;
     if (!stricmp(s, "RMDIR"))
-        return 35;
+        return 33;
     if (!stricmp(s, "RENAME"))
         return 18;
     for (i = 0; i < COMMANDCOUNT; ++i)
@@ -753,21 +988,20 @@ static unsigned char can_redirect(int id, unsigned char kind)
     case 10: /* FORMAT */
     case 12: /* LABEL */
     case 16: /* PRINT already owns a printer stream */
-    case 23: /* DISKID */
-    case 27: /* SPLASH */
-    case 30: /* TAPECOPY */
-    case 34: /* MD can ask for a partition size */
-    case 36: /* MOUNT */
-    case 38: /* MAKEDISK */
+    case 28: /* TAPECOPY */
+    case 32: /* MD can ask for a partition size */
+    case 34: /* MOUNT */
+    case 36: /* MAKEDISK */
+    case 47: /* CHOICE always owns the console */
         return kind == OUTPUT_CONSOLE;
     case 3:  /* COPY */
     case 4:  /* DEL */
     case 6:  /* DISKCOPY */
     case 14: /* MOVE */
     case 18: /* REN */
-    case 29: /* DISKINIT */
-    case 35: /* RD */
-    case 37: /* UNMOUNT */
+    case 27: /* DISKINIT */
+    case 33: /* RD */
+    case 35: /* UNMOUNT */
         return kind != OUTPUT_FILE;
     }
     return 1;
@@ -789,7 +1023,9 @@ __noinline void bank_execute(char *s)
     char *r, *op = 0, *input_op = 0, *target, *end;
     unsigned char quote = 0, append = 0, helping, kind, modifies = 0;
     int id, i;
+    errorlevel = 0;
     aborted = 0;
+    subst_begin();
     /* KEY stores redirection text rather than opening its future destination. */
     r = s;
     while (*r == ' ' || *r == '@')
@@ -856,15 +1092,15 @@ __noinline void bank_execute(char *s)
         if (!argquoted[i] && !strcmp(args[i], "/?"))
             helping = 1;
         if ((id == 1 && (!stricmp(args[i], "/V") || !stricmp(args[i], "/C"))) ||
-            (id == 26 && (!stricmp(args[i], "+L") || !stricmp(args[i], "-L"))))
+            (id == 25 && (!stricmp(args[i], "+L") || !stricmp(args[i], "-L"))))
             modifies = 1;
     }
     /* Resolve file inputs before opening/truncating any destination. */
-    if (!helping && (id == 20 || id == 28)) {
+    if (!helping && (id == 20 || id == 26)) {
         unsigned char mode;
         unsigned long limit;
         char *needle;
-        if (id == 28) {
+        if (id == 26) {
             if (!findoptions(&mode, &needle))
                 return;
         } else {
@@ -916,7 +1152,7 @@ __noinline void bank_execute(char *s)
             error(SYSOUT_INVALID_DEST);
             return;
         }
-        if (!helping && (id == 20 || id == 28) && sameplace(&p1, &outputpath) &&
+        if (!helping && (id == 20 || id == 26) && sameplace(&p1, &outputpath) &&
             !strcmp(p1.name, outputpath.name)) {
             error(id == 20 ? SYSOUT_CANNOT_REDIR_TYPE_ON_SELF : SYSOUT_CANNOT_REDIR_FIND_ON_SELF);
             return;
@@ -930,3 +1166,5 @@ __noinline void bank_execute(char *s)
 
 #pragma code(code)
 #pragma data(data)
+
+#pragma optimize(pop)

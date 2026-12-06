@@ -7,7 +7,12 @@ require('./shell')('key-session', async ({disk, command, keys, enter, screen, me
     const location = map.match(/^([0-9a-f]+) - [0-9a-f]+ : keybindings,/m);
     assert(location);
     const at = parseInt(location[1], 16);
-    const bindings = () => memory(at, at + 255);
+    const bindings = async () => {
+        await command('bank ram');
+        const bytes = await memory(at, at + 255);
+        await command('bank cpu');
+        return bytes;
+    };
     const asm = fs.readFileSync('build/easyflash/shell-crt.asm', 'utf8');
     const ctrlRead = asm.match(/^05:([0-9a-f]+) : ad 8d 02 LDA \$028d[^\n]*\n05:[0-9a-f]+ : 29 04 __ AND #\$04/m);
     assert(ctrlRead, 'CTRL modifier check in the editor bank');
@@ -55,39 +60,25 @@ require('./shell')('key-session', async ({disk, command, keys, enter, screen, me
     await enter('cls');
     // Keep the monitor connection alive across the immediate checkpoint. VICE
     // sends the break notification to that connection and stops accepting new ones.
-    const conn = require('net').connect(monitorPort, '127.0.0.1');
-    await new Promise((resolve,reject) => {conn.once('connect',resolve);conn.once('error',reject);});
-    let receive;
-    conn.on('data',data => receive?.(data.toString()));
-    async function request(text) {
-        return new Promise((resolve,reject) => {
-            let output = '', idle;
-            const deadline = setTimeout(() => finish(Error('Checkpoint monitor timeout: '+text)),5000);
-            function finish(error) {
-                clearTimeout(deadline);clearTimeout(idle);receive=null;
-                error ? reject(error) : resolve(output);
-            }
-            receive = data => {output+=data;clearTimeout(idle);idle=setTimeout(() => finish(),180);};
-            conn.write(text+'\n');
-        });
-    }
-    try {
+    const request = command;
+    {
+
         const point = (await request('break exec '+ctrlRead[1])).match(/(?:BREAK|WATCH):\s*(\d+)/i);
         assert(point);
         await request('keybuf \\x85');
-        conn.write('x\n');
+        await command('x');
         await delay(800);
         assert((await request('r')).toLowerCase().includes(ctrlRead[1]),'paused at CTRL check');
         await request('> 028d 04');
-        conn.write('step 1\n');
+        await command('step 1');
         await delay(200);
         const afterRead = (parseInt(ctrlRead[1],16)+3).toString(16);
         assert((await request('r')).toLowerCase().includes(afterRead),'CTRL modifier read completed');
         await request('> 028d 00');
         await request('delete '+point[1]);
-        conn.write('x\n');
+        await command('x');
         await delay(500);
-    } finally {conn.destroy();}
+    }
     text = await until(s => s.endsWith('8:\\>'));
     assert(/\nCTRL-MARK\n/i.test(text),'CTRL function key executes without Enter: '+text);
     console.log('PASS KEY literal redirections and CTRL execution');

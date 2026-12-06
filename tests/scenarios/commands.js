@@ -14,6 +14,7 @@ module.exports = async ({command, keys, enter, check, disk}) => {
     assert(s.includes(messages.SYSOUT_PRESS_ANY_KEY.trim()), s);
     await keys('x');
     await enter('cls');
+    await check('nlsfunc US', '0:');
     const layout = JSON.parse(fs.readFileSync('build/easyflash/layout.json'));
     const capacity = layout.fileBytes + layout.available;
     s = await check('chkdsk', capacity.toLocaleString('en-US') + ' bytes total disk space');
@@ -31,11 +32,12 @@ module.exports = async ({command, keys, enter, check, disk}) => {
         [layout.residentBytes, messages.SYSOUT_MEM_SHELL],
         [stack, messages.SYSOUT_MEM_STACK],
         [rom, messages.SYSOUT_MEM_ROM_WINDOW],
-        [total - layout.residentBytes - stack - rom - layout.freeRam, messages.SYSOUT_MEM_SYSTEM],
+        [total - layout.residentBytes - stack - (rom - layout.hiddenStateBytes) - layout.freeRam, messages.SYSOUT_MEM_SYSTEM],
+        [0, messages.SYSOUT_MEM_ALLOCATED],
         [layout.freeRam, messages.SYSOUT_MEM_FREE]
     ].map(([value, format]) => {
-        const amount = value.toLocaleString('en-US').padStart(10);
-        return format.replace('%10s', amount).trimEnd();
+        const amount = value.toLocaleString('en-US').padStart(total.toLocaleString('en-US').length+2);
+        return format.replace('%s', amount).trimEnd();
     }).join('\n');
     await check('mem', report);
     await check('mem /?', 'Displays the amount of used and free');

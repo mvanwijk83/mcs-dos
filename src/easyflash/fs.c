@@ -1,4 +1,4 @@
-/* Writable MFJ3 journal plus private session/resource services. */
+/* Writable MFJ4 journal plus private session/resource services. */
 #include <string.h>
 #include "../cart-protocol.h"
 #include "../sysout.h"
@@ -278,6 +278,7 @@ static void concat(void)
     }
     if (!startwrite(index, dest, 16))
         return;
+    memcpy(newdate, CART_TEXT + 112, 7);
     s = end + 1;
     do {
         if (s[0] == '0' && s[1] == ':')
@@ -414,6 +415,8 @@ static void config(void)
                             devices[j] = trial[j];
                     } else
                         bad = 1;
+                } else if (!strncmp(line, "country=", 8) || !strncmp(line, "clock=", 6)) {
+                    /* Shell locale bank parses these values, including external paths. */
                 } else
                     bad = 1;
             }
@@ -470,7 +473,8 @@ void dispatch(void)
             else {
                 failed = rotating = 0;
                 /* Packed live records need one header each plus the sector header. */
-                if (dirty || tail > 32U + livebytes + (unsigned int)count * 32U)
+                if (dirty ||
+                    tail > 32U + livebytes + (unsigned int)count * HEADER)
                     if (compact(0))
                         CART_MAILBOX[3] = 1;
             }
@@ -485,13 +489,18 @@ void dispatch(void)
                 command(CART_TEXT);
         } else if (op == CART_CONFIG)
             config();
-        else if (op == CART_ATTRIBUTE)
+        else if (op == CART_TIME) {
+            if (writer != f + 1)
+                error = 61;
+            else
+                memcpy(newdate, CART_TEXT, 7);
+        } else if (op == CART_ATTRIBUTE)
             attribute();
         else if (op == CART_LOOKUP) {
             if (find(CART_TEXT) < 0)
                 error = 62;
             else {
-                for (i = 0; i < 24; ++i)
+                for (i = 0; i < HEADER; ++i)
                     CART_TEXT[i] = entry[i];
                 CART_MAILBOX[5] = active;
             }
@@ -540,8 +549,8 @@ void dispatch(void)
                     c->pos = 0;
                     c->kind = 3;
                 } else if (c->pos == 0) {
-                    memset(CART_TEXT, 0, 24);
-                    strcpy(CART_TEXT, "mcs-dos 2.1");
+                    memset(CART_TEXT, 0, HEADER);
+                    strcpy(CART_TEXT, "mcs-dos 2.2");
                     CART_MAILBOX[3] = 0;
                     ++c->pos;
                 } else if (c->pos <= count) {
@@ -551,7 +560,7 @@ void dispatch(void)
                             break;
                     record(i);
                     ++c->pos;
-                    for (i = 0; i < 24; ++i)
+                    for (i = 0; i < HEADER; ++i)
                         CART_TEXT[i] = entry[i];
                     CART_MAILBOX[3] = 0;
                 } else {

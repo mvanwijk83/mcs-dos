@@ -6,6 +6,7 @@ const harness = `
 static unsigned char io[256], mode, pushed, commands[3], commandcount;
 static unsigned char replypos, statuspos, polls, control, writes, id, revision = 3;
 static unsigned char c128, vdc, rasterreads;
+static unsigned char kawaripresent, kawaricalls;
 static unsigned char mega, unlocked, key, sprite = 17, palette = 23;
 static unsigned int window;
 static unsigned long ticks;
@@ -54,6 +55,8 @@ static unsigned char peek(unsigned int a)
         return status[statuspos++];
     if (a == 0xd02f)
         return c128 ? 248 : 255;
+    if (a == 0xd03f)
+        return kawaripresent == 2 ? 0 : 255;
     if (a == 0xd000)
         return sprite;
     if (a == 0xd100)
@@ -130,6 +133,18 @@ static unsigned char vicalias(unsigned char first, unsigned char second)
     return observed == saved;
 }
 static unsigned int ultimatebase;
+static const char *kawarivariant = "MAINLG-DVI";
+static unsigned char kawari(void)
+{
+    unsigned char i;
+    ++kawaricalls;
+    if (!kawaripresent) return 0;
+    io[0] = 1; io[1] = 17;
+    memset(io + 2, 0, 17);
+    for (i = 0; i < 16 && kawarivariant[i]; ++i)
+        io[i + 2] = kawarivariant[i];
+    return 1;
+}
 ${functions('romtext', 'romcode', 'kernalname', 'ultimate', 'victype')}
 /* Provide the newline hook; fixtures capture it when text layout is under test. */
 static void newline(void)
@@ -377,10 +392,46 @@ int main(void)
         !strstr(output, "KERNAL:   Revision 3\\nVideo:    VIC-II (PAL)") || strstr(output, "display mode") ||
         sprite != 17 || unlocked || key)
         return 31;
+    reset(0, "", "");
+    kawaripresent = 1;
+    sysinfo(0);
+    if (!strstr(output, "Video:    VIC-II (Kawari) (PAL)\\n          Firmware: 1.17\\n          Variant: MAINLG-DVI\\n"))
+        return 37;
+    reset(0, "", "");
+    kawaripresent = 2;
+    c128 = 1; /* Must identify active Kawari before borrowing $D02F. */
+    kawarivariant = "MAINLH-DOTC";
+    sysinfo(0);
+    if (!strstr(output, "Commodore 64 personal computer") ||
+        !strstr(output, "Variant: MAINLH-DOTC")) return 41;
+    reset(0, "", "");
+    kawarivariant = "MAINLG-DVI-29MHZ";
+    sysinfo(0);
+    if (!strstr(output, "Variant: MAINLG-DVI-29MHZ\\n")) return 42;
+    reset(0, "", "");
+    kawarivariant = "";
+    sysinfo(0);
+    if (strstr(output, "Variant:")) return 43;
+    kawaripresent = 0;
+    kawaricalls = 0;
+    c128 = 0;
+    mega = 4;
+    reset(0, "", "");
+    sysinfo(0);
+    if (kawaricalls) return 38;
+    mega = 3;
+    reset(0, "", "");
+    sysinfo(0);
+    if (kawaricalls) return 39;
+    mega = 0;
+    c128 = 1;
+    reset(0, "", "");
+    sysinfo(0);
+    if (kawaricalls) return 40;
     return 0;
 }
 `;
 fs.writeFileSync('build/test-ultimate-models.c', harness);
 require('./simulator')('build/test-ultimate-models.c');
 console.log(
-    'PASS Ultimate Board, MEGA65/C65 models and video, VIC-IV-before-III unlock/alias/restoration, classic fallback and UCI transport');
+    'PASS Ultimate Board, Kawari version/variant report, MEGA65/C65 video, VIC unlock/alias/restoration, classic fallback and UCI transport');

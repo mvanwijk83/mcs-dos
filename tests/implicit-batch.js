@@ -6,8 +6,12 @@ require('./shell')('implicit-batch', async ({disk, command, enter}) => {
     const fixtures = {
         'test.bat': '@ECHO OFF\rECHO BATCH-OK\r',
         'two words.bat': '@ECHO OFF\rECHO QUOTED-BATCH-OK\r',
-        'parent.bat': '@ECHO OFF\rchild.bat\rECHO PARENT-OK\r',
-        'child.bat': '@ECHO OFF\rECHO CHILD-SHOULD-NOT-RUN\r'
+        'parent.bat': '@ECHO OFF\rchild.bat one "two words"\rECHO PARENT-WRONG\r',
+        'child.bat': '@ECHO OFF\rECHO CHILD=%0,%1,%2\rexit /b 31\r',
+        'runparent.bat': '@echo off\rrun child.bat RUN\recho PARENT-WRONG\r',
+        'failparent.bat': '@echo off\rmissing.bat other\rif errorlevel 1 echo MISSING-CAUGHT\recho ORIGINAL=%1\r',
+        'self.bat': '@echo off\rif %1==START self.bat DONE\recho SELF=%1\rexit /b 29\r',
+        'quoteparent.bat': '@echo off\r"two words.bat"\recho PARENT-WRONG\r'
     };
     await command('detach 8');
     const args = ['-attach', disk];
@@ -39,10 +43,19 @@ require('./shell')('implicit-batch', async ({disk, command, enter}) => {
     assert(text.includes(messages.SYSOUT_BAD_CMD_OR_FILE_NAME.trim()), text);
     await enter('cls');
     text = await enter('parent.bat');
-    assert(text.includes(messages.SYSOUT_NESTED_BATCH.trim()) && text.includes('PARENT-OK'), text);
-    assert(!text.includes('CHILD-SHOULD-NOT-RUN'), text);
+    assert(text.toUpperCase().includes('CHILD=CHILD.BAT,ONE,"TWO WORDS"') && !text.includes('PARENT-WRONG'), text);
+    assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=31'));
+    await enter('cls');text=await enter('runparent.bat');
+    assert(text.toUpperCase().includes('CHILD=CHILD.BAT,RUN,')&&!text.includes('PARENT-WRONG'),text);
+    await enter('cls');text=await enter('failparent.bat KEPT');
+    assert(text.includes('MISSING-CAUGHT')&&text.includes('ORIGINAL=KEPT'),text);
+    await enter('cls');text=await enter('self.bat START');
+    assert(text.includes('SELF=DONE')&&!text.includes('SELF=START'),text);
+    assert((await enter('echo STATUS=%ERRORLEVEL%')).includes('STATUS=29'));
+    await enter('cls');text=await enter('quoteparent.bat');
+    assert(text.includes('QUOTED-BATCH-OK')&&!text.includes('PARENT-WRONG'),text);
     await enter('cls');
     text = await enter('run test.bat /a 8192');
-    assert(text.includes(messages.SYSOUT_INVALID_SWITCH_BATCH.trim()) && !text.includes('BATCH-OK'), text);
-    console.log('PASS implicit SEQ batches on disk/cartridge, quoted names, explicit RUN, missing files and nested-batch protection');
+    assert(text.includes('BATCH-OK') && !text.includes(messages.SYSOUT_INVALID_SWITCH_BATCH.trim()), text);
+    console.log('PASS implicit SEQ batches on disk/cartridge, quoted names, explicit RUN, batch chaining and failed-chain parameters');
 }).catch(error => { console.error(error); process.exitCode = 1; });

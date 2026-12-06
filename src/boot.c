@@ -6,7 +6,7 @@
 #include "../build/easyflash/build-number.h"
 __noinline void bank_setcmd(const char *s);
 __noinline void bank_bootstart(void);
-__noinline unsigned char bank_setcharset(const char *value, unsigned char device);
+__noinline unsigned char bank_setcharset(const char *value);
 __noinline void bank_bootsplash(unsigned char wait);
 __noinline void bank_sysinfo(unsigned char probe14);
 __noinline const char *bank_kernalname(void);
@@ -15,6 +15,7 @@ __noinline unsigned char bank_romcode(unsigned int address, const char *code);
 __noinline const char *bank_ultimate(void);
 __noinline unsigned char bank_victype(void);
 __noinline unsigned char bank_vicalias(unsigned char first, unsigned char second);
+__noinline unsigned char bank_kawari(void);
 
 static unsigned char startupdevice;
 
@@ -120,6 +121,87 @@ __noinline unsigned char bank_vicalias(unsigned char first, unsigned char second
 }
 #pragma optimize(pop)
 
+/* Kawari's VIC2 overlay signature, version and 16-byte variant field.
+ * Borrow only the overlay selector and port A low address. Overlay reads ignore
+ * the high address/index. Restore flags, address and the original activation
+ * state, including when extensions were already enabled. Never write data/SPI.
+ * Keep bus ordering explicit, as for the VIC-III/IV probe above.
+ * https://github.com/randyrossi/vicii-kawari/blob/main/disks/util/common/util.c
+ * https://github.com/randyrossi/vicii-kawari/blob/main/hdl/registers_ram.vi */
+#pragma optimize(push, 0)
+__noinline unsigned char bank_kawari(void)
+{
+    static const unsigned char magic[] = {86, 73, 67, 50};
+    unsigned char original, flags, address, found;
+    return __asm {
+        php
+        sei
+        lda #0
+        sta found
+        lda $d03f
+        sta original
+        bpl enabled
+        // Reset a partial/previous activation sequence before VIC2.
+        lda #0
+        sta $d03f
+        ldx #0
+    unlock:
+        lda magic,x
+        sta $d03f
+        inx
+        cpx #4
+        bne unlock
+    enabled:
+        lda $d03f
+        bmi done
+        sta flags
+        lda $d039
+        sta address
+        lda #$20
+        sta $d03f
+        ldx #0
+    signature:
+        stx $d039
+        lda $d03b
+        cmp magic,x
+        bne restore
+        inx
+        cpx #4
+        bne signature
+        lda #$83
+        sta $d039
+        lda $d03b
+        sta io
+        lda #$84
+        sta $d039
+        lda $d03b
+        sta io+1
+        ldx #0
+    variant:
+        txa
+        ora #$90
+        sta $d039
+        lda $d03b
+        sta io+2,x
+        inx
+        cpx #16
+        bne variant
+        inc found
+    restore:
+        lda address
+        sta $d039
+        lda original
+        and #$80
+        ora flags
+        sta $d03f
+    done:
+        plp
+        lda found
+        sta accu
+    };
+}
+#pragma optimize(pop)
+
 __noinline unsigned char bank_victype(void)
 {
     if (bank_vicalias(0x47, 0x53))
@@ -204,15 +286,25 @@ __noinline void bank_sysinfo(unsigned char probe14)
                                          "Software IEC Interface",
                                          "SD2IEC Mass Storage Device"};
     unsigned char saved = PEEK(0xd02f), c128, revision = PEEK(0xff80);
-    unsigned char dev, model, pal = 0, raster, previous, vic = 2;
+    unsigned char dev, model, pal = 0, raster, previous, vic = 2, iskawari = 0;
     const char *kernal, *ultimate = bank_ultimate();
-    POKE(0xd02f, 0xf8);
-    c128 = PEEK(0xd02f) == 0xf8;
-    POKE(0xd02f, saved);
+    /* An already active Kawari maps $D02F to a math operand, so identify it
+     * before borrowing the C128 keyboard register or trying VIC unlocks. */
+    if (!ultimate && !(PEEK(0xd03f) & 128))
+        iskawari = bank_kawari();
+    c128 = 0;
+    if (!iskawari) {
+        POKE(0xd02f, 0xf8);
+        c128 = PEEK(0xd02f) == 0xf8;
+        POKE(0xd02f, saved);
+    }
     if (ultimate)
         c128 = 0;
-    else if (!c128)
+    else if (!c128 && !iskawari) {
         vic = bank_victype();
+        if (vic == 2)
+            iskawari = bank_kawari();
+    }
     /* Observe the high raster region through its wrap. PAL reaches low-byte
      * 32 (line 288), whereas both NTSC variants wrap before that. */
     while (!(PEEK(0xd011) & 128)) {
@@ -256,10 +348,24 @@ __noinline void bank_sysinfo(unsigned char probe14)
         say("KERNAL:   Revision 1");
     else
         print("KERNAL:   ROM ID %u\n", revision);
-    print("Video:    VIC-%s (%s)\n", c128 ? "II E" : vic == 4 ? "IV" : vic == 3 ? "III" : "II", pal ? "PAL" : "NTSC");
+    print("Video:    VIC-%s (%s)\n",
+          iskawari ? "II (Kawari)" : c128 ? "II E" : vic == 4 ? "IV" : vic == 3 ? "III" : "II",
+          pal ? "PAL" : "NTSC");
+    if (iskawari) {
+        print("          Firmware: %u.%u\n", io[0], io[1]);
+        for (dev = 2; dev < 18 && io[dev]; ++dev) {
+            /* Variant names are PETSCII. Keep the report to printable text. */
+            model = io[dev] & 127;
+            io[dev] = model >= 32 && model <= 126 ? model : '?';
+        }
+        io[dev] = 0;
+        if (dev > 2)
+            print("          Variant: %s\n", io + 2);
+    }
     for (dev = 8; dev <= 30; ++dev) {
         if (!drivepresent(dev))
             continue;
+        subst_remove(dev);
         /* Xetec printer interfaces on 14 may hang on M-R. Keep this safeguard
          * in automatic enumeration; explicitly targeted disk commands work on 14. */
         model = dev == 14 && !probe14 ? 0 : drivemodel(dev, 0);
@@ -279,9 +385,12 @@ __noinline void bank_sysinfo(unsigned char probe14)
     }
 }
 
+#pragma code(storage_code)
+#pragma data(storage_data)
+
 /* Apply all three colors after validation and recolor the visible screen.
  *
- * s: COLOR value, or an empty string for defaults. Return zero on invalid input. */
+ * s: COLOR value, or an empty string for defaults. Return zero if not applied. */
 static unsigned char setcolor(const char *s)
 {
     unsigned char values[3], i, n;
@@ -307,6 +416,9 @@ static unsigned char setcolor(const char *s)
         } else if (*s)
             goto invalid;
     }
+    /* Keep the shell readable; leave every color untouched without reporting an error. */
+    if (values[0] == values[1])
+        return 0;
     fg = values[0];
     bg = values[1];
     bd = values[2];
@@ -321,11 +433,10 @@ invalid:
 /* Stage MCPI v1 patches on a fresh copy of the default font. Commit only after
  * validation, so switching fonts never carries over glyphs from the previous font.
  *
- * value: Validated charset stem, or an empty string to restore the default font.
- * device: Startup device from which to load the font. Return zero on failure. */
+ * value: CPI path, or an empty string to restore the ROM font. Return zero on failure. */
 #pragma code(storage_code)
 #pragma data(storage_data)
-__noinline unsigned char bank_setcharset(const char *value, unsigned char device)
+__noinline unsigned char bank_setcharset(const char *value)
 {
     char name[17];
     unsigned char count, i, j, code, previous = 0;
@@ -333,20 +444,21 @@ __noinline unsigned char bank_setcharset(const char *value, unsigned char device
     if (!*value) {
         charset_prepare();
         charset_commit();
+        activecharset[0] = 0;
         return 1;
     }
-    filename(value, name);
-    strcat(name, ".cpi");
-    if (!location_file(device, startupdir))
-        goto failed;
-    eof[2] = 0;
-    snprintf(diskcmd, sizeof(fmtbuf), "%s,s,r", name);
-    if (channel_open(2, device, 2, diskcmd))
-        goto failed;
-    if (diskstatus(device, 1) >= 20)
+    if (!path(value, &p1))
+        return 0;
+    uppername(p1.name, name);
+    i = strlen(name);
+    if (i < 5 || stricmp(name + i - 4, ".CPI") || strchr(name, '*') || strchr(name, '?')) {
+        error(SYSOUT_INVALID_CHARSET_NAME);
+        return 0;
+    }
+    if (!openread(&p1, 2))
         goto failed;
     if (readio(2, io, 6) != 6 || io[0] != 77 || io[1] != 67 || io[2] != 80 || io[3] != 73 ||
-        io[4] != 1 || !io[5] || io[5] > 88)
+        io[4] != 1 || !io[5] || io[5] > 89)
         goto failed;
     charset_prepare();
     count = io[5];
@@ -354,7 +466,7 @@ __noinline unsigned char bank_setcharset(const char *value, unsigned char device
         if (readio(2, io, 9) != 9)
             goto failed;
         code = io[0];
-        if ((i && code <= previous) || !(code <= 29 || (code >= 32 && code <= 63) ||
+        if ((i && code <= previous) || !(code <= 29 || code == 31 || (code >= 32 && code <= 63) ||
                                          (code >= 65 && code <= 90) || code == 96))
             goto failed;
         previous = code;
@@ -371,6 +483,7 @@ __noinline unsigned char bank_setcharset(const char *value, unsigned char device
         goto failed;
     channel_close(2);
     charset_commit();
+    strcpy(activecharset, name);
     return 1;
 failed:
     channel_close(2);
@@ -383,11 +496,11 @@ failed:
 #pragma code(boot_code)
 #pragma data(boot_data)
 
-/* Use the ROM font for the artwork; interactive SPLASH restores the shell.
+/* Use the ROM font for the startup artwork.
  *
  * Display the startup logo and manage the temporary screen and NMI state.
  *
- * wait: 0=interactive splash, 1=timed startup, 4=SYSINFO without the splash. */
+ * wait: 1=timed startup, 4=SYSINFO, 5=SYSINFO with device 14 probing. */
 __noinline void bank_bootsplash(unsigned char wait)
 {
     static const char product[] = SYSOUT_SPLASH_PRODUCT;
@@ -399,13 +512,6 @@ __noinline void bank_bootsplash(unsigned char wait)
     if (wait >= 4) {
         bank_sysinfo(wait == 5);
         return;
-    }
-    /* Interactive SPLASH temporarily uses the default screen, which now
-     * overlaps EasyAPI and the filesystem state. These scratch buffers are
-     * idle here, including when SPLASH is called from a batch file. */
-    if (!wait) {
-        memcpy(editbuf, (void *)0x0400, 768);
-        memcpy(io, (void *)0x0700, 240);
     }
     charset_default();
     bgcolor(COLOR_BLACK);
@@ -428,44 +534,32 @@ __noinline void bank_bootsplash(unsigned char wait)
     textcolor(COLOR_WHITE);
     gotoxy((40 - (sizeof(copyright) - 1)) / 2, 2 + LOGO_ROWS + 6);
     screen_puts(copyright);
-    if (wait) {
-        skipautoexec = 0;
-        oldlo = PEEK(0x0318);
-        oldhi = PEEK(0x0319);
-        started = splash_nmi_address();
-        POKE(0x0318, started & 255);
-        POKE(0x0319, started >> 8);
-        started = clock();
-        while (!skipautoexec && (clock_t)(clock() - started) < 5 * CLOCKS_PER_SEC) {
-            seconds = 5 - (clock_t)(clock() - started) / CLOCKS_PER_SEC;
-            if (seconds != remaining) {
-                remaining = seconds;
-                textcolor(15);
-                gotoxy(4, 23);
-                screen_puts("Press RESTORE for safe boot (");
-                screen_putc('0' + remaining);
-                screen_putc(')');
-            }
+    skipautoexec = 0;
+    oldlo = PEEK(0x0318);
+    oldhi = PEEK(0x0319);
+    started = splash_nmi_address();
+    POKE(0x0318, started & 255);
+    POKE(0x0319, started >> 8);
+    started = clock();
+    while (!skipautoexec && (clock_t)(clock() - started) < 5 * CLOCKS_PER_SEC) {
+        seconds = 5 - (clock_t)(clock() - started) / CLOCKS_PER_SEC;
+        if (seconds != remaining) {
+            remaining = seconds;
+            textcolor(15);
+            gotoxy(4, 23);
+            screen_puts("Press RESTORE for safe boot (");
+            screen_putc('0' + remaining);
+            screen_putc(')');
         }
-        fg = 15;
-        textcolor(fg);
-        clear();
-        bank_sysinfo(0);
-        newline();
-        say("Starting MCS-DOS...\n");
-        POKE(0x0318, oldlo);
-        POKE(0x0319, oldhi);
-    } else {
-        if (screenbase != 0x0400)
-            charset_enable();
-        memcpy((void *)0x0400, editbuf, 768);
-        memcpy((void *)0x0700, io, 240);
-        colors();
-        caret_init();
-        ox = 0;
-        oy = 2 + LOGO_ROWS + 8;
-        gotoxy(ox, oy);
     }
+    fg = 15;
+    textcolor(fg);
+    clear();
+    bank_sysinfo(0);
+    newline();
+    say("Starting MCS-DOS...\n");
+    POKE(0x0318, oldlo);
+    POKE(0x0319, oldhi);
 }
 
 /* List, validate, replace or remove a packed environment variable.
@@ -511,13 +605,22 @@ __noinline void bank_setcmd(const char *s)
     while (n && s[n - 1] == ' ')
         --n;
     len = strlen(eq + 1);
-    if (!n || n > 8 || len > ENVVALUE) {
-        error(SYSOUT_ENV_INVALID_VALUE);
+    if (!n || n > 8) {
+        error(SYSOUT_ENV_INVALID_NAME);
         return;
     }
     memcpy(name, s, n);
     name[n] = 0;
     uppername(name, name);
+    if (!strcmp(name, "CD") || !strcmp(name, "DRIVE") || !strcmp(name, "VER") ||
+        !strcmp(name, "DATE") || !strcmp(name, "TIME")) {
+        error(SYSOUT_ENV_INVALID_NAME);
+        return;
+    }
+    if (len > ENVVALUE) {
+        error(SYSOUT_ENV_INVALID_VALUE);
+        return;
+    }
     strcpy(value, eq + 1);
     v = value;
     while (*v == ' ')
@@ -525,9 +628,7 @@ __noinline void bank_setcmd(const char *s)
     size = strlen(v);
     while (size && v[size - 1] == ' ')
         v[--size] = 0;
-    if (*v && ((!strcmp(name, "DRIVEIDS") && stricmp(v, "C64") && stricmp(v, "DOS")) ||
-               (!strcmp(name, "CHARSET") && !charsetname(v)) ||
-               (!strcmp(name, "DIRCMD") && !dirdefaults(v, &flags)))) {
+    if (*v && !strcmp(name, "DIRCMD") && !dirdefaults(v, &flags)) {
         error(SYSOUT_ENV_INVALID_VALUE);
         return;
     }
@@ -535,15 +636,9 @@ __noinline void bank_setcmd(const char *s)
     old = envget(name);
     size = old ? strlen(old) + strlen(name) + 2 : 0;
     if (envused - size + (len ? n + len + 2 : 0) > ENVSIZE) {
-        say(SYSOUT_ENV_FULL);
+        error(SYSOUT_ENV_FULL);
         return;
     }
-    if (!strcmp(name, "CHARSET") && !setcharset(v, startupdevice))
-        return;
-    if (!strcmp(name, "COLOR") && !setcolor(v))
-        return;
-    if (!strcmp(name, "PROMPT"))
-        strcpy(prompttext, len ? eq + 1 : "$p$g");
     if (old) {
         pos = old - environment - n - 1;
         memmove(environment + pos, environment + pos + size, envused - pos - size);
@@ -557,6 +652,73 @@ __noinline void bank_setcmd(const char *s)
     }
 }
 
+#pragma code(storage_code)
+#pragma data(storage_data)
+
+/* Apply a literal prompt, select a CPI file, or configure/report a MODE device.
+ * kind: command index; s: prompt text or parsed CHCP filename (MODE uses args). */
+__noinline void bank_settingscmd(unsigned char kind, const char *s)
+{
+    unsigned char con, drv;
+    const char *value;
+    if (kind == 41) {
+        if (strlen(s) > ENVVALUE) {
+            error(SYSOUT_INVALID_PARAM);
+            return;
+        }
+        strcpy(prompttext, *s ? s : "$p$g");
+        return;
+    }
+    if (kind == 40) {
+        if (argc > 2)
+            error(SYSOUT_INVALID_PARAM);
+        else
+            setcharset(s);
+        return;
+    }
+    con = argc == 1 || !stricmp(s, "CON") || !stricmp(s, "CON:");
+    drv = argc == 1 || !stricmp(s, "DRV") || !stricmp(s, "DRV:");
+    if ((!con && !drv) || argc > 3)
+        goto invalid;
+    if (argc < 3) {
+        if (con) {
+            say("Status for device CON:");
+            say("----------------------");
+            print("  Character set:     %s\n", *activecharset ? activecharset : "C64");
+            print("  Text color:        %u\n", fg);
+            print("  Background color:  %u\n", bg);
+            print("  Border color:      %u\n", bd);
+        }
+        if (drv) {
+            if (con)
+                newline();
+            say("Status for device DRV:");
+            say("----------------------");
+            print("  Identification:    %s\n", driveids ? "DOS" : "C64");
+        }
+        return;
+    }
+    value = strchr(args[2], '=');
+    if (!value || !value[1])
+        goto invalid;
+    ++value;
+    if (con && !strnicmp(args[2], "CP=", 3))
+        setcharset(value);
+    else if (con && !strnicmp(args[2], "COLOR=", 6))
+        setcolor(value);
+    else if (drv && !strnicmp(args[2], "IDS=", 4)) {
+        if (stricmp(value, "DOS") && stricmp(value, "C64"))
+            goto invalid;
+        driveids = !stricmp(value, "DOS");
+    } else {
+invalid:
+        error(SYSOUT_INVALID_PARAM);
+    }
+}
+
+#pragma code(boot_code)
+#pragma data(boot_data)
+
 /* Reset shell state, mount cartridge storage and search configured devices for AUTOEXEC. */
 __noinline void bank_bootstart(void)
 {
@@ -567,13 +729,14 @@ __noinline void bank_bootstart(void)
         cmddev[c] = 0;
     }
     drive = startupdevice;
-    quit = reboot = batching = aborted = editprompt = pagelines = 0;
+    quit = reboot = batching = batchstop = batchdepth = batchio = errorlevel = aborted = editprompt = pagelines = 0;
     envready = 1;
     envused = histcount = histnext = cachevalid = count = cmdslot = 0;
     environment[0] = line[0] = 0;
     memset(&history, 0, sizeof(history));
     memset(keybindings, 0, sizeof(keybindings));
     strcpy(prompttext, "$p$g");
+    activecharset[0] = driveids = 0;
     batchpos = batchlen = 0;
     memset(eof, 0, sizeof(eof));
     echoon = 1;
@@ -592,6 +755,7 @@ __noinline void bank_bootstart(void)
     screenbase = 0xe000;
     gotoxy(ox, oy);
     c = cart_init();
+    locale_startup();
     default_printer = 4;
     if (c)
         error(SYSOUT_CRT_FS_UNAVAILABLE);
@@ -611,7 +775,6 @@ __noinline void bank_bootstart(void)
                 continue;
             if (findfile(&p1) >= 0) {
                 strcpy(working[location_index(p1.dev)], p1.dir);
-                strcpy(startupdir, p1.dir);
                 startupdevice = drive = p1.dev;
                 runbatch();
                 break;

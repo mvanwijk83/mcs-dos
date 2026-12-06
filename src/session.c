@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 #include "core.h"
 #include "session.h"
 /* Changing these sizes requires a new on-flash format and matching offsets. */
@@ -7,6 +10,8 @@
 #endif
 typedef char HistorySessionSize[
     sizeof(History) == SESSION_PROMPT_OFFSET - SESSION_HISTORY_OFFSET ? 1 : -1];
+typedef char SubstSessionSize[
+    sizeof(substitutions) == SESSION_FONT_OFFSET - SESSION_SUBST_OFFSET ? 1 : -1];
 /* Session persistence belongs with RUN in the file utility bank. Keeping it
  * out of the startup bank leaves room for hardware probes and configuration. */
 #pragma code(fileutil_code)
@@ -54,6 +59,10 @@ static unsigned char statebyte(unsigned int i)
             return envready;
         case 10:
             return default_printer;
+        case 11:
+            return driveids;
+        case 12:
+            return errorlevel;
         default:
             return 0;
         }
@@ -63,12 +72,22 @@ static unsigned char statebyte(unsigned int i)
     if (i < SESSION_KEYS_OFFSET)
         return prompttext[i - SESSION_PROMPT_OFFSET];
     if (i < SESSION_LOCATIONS_OFFSET)
-        return keybindings[i - SESSION_KEYS_OFFSET];
+        return ram_byte(keybindings + i - SESSION_KEYS_OFFSET);
     if (i < SESSION_MOUNTS_OFFSET)
-        return ((char *)working)[i - SESSION_LOCATIONS_OFFSET];
-    if (i < SESSION_MOUNTS_OFFSET + MOUNT_COUNT * MOUNT_RECORD_SIZE)
-        return ((char *)mounts)[i - SESSION_MOUNTS_OFFSET];
-    return mount_hostdir[i - SESSION_MOUNTS_OFFSET - MOUNT_COUNT * MOUNT_RECORD_SIZE];
+        return ram_byte((const char *)working + i - SESSION_LOCATIONS_OFFSET);
+    if (i < SESSION_MOUNTS_OFFSET + sizeof(mounts))
+        return ram_byte((const char *)mounts + i - SESSION_MOUNTS_OFFSET);
+    if (i >= SESSION_SUBST_OFFSET)
+        return ((char *)substitutions)[i - SESSION_SUBST_OFFSET];
+    if (i >= SESSION_CHARSET_OFFSET)
+        return activecharset[i - SESSION_CHARSET_OFFSET];
+    if (i >= SESSION_LOCALE_OFFSET) {
+        i -= SESSION_LOCALE_OFFSET;
+        if (i < 6) return ((char *)&locale)[i];
+        if (i < 13) return locale_code[i - 6];
+        return i == 13 ? clockkind : clockdevice;
+    }
+    return ram_byte(mount_hostdir + i - SESSION_MOUNTS_OFFSET - sizeof(mounts));
 }
 
 /* Decode one serialized byte into shell state or the saved font RAM.
@@ -113,6 +132,12 @@ static void stateput(unsigned int i, unsigned char value)
             /* Older sessions store zero in this reserved byte. */
             default_printer = value == 5 ? 5 : 4;
             break;
+        case 11:
+            driveids = value != 0;
+            break;
+        case 12:
+            errorlevel = value;
+            break;
         }
     } else if (i < SESSION_HISTORY_OFFSET)
         environment[i - SESSION_ENV_OFFSET] = value;
@@ -126,8 +151,19 @@ static void stateput(unsigned int i, unsigned char value)
         ((char *)working)[i - SESSION_LOCATIONS_OFFSET] = value;
     else if (i < SESSION_MOUNTS_OFFSET + MOUNT_COUNT * MOUNT_RECORD_SIZE)
         ((char *)mounts)[i - SESSION_MOUNTS_OFFSET] = value;
-    else if (i < SESSION_FONT_OFFSET)
+    else if (i < SESSION_LOCALE_OFFSET)
         mount_hostdir[i - SESSION_MOUNTS_OFFSET - MOUNT_COUNT * MOUNT_RECORD_SIZE] = value;
+    else if (i < SESSION_CHARSET_OFFSET) {
+        i -= SESSION_LOCALE_OFFSET;
+        if (i < 6) ((char *)&locale)[i] = value;
+        else if (i < 13) locale_code[i - 6] = value;
+        else if (i == 13) clockkind = value;
+        else clockdevice = value;
+    }
+    else if (i < SESSION_SUBST_OFFSET)
+        activecharset[i - SESSION_CHARSET_OFFSET] = value;
+    else if (i < SESSION_FONT_OFFSET)
+        ((char *)substitutions)[i - SESSION_SUBST_OFFSET] = value;
     else
         POKE(0xe800 + i - SESSION_FONT_OFFSET, value);
 }
@@ -151,8 +187,27 @@ __noinline unsigned char bank_session_save(void)
             if (n > SESSION_PROMPT_OFFSET - pos)
                 n = SESSION_PROMPT_OFFSET - pos;
             session_ramread((const char *)&history + (pos - SESSION_HISTORY_OFFSET), n);
+        } else if (pos >= SESSION_KEYS_OFFSET && pos < SESSION_LOCALE_OFFSET) {
+            const char *source;
+            unsigned int end;
+            if (pos < SESSION_LOCATIONS_OFFSET) {
+                source = keybindings + pos - SESSION_KEYS_OFFSET;
+                end = SESSION_LOCATIONS_OFFSET;
+            } else if (pos < SESSION_MOUNTS_OFFSET) {
+                source = (const char *)working + pos - SESSION_LOCATIONS_OFFSET;
+                end = SESSION_MOUNTS_OFFSET;
+            } else if (pos < SESSION_MOUNTS_OFFSET + sizeof(mounts)) {
+                source = (const char *)mounts + pos - SESSION_MOUNTS_OFFSET;
+                end = SESSION_MOUNTS_OFFSET + sizeof(mounts);
+            } else {
+                source = mount_hostdir + pos - SESSION_MOUNTS_OFFSET - sizeof(mounts);
+                end = SESSION_LOCALE_OFFSET;
+            }
+            if (n > end - pos) n = end - pos;
+            ram_read(io, source, n);
         } else {
-            unsigned int end = pos < SESSION_HISTORY_OFFSET ? SESSION_HISTORY_OFFSET : SESSION_FONT_OFFSET;
+            unsigned int end = pos < SESSION_HISTORY_OFFSET ? SESSION_HISTORY_OFFSET :
+                pos < SESSION_KEYS_OFFSET ? SESSION_KEYS_OFFSET : SESSION_FONT_OFFSET;
             if (n > end - pos)
                 n = end - pos;
             for (i = 0; i < n; ++i)
@@ -197,10 +252,11 @@ __noinline unsigned char bank_session_restore(void)
     if (fg > 15 || bg > 15 || bd > 15 || (drive && (drive < 8 || drive > 30)) || histcount > 10 ||
         histnext >= 10 || envused > ENVSIZE)
         return 0;
+    ram_read(workspace, keybindings, KEYBUFSIZE);
     pos = 0;
     for (i = 0; i < FUNCTIONKEYS; ++i) {
         n = 0;
-        while (pos < KEYBUFSIZE && keybindings[pos] && n < LINE) {
+        while (pos < KEYBUFSIZE && workspace[pos] && n < LINE) {
             ++pos;
             ++n;
         }
@@ -209,6 +265,10 @@ __noinline unsigned char bank_session_restore(void)
         ++pos;
     }
     prompttext[ENVVALUE] = 0;
+    activecharset[16] = 0;
+    locale_code[6] = 0;
+    if (locale.order > 2 || locale.hours > 1 || clockkind > 3 ||
+        (clockdevice && (clockdevice < 8 || clockdevice > 30))) return 0;
     for (i = 0; i < 10; ++i)
         history.text[i][LINE - 1] = 0;
     for (i = 0; i < LOCATIONCOUNT; ++i)
@@ -269,3 +329,5 @@ __noinline void session_ramread(const void *source, unsigned char size)
     POKE(1, 0x36);
     __asm { plp }
 }
+
+#pragma optimize(pop)

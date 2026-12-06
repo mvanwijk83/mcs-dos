@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 /* Resident entry points for banked services. Keep the signatures explicit:
  * Oscar64 allocates a shared call stack and registers for these direct calls.
  * Each returning gate restores the caller's mapping, including nested calls. */
@@ -13,6 +16,96 @@
     bank_leave(bank); \
 } while (0)
 #define BANK_POP() bank_leave(__asm { pla; sta accu })
+
+__noinline void bank_batch_reset(void);
+__noinline void batch_reset(void)
+{
+    BANK_PUSH(BANK_BATCH);
+    bank_batch_reset();
+    BANK_POP();
+}
+
+__noinline void bank_batch_begin(void);
+__noinline void batch_begin(void)
+{
+    BANK_PUSH(BANK_BATCH);
+    bank_batch_begin();
+    BANK_POP();
+}
+
+__noinline void bank_batch_parameters(unsigned char implicit);
+__noinline void batch_parameters(unsigned char implicit)
+{
+    BANK_PUSH(BANK_BATCH);
+    bank_batch_parameters(implicit);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_batch_next(void);
+__noinline unsigned char batch_next(void)
+{
+    BANK_PUSH(BANK_BATCH);
+    unsigned char result = bank_batch_next();
+    BANK_POP();
+    /* Enumeration can end, jump or fail without yielding a command. */
+    if (!result && batchio) {
+        nav_finish();
+        batchio = 0;
+    }
+    return result;
+}
+
+__noinline unsigned char bank_shell_expand(const char *src, unsigned int length, char *dst, unsigned int capacity);
+__noinline unsigned char shell_expand(const char *src, unsigned int length, char *dst, unsigned int capacity)
+{
+    BANK_PUSH(BANK_EXPAND);
+    unsigned char result = bank_shell_expand(src, length, dst, capacity);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_batch_leaf(unsigned int begin, unsigned int end);
+__noinline unsigned char batch_leaf(unsigned int begin, unsigned int end)
+{
+    BANK_PUSH(BANK_EXPAND);
+    unsigned char result = bank_batch_leaf(begin, end);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_batch_for_next(unsigned char slot);
+__noinline unsigned char batch_for_next(unsigned char slot)
+{
+    BANK_PUSH(BANK_EXPAND);
+    unsigned char result = bank_batch_for_next(slot);
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_choicecmd(const char *text);
+__noinline void choicecmd(const char *text)
+{
+    BANK_PUSH(BANK_EXPAND);
+    bank_choicecmd(text);
+    BANK_POP();
+}
+
+__noinline void bank_shell_beep(unsigned int ms);
+__noinline void shell_beep(unsigned int ms)
+{
+    BANK_PUSH(BANK_HOSTDIR);
+    bank_shell_beep(ms);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_clock_snapshot(DateTime *dt);
+__noinline unsigned char clock_snapshot(DateTime *dt)
+{
+    BANK_PUSH(BANK_CLOCK);
+    unsigned char result = bank_clock_snapshot(dt);
+    BANK_POP();
+    return result;
+}
 
 __noinline unsigned char bank_imagekind(const char *name);
 /* Filename callers supply RAM-backed command, directory or UCI buffers. */
@@ -166,11 +259,11 @@ __noinline unsigned char host_select(unsigned char dev, const char *dir, unsigne
     return result;
 }
 
-__noinline unsigned char bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
-__noinline unsigned char makedisk_title(const char *label, const char *id, ImageLabel *title)
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
+__noinline int makedisk_title(const char *label, const char *id, ImageLabel *title)
 {
     BANK_PUSH(BANK_STORAGE);
-    unsigned char result = bank_makedisk_title(label, id, title);
+    int result = bank_makedisk_title(label, id, title);
     BANK_POP();
     return result;
 }
@@ -353,7 +446,7 @@ __noinline void bank_editstatus(void);
  * Resident gate: restore the previous bank after the service returns. */
 __noinline void editstatus(void)
 {
-    BANK_PUSH(BANK_EDIT);
+    BANK_PUSH(BANK_EDITOR);
     bank_editstatus();
     BANK_POP();
 }
@@ -364,7 +457,7 @@ __noinline void bank_editsaving(void);
  * Resident gate: restore the previous bank after the service returns. */
 __noinline void editsaving(void)
 {
-    BANK_PUSH(BANK_EDIT);
+    BANK_PUSH(BANK_EDITOR);
     bank_editsaving();
     BANK_POP();
 }
@@ -375,7 +468,7 @@ __noinline void bank_editcmd(void);
  * Resident gate: restore the previous bank after the service returns. */
 __noinline void editcmd(void)
 {
-    BANK_PUSH(BANK_EDIT);
+    BANK_PUSH(BANK_EDITOR);
     bank_editcmd();
     BANK_POP();
 }
@@ -478,9 +571,11 @@ __noinline void bank_copycmd(unsigned char moving);
  * moving: Nonzero selects MOVE; zero selects COPY. */
 __noinline void copycmd(unsigned char moving)
 {
+    transfer_errors = 1;
     BANK_PUSH(BANK_FILEMGMT);
     bank_copycmd(moving);
     BANK_POP();
+    transfer_errors = 0;
 }
 
 __noinline void bank_delcmd(void);
@@ -636,7 +731,7 @@ __noinline void volcmd(unsigned char stats)
 
 __noinline void bank_labelcmd(void);
 
-/* Validate LABEL and update the volume name in the disk header.
+/* Validate LABEL and update the volume name or disk ID.
  * Resident gate: restore the previous bank after the service returns. */
 __noinline void labelcmd(void)
 {
@@ -667,17 +762,6 @@ __noinline void diskinitcmd(void)
     BANK_POP();
 }
 
-__noinline void bank_diskidcmd(void);
-
-/* Read or change the two-byte disk ID after validating the disk header.
- * Resident gate: restore the previous bank after the service returns. */
-__noinline void diskidcmd(void)
-{
-    BANK_PUSH(BANK_DISK);
-    bank_diskidcmd();
-    BANK_POP();
-}
-
 __noinline void bank_diskcopycmd(void);
 
 /* Copy compatible disk geometries sector by sector, with optional verification.
@@ -689,17 +773,16 @@ __noinline void diskcopycmd(void)
     BANK_POP();
 }
 
-__noinline unsigned char bank_setcharset(const char *value, unsigned char device);
+__noinline unsigned char bank_setcharset(const char *value);
 
 /* Validate and stage a .CPI font before replacing the active RAM charset.
  * Resident gate: restore the previous bank after the service returns.
  *
- * value: Validated charset stem, or an empty string to restore the default font.
- * device: Startup device from which to load the font. Return zero on failure. */
-__noinline unsigned char setcharset(const char *value, unsigned char device)
+ * value: CPI path, or an empty string to restore the ROM font. Return zero on failure. */
+__noinline unsigned char setcharset(const char *value)
 {
     BANK_PUSH(BANK_STORAGE);
-    unsigned char result = bank_setcharset(value, device);
+    unsigned char result = bank_setcharset(value);
     BANK_POP();
     return result;
 }
@@ -709,7 +792,7 @@ __noinline void bank_bootsplash(unsigned char wait);
 /* Display the startup logo and manage the temporary screen and NMI state.
  * Resident gate: restore the previous bank after the service returns.
  *
- * wait: 0=interactive splash, 1=timed startup, 4=SYSINFO without the splash. */
+ * wait: 1=timed startup, 4=SYSINFO, 5=SYSINFO with device 14 probing. */
 __noinline void bootsplash(unsigned char wait)
 {
     BANK_PUSH(BANK_BOOT);
@@ -801,16 +884,17 @@ __noinline int findfile(const Path *p)
     return result;
 }
 
-__noinline unsigned char bank_preparewrite(const Path *p);
+__noinline int bank_preparewrite(const Path *p);
 
 /* Validate a destination and ask before replacement; disks scratch the old file first.
  * Resident gate: restore the previous bank after the service returns.
  *
  * p: Exact destination path; return nonzero when writing may proceed. */
-__noinline unsigned char preparewrite(const Path *p)
+/* Use a word result across the gate: Oscar64 can miscompile the byte return. */
+__noinline int preparewrite(const Path *p)
 {
     BANK_PUSH(BANK_FILEMGMT);
-    unsigned char result = bank_preparewrite(p);
+    int result = bank_preparewrite(p);
     BANK_POP();
     return result;
 }
@@ -846,17 +930,17 @@ __noinline unsigned char openread(const Path *p, unsigned char lfn)
     return result;
 }
 
-__noinline unsigned char bank_openwrite(const Path *p, unsigned char type);
+__noinline int bank_openwrite(const Path *p, unsigned char type);
 
 /* Open the destination on logical file 3; replacement must already be approved.
  * Resident gate: restore the previous bank after the service returns.
  *
  * p: Destination path.
  * type: Commodore file type; return nonzero on success. */
-__noinline unsigned char openwrite(const Path *p, unsigned char type)
+__noinline int openwrite(const Path *p, unsigned char type)
 {
     BANK_PUSH(BANK_FILEMGMT);
-    unsigned char result = bank_openwrite(p, type);
+    int result = bank_openwrite(p, type);
     BANK_POP();
     return result;
 }
@@ -1080,10 +1164,47 @@ __noinline void navcmd(unsigned char operation)
 __noinline void bank_nav_finish(void);
 __noinline void nav_finish(void)
 {
-    BANK_PUSH(BANK_NAV);
+    BANK_PUSH(BANK_VOLUME);
     bank_nav_finish();
     BANK_POP();
 
+}
+
+__noinline void bank_substcmd(void);
+__noinline void substcmd(void)
+{
+    BANK_PUSH(BANK_VOLUME);
+    bank_substcmd();
+    BANK_POP();
+}
+
+/* Directory decoding and batch loading share volume ROM to keep the resident
+ * load image within the compiler's cartridge bootstrap limit. */
+__noinline unsigned char bank_directory_open(char f, char d);
+__noinline unsigned char directory_open(char f, char d)
+{
+    BANK_PUSH(BANK_VOLUME);
+    unsigned char result = bank_directory_open(f, d);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_directory_read(char f, struct DirectoryEntry *e);
+__noinline unsigned char directory_read(char f, struct DirectoryEntry *e)
+{
+    BANK_PUSH(BANK_VOLUME);
+    unsigned char result = bank_directory_read(f, e);
+    BANK_POP();
+    return result;
+}
+
+__noinline int bank_runbatch(void);
+__noinline int runbatch(void)
+{
+    BANK_PUSH(BANK_CALL);
+    int result = bank_runbatch();
+    BANK_POP();
+    return result;
 }
 
 __noinline unsigned char cmd_root(unsigned char dev);
@@ -1104,7 +1225,7 @@ __noinline unsigned char partition_lookup(unsigned char dev, const char *name, P
     return result;
 }
 
-__noinline unsigned char bank_copyfile(unsigned char moving);
+__noinline int bank_copyfile(unsigned char moving);
 __noinline void bank_dirwalk(unsigned char flags, unsigned char filter);
 __noinline void dirwalk(unsigned char flags, unsigned char filter)
 {
@@ -1113,10 +1234,10 @@ __noinline void dirwalk(unsigned char flags, unsigned char filter)
     BANK_POP();
 }
 
-__noinline unsigned char copyfile(unsigned char moving)
+__noinline int copyfile(unsigned char moving)
 {
     BANK_PUSH(BANK_TRANSFER);
-    unsigned char result = bank_copyfile(moving);
+    int result = bank_copyfile(moving);
     BANK_POP();
     return result;
 }
@@ -1130,20 +1251,20 @@ __noinline unsigned char fileentry(const Path *p)
     return result;
 }
 
-__noinline unsigned char bank_deletable(const Path *p);
-__noinline unsigned char deletable(const Path *p)
+__noinline int bank_deletable(const Path *p);
+__noinline int deletable(const Path *p)
 {
     BANK_PUSH(BANK_FILEMGMT);
-    unsigned char result = bank_deletable(p);
+    int result = bank_deletable(p);
     BANK_POP();
     return result;
 }
 
-__noinline unsigned char bank_output_append(void);
-__noinline unsigned char output_append(void)
+__noinline int bank_output_append(void);
+__noinline int output_append(void)
 {
     BANK_PUSH(BANK_TRANSFER);
-    unsigned char result = bank_output_append();
+    int result = bank_output_append();
     BANK_POP();
     return result;
 }
@@ -1151,6 +1272,7 @@ __noinline unsigned char output_append(void)
 __noinline unsigned char bank_output_open(unsigned char kind, unsigned char append);
 __noinline unsigned char output_open(unsigned char kind, unsigned char append)
 {
+    if (kind == OUTPUT_FILE) batch_cache_clear();
     BANK_PUSH(BANK_TRANSFER);
     unsigned char result = bank_output_open(kind, append);
     BANK_POP();
@@ -1241,3 +1363,233 @@ __noinline unsigned char validate_disk(unsigned char dev)
     BANK_POP();
     return result;
 }
+
+/* Calendar and locale services always exchange RAM-backed values. */
+__noinline void bank_locale_startup(void);
+__noinline void locale_startup(void)
+{
+    BANK_PUSH(BANK_LOCALE);
+    bank_locale_startup();
+    BANK_POP();
+}
+
+__noinline void bank_nlscmd(void);
+__noinline void nlscmd(void)
+{
+    BANK_PUSH(BANK_LOCALE);
+    bank_nlscmd();
+    BANK_POP();
+}
+
+__noinline void bank_clockcmd(unsigned char time, const char *tail);
+__noinline void clockcmd(unsigned char time, const char *tail)
+{
+    BANK_PUSH(BANK_CLOCK);
+    bank_clockcmd(time, tail);
+    BANK_POP();
+}
+
+__noinline void bank_clock_config(const char *value);
+__noinline void clock_config(const char *value)
+{
+    BANK_PUSH(BANK_CLOCK);
+    bank_clock_config(value);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_datetime_valid(const DateTime *dt);
+__noinline unsigned char datetime_valid(const DateTime *dt)
+{
+    BANK_PUSH(BANK_LOCALE);
+    unsigned char result = bank_datetime_valid(dt);
+    BANK_POP(); return result;
+}
+
+__noinline unsigned char bank_date_parse(const char *s, DateTime *dt);
+__noinline unsigned char date_parse(const char *s, DateTime *dt)
+{
+    BANK_PUSH(BANK_LOCALE);
+    unsigned char result = bank_date_parse(s, dt);
+    BANK_POP(); return result;
+}
+
+__noinline unsigned char bank_time_parse(const char *s, DateTime *dt);
+__noinline unsigned char time_parse(const char *s, DateTime *dt)
+{
+    BANK_PUSH(BANK_LOCALE);
+    unsigned char result = bank_time_parse(s, dt);
+    BANK_POP(); return result;
+}
+
+__noinline void bank_date_format(const DateTime *dt, char *out);
+__noinline void date_format(const DateTime *dt, char *out)
+{
+    BANK_PUSH(BANK_LOCALE);
+    bank_date_format(dt, out);
+    BANK_POP();
+}
+
+__noinline void bank_time_format(const DateTime *dt, char *out);
+__noinline void time_format(const DateTime *dt, char *out)
+{
+    BANK_PUSH(BANK_LOCALE);
+    bank_time_format(dt, out);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_cmd_datetime(const char *s, DateTime *dt, unsigned char seconds);
+__noinline unsigned char cmd_datetime(const char *s, DateTime *dt, unsigned char seconds)
+{
+    BANK_PUSH(BANK_LOCALE);
+    unsigned char result = bank_cmd_datetime(s, dt, seconds);
+    BANK_POP(); return result;
+}
+
+__noinline unsigned char bank_date_weekday(const DateTime *dt);
+__noinline unsigned char date_weekday(const DateTime *dt)
+{
+    BANK_PUSH(BANK_LOCALE);
+    unsigned char result = bank_date_weekday(dt);
+    BANK_POP(); return result;
+}
+
+__noinline unsigned char bank_cart_gettime(const char *name, DateTime *dt);
+__noinline unsigned char cart_gettime(const char *name, DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_gettime(name, dt);
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_cart_settime(char f, const DateTime *dt);
+__noinline void cart_settime(char f, const DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    bank_cart_settime(f, dt);
+    BANK_POP();
+}
+
+__noinline void bank_cart_touch(char f);
+__noinline void cart_touch(char f)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    bank_cart_touch(f);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_cart_concat(const char *text);
+__noinline unsigned char cart_concat(const char *text)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_concat(text);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_cart_command(const char *text);
+__noinline unsigned char cart_command(const char *text)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_command(text);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_cart_directory(char f, unsigned char first, struct DirectoryEntry *e);
+__noinline unsigned char cart_directory(char f, unsigned char first, struct DirectoryEntry *e)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_cart_directory(f, first, e);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_file_datetime(const char *name, unsigned char native, DateTime *dt);
+__noinline unsigned char file_datetime(const char *name, unsigned char native, DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_file_datetime(name, native, dt);
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_file_timestamp(const char *name, unsigned char native);
+__noinline void bank_timestamp_entry(const char *name, unsigned char type, unsigned char kind,
+                                    unsigned long bytes, unsigned char known);
+__noinline void timestamp_entry(const char *name, unsigned char type, unsigned char kind,
+                               unsigned long bytes, unsigned char known)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    bank_timestamp_entry(name, type, kind, bytes, known);
+    BANK_POP();
+}
+
+__noinline unsigned char bank_timestamp_read(unsigned char lfn, struct DirectoryEntry *entry);
+__noinline unsigned char timestamp_read(unsigned char lfn, struct DirectoryEntry *entry)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_timestamp_read(lfn, entry);
+    BANK_POP(); return result;
+}
+
+__noinline void bank_timestamp_print(const DateTime *dt);
+__noinline void timestamp_print(const DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    bank_timestamp_print(dt);
+    BANK_POP();
+}
+
+__noinline void file_timestamp(const char *name, unsigned char native)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    bank_file_timestamp(name, native);
+    BANK_POP();
+}
+
+__noinline void bank_settingscmd(unsigned char kind, const char *s);
+
+/* Apply shell settings in the storage bank; restore the caller's bank on return. */
+__noinline void settingscmd(unsigned char kind, const char *s)
+{
+    BANK_PUSH(BANK_STORAGE);
+    bank_settingscmd(kind, s);
+    BANK_POP();
+}
+
+__noinline void bank_callcmd(void);
+__noinline void callcmd(void)
+{
+    BANK_PUSH(BANK_CALL);
+    bank_callcmd();
+    BANK_POP();
+}
+
+__noinline int bank_batch_return(void);
+__noinline int batch_return(void)
+{
+    BANK_PUSH(BANK_CALL);
+    int result = bank_batch_return();
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_batch_cache_clear(void);
+__noinline void batch_cache_clear(void)
+{
+    BANK_PUSH(BANK_CALL);
+    bank_batch_cache_clear();
+    BANK_POP();
+}
+
+__noinline int bank_editspace(const Path *p, unsigned int bytes);
+__noinline int editspace(const Path *p, unsigned int bytes)
+{
+    BANK_PUSH(BANK_VOLUME);
+    int result = bank_editspace(p, bytes);
+    BANK_POP();
+    return result;
+}
+
+#pragma optimize(pop)

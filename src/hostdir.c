@@ -1,3 +1,6 @@
+/* Keep outlining local: global -Oo leaks suffix trees in Oscar64 1.32.273. */
+#pragma optimize(push)
+#pragma optimize(outline)
 #include "core.h"
 #pragma code(hostdir_code)
 #pragma data(hostdir_data)
@@ -53,17 +56,14 @@ __noinline void bank_host_volume(const Path *p)
     root.name[0] = 0;
     slash = strchr(root.dir, 0x5c);
     if (slash) *slash = 0;
-    if (location_root(root.dev, root.dir)) {
-        strcpy(shown, SYSOUT_PARTITIONS_VOLUME);
-    } else {
-        if (!location_select(root.dev, root.dir)) return;
-        if (directory_open(6, root.dev) || directory_read(6, &header)) {
-            channel_close(6); error(SYSOUT_ERR_READING_BANK_DIR); return;
-        }
-        channel_close(6); uppername(header.name, shown);
-        if (!location_select(p->dev, p->dir)) return;
+    if (location_root(root.dev, root.dir)) return;
+    if (!location_select(root.dev, root.dir)) return;
+    if (directory_open(6, root.dev) || directory_read(6, &header)) {
+        channel_close(6); error(SYSOUT_ERR_READING_BANK_DIR); return;
     }
-    print(SYSOUT_VOL_HEADER, drivename(p->dev));
+    channel_close(6); uppername(header.name, shown);
+    if (!location_select(p->dev, p->dir)) return;
+    print(SYSOUT_VOL_HEADER, drivename(p->logical));
     if ((redirected ? outputcol : ox) + strlen(shown) > 40) newline();
     say(shown);
 }
@@ -82,6 +82,16 @@ __noinline void bank_host_row(const struct DirectoryEntry *entry, unsigned char 
         print(SYSOUT_DIR_WIDE_ENTRY, shown);
         if (++*col == 2) { if (redirected ? outputcol : ox) newline(); *col = 0; }
     } else {
+        if (dir_dates) {
+            timestamp_entry(shown, entry->type, entry->type == CBM_T_DIR ? 0 : info->kind,
+                entry->type == CBM_T_DIR ? 0 : info->bytes, entry->type == CBM_T_DIR ? 1 : info->known);
+            if (!partitions) {
+                if (model == DRIVE_SD2IEC) timestamp_print(&entry->modified);
+                else file_timestamp(entry->name, 0);
+            }
+            if (redirected ? outputcol : ox) newline();
+            return;
+        }
         if (entry->type == CBM_T_DIR) {
             print(SYSOUT_DIR_SUBDIR_ENTRY, shown);
             if (partitions) {
@@ -135,7 +145,7 @@ static unsigned char host_ordered(const Path *p, const struct DirectoryEntry *pr
     HostCursor cursor;
     struct DirectoryEntry entry;
     unsigned char found = 0, r, head = 1;
-    if (!host_open(p, &cursor, 4, 0)) return 1;
+    if (!host_open(p, &cursor, 4, dir_dates ? 2 : 0)) return 1;
     while (!(r = host_next(&cursor, &entry))) {
         if ((flags & 128) && head) {
             head = 0;
@@ -162,14 +172,16 @@ static unsigned char host_flat(unsigned char flags, unsigned char filter, unsign
     if (drivemodel(p1.dev, 0) == DRIVE_SOFTIEC) return ultimate_dir(flags, filter, recursive);
     if (!recursive && !(flags & 1)) {
         if (!location_root(p1.dev, p1.dir)) bank_host_volume(&p1);
-        displaypath(p1.dev, p1.dir, io);
-        print(SYSOUT_DIR_HEADER, drivename(p1.dev), 0x5c, io);
+        pathdisplay(&p1, io);
+        print(SYSOUT_DIR_HEADER, drivename(p1.logical), 0x5c, io);
         pagelines = 5;
     }
-    if (!host_open(&p1, &cursor, 4, 0)) return 0;
+    if (!host_open(&p1, &cursor, 4, dir_dates ? 2 : 0)) return 0;
+    /* Redirected output may share the device's directory secondary address.
+     * Screen listings, including timestamps, keep a single stream open. */
     if (redirected) { channel_close(4); cursor.done = 1; }
-    if (!recursive && p1.dir[0] && DIR_MATCH(filter, ".", CBM_T_DIR, CBM_A_RW)) {
-        strcpy(entry.name, "."); entry.type = CBM_T_DIR;
+    if (!recursive && *pathdir(&p1) && DIR_MATCH(filter, ".", CBM_T_DIR, CBM_A_RW)) {
+        strcpy(entry.name, "."); entry.type = CBM_T_DIR; entry.modified.year = 0;
         if (match(p1.name, entry.name)) { bank_host_row(&entry, cursor.model, flags, 0, &col, &info); ++dirs; }
         strcpy(entry.name, "..");
         if (match(p1.name, entry.name)) { bank_host_row(&entry, cursor.model, flags, 0, &col, &info); ++dirs; }
@@ -177,7 +189,7 @@ static unsigned char host_flat(unsigned char flags, unsigned char filter, unsign
     if (flags & 4) { channel_close(4); cursor.done = 1; }
     for (;;) {
         if (!(flags & 4) && redirected) {
-            if (!host_open(&p1, &cursor, 4, 0)) return 0;
+            if (!host_open(&p1, &cursor, 4, dir_dates ? 2 : 0)) return 0;
             skipped = 0;
             do { r = host_next(&cursor, &entry); } while (!r && skipped++ < ordinal);
             ++ordinal;
@@ -203,8 +215,8 @@ static unsigned char host_flat(unsigned char flags, unsigned char filter, unsign
         if (recursive) {
             if (entry.type == CBM_T_DIR &&
                 !DIR_RECURSE_DIR(filter)) continue;
-            snprintf(io, sizeof(io), SYSOUT_FULL_PATH, drivename(p1.dev), 0x5c,
-                     p1.dir, p1.dir[0] ? "\\" : "", entry.name);
+            snprintf(io, sizeof(io), SYSOUT_FULL_PATH, drivename(p1.logical), 0x5c,
+                     pathdir(&p1), *pathdir(&p1) ? SYSOUT_DIR_PATH_SEPARATOR : "", entry.name);
             if (!(flags & 2)) uppername(io, io);
             say(io);
         } else bank_host_row(&entry, cursor.model, flags, cursor.partitions, &col, &info);
@@ -299,3 +311,5 @@ __noinline unsigned char bank_host_remove(Path *p, unsigned char recursive)
         if (stop()) return 0;
     }
 }
+
+#pragma optimize(pop)

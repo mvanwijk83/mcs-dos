@@ -9,6 +9,8 @@ function gate(name) {
     return gates.slice(start, gates.indexOf('\n}', start) + 2);
 }
 const macros = gates.slice(gates.indexOf('#define BANK_PUSH'), gates.indexOf('\n__noinline'));
+const memory = fs.readFileSync('src/memory.c', 'utf8');
+const access = memory.slice(memory.indexOf('__noinline void ram_read'), memory.indexOf('void working_get'));
 const mapping = fs.readFileSync('src/banking.c', 'utf8').replace('#include "banking.h"', '');
 fs.writeFileSync('build/test-banking.c', `
 #include "../src/banking.h"
@@ -16,25 +18,46 @@ fs.writeFileSync('build/test-banking.c', `
 #define PATHSIZE 128
 #define SYSOUT_PATH_TOO_LONG "Path too long"
 ${mapping}
+#define POKE(a,v) (*(volatile unsigned char *)(a)=(v))
+unsigned char ram_byte(const void *src);
+${access}
 ${macros}
 typedef struct Path { unsigned char dev; } Path;
 typedef struct HostRecord { unsigned char type; } HostRecord;
+typedef struct ImageLabel { unsigned char marker; } ImageLabel;
 static unsigned char failed, errors;
+static unsigned char writeanswer;
 static char text[] = "banked result";
 static void error(const char *s) { ++errors; }
 static void filename(const char *s, char *d) { strcpy(d, s); }
+__noinline int bank_editspace(const Path *p, unsigned int bytes);
 __noinline void bank_editcmd(void);
 __noinline unsigned char bank_imagekind(const char *name);
 __noinline char *bank_decimal(unsigned long bytes);
 __noinline int bank_host_find(const Path *p);
 __noinline unsigned char bank_softiec_list(const Path *p, HostRecord *records, unsigned char count, char *names);
 __noinline unsigned char bank_path(const char *s, Path *p);
+__noinline int bank_preparewrite(const Path *p);
+__noinline int bank_batch_return(void);
+__noinline int bank_copyfile(unsigned char moving);
+__noinline int bank_openwrite(const Path *p, unsigned char type);
+__noinline int bank_deletable(const Path *p);
+__noinline int bank_output_append(void);
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
 ${gate('editcmd')}
+${gate('editspace')}
 ${gate('imagekind')}
 ${gate('decimal')}
 ${gate('host_find')}
 ${gate('softiec_list')}
 ${gate('path')}
+${gate('preparewrite')}
+${gate('batch_return')}
+${gate('copyfile')}
+${gate('openwrite')}
+${gate('deletable')}
+${gate('output_append')}
+${gate('makedisk_title')}
 __noinline unsigned char irq(void) {
     return __asm { php; pla; and #4; sta accu };
 }
@@ -59,10 +82,10 @@ __noinline unsigned char bank_imagekind(const char *name) {
 __noinline void bank_editcmd(void) {
     Path p = {29};
     HostRecord r = {73};
-    if (BANK_CURRENT != BANK_EDIT) failed = 6;
-    if (imagekind(text) != 237 || BANK_CURRENT != BANK_EDIT) failed = 7;
-    if (softiec_list(&p, &r, 191, text) != 233 || BANK_CURRENT != BANK_EDIT) failed = 13;
-    if (!path(text, &p) || p.dev != 22 || BANK_CURRENT != BANK_EDIT) failed = 15;
+    if (BANK_CURRENT != BANK_EDITOR) failed = 6;
+    if (imagekind(text) != 237 || BANK_CURRENT != BANK_EDITOR) failed = 7;
+    if (softiec_list(&p, &r, 191, text) != 233 || BANK_CURRENT != BANK_EDITOR) failed = 13;
+    if (!path(text, &p) || p.dev != 22 || BANK_CURRENT != BANK_EDITOR) failed = 15;
 }
 __noinline unsigned char bank_softiec_list(const Path *p, HostRecord *records, unsigned char count, char *names) {
     if (BANK_CURRENT != BANK_SOFTIEC || p->dev != 29 || records->type != 73 ||
@@ -75,10 +98,42 @@ __noinline unsigned char bank_path(const char *s, Path *p) {
     p->dev = 22;
     return 1;
 }
+__noinline int bank_batch_return(void) {if(BANK_CURRENT!=BANK_CALL)failed=35;return writeanswer;}
+__noinline int bank_preparewrite(const Path *p) {
+    if (BANK_CURRENT != BANK_FILEMGMT || p->dev != 29) failed = 19;
+    return writeanswer;
+}
+__noinline int bank_copyfile(unsigned char moving) {
+    if (BANK_CURRENT != BANK_TRANSFER || moving != 1) failed = 22;
+    return writeanswer;
+}
+__noinline int bank_openwrite(const Path *p, unsigned char type) {
+    if (BANK_CURRENT != BANK_FILEMGMT || p->dev != 29 || type != 73) failed = 25;
+    if (imagekind(text) != 237 || BANK_CURRENT != BANK_FILEMGMT) failed = 26;
+    return writeanswer;
+}
+__noinline int bank_deletable(const Path *p) {
+    if (BANK_CURRENT != BANK_FILEMGMT || p->dev != 29) failed = 27;
+    return writeanswer;
+}
+__noinline int bank_output_append(void) {
+    if (BANK_CURRENT != BANK_TRANSFER) failed = 30;
+    return writeanswer;
+}
+__noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title) {
+    if (BANK_CURRENT != BANK_STORAGE || label != text || id != text+2 || title->marker != 73) failed = 31;
+    if (imagekind(text) != 237 || BANK_CURRENT != BANK_STORAGE) failed = 32;
+    return writeanswer;
+}
+__noinline int bank_editspace(const Path *p, unsigned int bytes) {
+    if (BANK_CURRENT != BANK_VOLUME || p->dev != 29 || bytes != 9348) failed = 43;
+    return (int)writeanswer - 1;
+}
 int main(void) {
     unsigned char i, j, k, sp, disabled;
-    char longname[129];
+    char longname[129], hidden[128], visible[128];
     Path p;
+    ImageLabel title={73};
     memset(longname, 'x', 128); longname[128] = 0;
     for (i = 0; i < 2; ++i) {
         if (i) { __asm { sei } } else { __asm { cli } }
@@ -87,6 +142,31 @@ int main(void) {
             bank_leave(j == 0 ? BANK_NONE : j == 1 ? BANK_BOOT : BANK_MOUNT);
             sp = cpu_sp();
             for (k = 0; k < 100; ++k) editcmd();
+            p.dev = 29;
+            for (writeanswer = 0; writeanswer < 3; ++writeanswer)
+                if (editspace(&p,9348) != (int)writeanswer - 1) return 44;
+            writeanswer = 0;
+            if (batch_return()) return 36;
+            if (preparewrite(&p)) return 20;
+            if (copyfile(1)) return 23;
+            if (openwrite(&p,73) || deletable(&p)) return 28;
+            if (output_append() || makedisk_title(text,text+2,&title)) return 33;
+            writeanswer = 1;
+            if (!batch_return()) return 37;
+            if (!preparewrite(&p)) return 21;
+            if (!copyfile(1)) return 24;
+            if (!openwrite(&p,73) || !deletable(&p)) return 29;
+            if (!output_append() || !makedisk_title(text,text+2,&title)) return 34;
+            memset(visible, 'p', 127); visible[127] = 0;
+            ram_string(hidden, visible);
+            if (!ram_equal(hidden, visible)) return 38;
+            visible[126] = 'q';
+            if (ram_equal(hidden, visible)) return 39;
+            ram_read(visible, hidden, sizeof(hidden));
+            if (!ram_equal(hidden, visible)) return 40;
+            if (ram_equal(hidden, "")) return 41;
+            hidden[0] = 0;
+            if (!ram_equal(hidden, "")) return 42;
             errors = 0;
             if (path(longname, &p) || errors != 1) return 18;
             if (failed) return failed;
@@ -103,4 +183,4 @@ int main(void) {
 execFileSync(tool('oscar64', 'oscar64'),
     ['-n', '-Os', '-Oo', '-e', '-o=build/test-banking.prg', 'build/test-banking.c'],
     {stdio: 'inherit', windowsHide: true, timeout: 120000});
-console.log('PASS nested bank gates, byte/word/pointer returns, mapping, IRQ state and CPU stack balance');
+console.log('PASS nested bank gates, byte/word/pointer returns, RAM-under-ROM access, mapping, IRQ state and CPU stack balance');

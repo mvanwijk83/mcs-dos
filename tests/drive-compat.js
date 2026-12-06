@@ -175,7 +175,13 @@ async function run() {
                 continue;
             }
             if (process.argv.includes('--large')) {
-                await command('f c800 c8ff a5');
+                // Oscar64 places its dynamic stack at the region's low end and
+                // static frames at the high end. Guard the unused gap, not live frames.
+                const map = fs.readFileSync('build/easyflash/shell.map', 'utf8');
+                const stackEnd = parseInt(map.match(/^[0-9a-f]+ - ([0-9a-f]+) : STACK, stack$/m)[1], 16);
+                const staticStart = parseInt(map.match(/^([0-9a-f]+) - [0-9a-f]+ : SSTACK, sstack$/m)[1], 16);
+                assert(staticStart - stackEnd >= 256, '256-byte gap between compiler stacks');
+                await command(`f ${stackEnd.toString(16)} ${(stackEnd + 255).toString(16)} a5`);
                 // Reverse directory order puts F000 at index 295, beyond both old limits.
                 await check('type f000', 'LAST FILE');
                 await enter('cls');
@@ -190,8 +196,9 @@ async function run() {
                 await check('chkdsk', '296 files');
                 await check('copy f000* 9:', messages.SYSOUT_ONE_FILE_COPIED.trim(), 3000);
                 await check('dir /b /o >9:listing', '8:\\>', 5000);
-                assert(
-                    (await memory(0xc800, 0xc8ff)).every(b => b === 0xa5), '256-byte stack margin');
+                const margin = await memory(stackEnd, stackEnd + 255);
+                assert(margin.every(b => b === 0xa5),
+                    '256-byte unused stack gap; first modified offset ' + margin.findIndex(b => b !== 0xa5));
                 await command('detach 9');
                 const lines =
                     files(target).get('LISTING').data.toString('latin1').trim().split(/\r+/);
@@ -230,7 +237,8 @@ async function run() {
                 await enter('nf');
                 const out = await waitFor(messages.SYSOUT_FORMAT_COMPLETE.trim());
                 assert(out.includes(messages.SYSOUT_FORMAT_COMPLETE.trim()), out);
-                await check('chkdsk', type === 1541 ? '664' : type === 1571 ? '1,328' : '3,160');
+                const blocks = type === 1541 ? 664 : type === 1571 ? 1328 : 3160;
+                await check('chkdsk', blocks + ' total blocks on disk');
                 await command('detach 8');
                 const bytes = fs.readFileSync(source);
                 const header = type === 1581 ? 39 * 40 * 256 : 357 * 256;
@@ -251,7 +259,7 @@ async function run() {
                 await check('copy sample 9:sample', messages.SYSOUT_ONE_FILE_COPIED.trim());
                 await check('type 9:sample', 'sample');
                 await check('label renamed', messages.SYSOUT_VOL_LABEL_CHANGED.trim());
-                await check('diskid xy', messages.SYSOUT_DISK_ID_CHANGED.trim());
+                await check('label /i xy', messages.SYSOUT_DISK_ID_CHANGED.trim());
                 await check('vol', 'Disk ID is XY');
                 await check('attrib +l sample', '8:\\>');
                 await check('attrib sample', 'L    SAMPLE');

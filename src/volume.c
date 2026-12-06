@@ -4,6 +4,53 @@
 #pragma code(volume_code)
 #pragma data(volume_data)
 
+__noinline unsigned char bank_directory_open(char f, char d);
+__noinline unsigned char bank_directory_read(char f, struct DirectoryEntry *e);
+
+/* Probe capacity without replacing the directory cache: EDIT owns workspace.
+ * Count the allocation reclaimed by replacing the destination, too. */
+__noinline int bank_editspace(const Path *p, unsigned int bytes)
+{
+    struct DirectoryEntry ent;
+    unsigned int old = 0, required, capacity, used, available;
+    unsigned char r, quiet = optionalheader;
+    int result = -1;
+    optionalheader = 1;
+    if (!location_file(p->dev, p->dir) || (p->dev && location_kind() == FS_HOST))
+        goto finished;
+    if (bank_directory_open(2, p->dev)) {
+        channel_close(2);
+        goto finished;
+    }
+    r = bank_directory_read(2, &ent); /* Volume header. */
+    if (!r) {
+        while (!(r = bank_directory_read(2, &ent))) {
+            if (!strcmp(ent.name, p->name)) {
+                old = ent.size;
+                if (!p->dev)
+                    old = CART_MAILBOX[28] | ((unsigned int)(CART_MAILBOX[29]) << 8);
+            }
+        }
+    }
+    channel_close(2);
+    if (r != 2)
+        goto finished;
+    if (p->dev) {
+        required = bytes ? (bytes + 253) / 254 : 1;
+        result = required <= ent.size || required - ent.size <= old;
+    } else {
+        capacity = (unsigned int)strtoul(cart_stats(0), 0, 10);
+        if (cart_status()) goto finished;
+        used = (unsigned int)strtoul(cart_stats(1), 0, 10);
+        if (cart_status() || used > capacity || old > used) goto finished;
+        available = capacity - used;
+        result = bytes <= available || bytes - available <= old;
+    }
+finished:
+    optionalheader = quiet;
+    return result;
+}
+
 /* Keep the 40-column presentation separate from directory enumeration. */
 __noinline void bank_direntry(unsigned int index, const char *shown, unsigned char soft)
 {
@@ -11,6 +58,14 @@ __noinline void bank_direntry(unsigned int index, const char *shown, unsigned ch
     PartitionInfo info;
     char label[12];
     const char *blocks, *type;
+    if (dir_dates) {
+        timestamp_entry(shown, entry->type,
+            entry->type == CBM_T_DIR || entry->type == CBM_T_CBM ? 0 : imagekind(entry->name),
+            (unsigned long)entry->blocks * 256, 1);
+        if (!location_root(p1.dev, p1.dir)) file_timestamp(entry->name, 0);
+        if (redirected ? outputcol : ox) newline();
+        return;
+    }
     if (entry->type == CBM_T_DIR) {
         /* G-P does not select a partition or replace the directory cache. */
         if (location_root(p1.dev, p1.dir) && partition_info(p1.dev, entry->blocks, &info)) {
@@ -53,7 +108,7 @@ __noinline void bank_dirfooter(unsigned int files, unsigned int dirs, unsigned i
 }
 
 /* Return 0 for the legacy BAM path, 1 for root metadata, 2 for an unreadable
- * root, and 3 for CMD's synthetic container, which has no volume disk ID. */
+ * root, and 3 for CMD's synthetic container, which has no volume metadata. */
 __noinline unsigned char bank_rootmetadata(unsigned char dev, char *label, char *id)
 {
     unsigned char model, kind, track, sector, n, ok, switched = 0, result = 2;
@@ -110,21 +165,23 @@ finished:
 __noinline void bank_volumeheader(unsigned char dev)
 {
     char shown[17];
-    unsigned char ok, root;
+    unsigned char ok, root, logical = dev;
+    Substitution *s = subst_find(dev);
+    if (s) dev = s->target;
     optionalheader = 1;
     root = bank_rootmetadata(dev, shown, diskid);
     optionalheader = 0;
+    if (root == 3)
+        return;
     uppername(root == 1 ? shown : volume, shown);
-    print(SYSOUT_VOL_HEADER, drivename(dev));
+    print(SYSOUT_VOL_HEADER, drivename(logical));
     if (ox + strlen(shown) > 40)
         newline();
     outs(shown);
-    if (ox)
+    if (redirected ? outputcol : ox)
         newline();
-    if (!dev) {
-        outs(SYSOUT_CRT_ID_HEADER);
+    if (!dev)
         return;
-    }
     if (root) {
         if (root == 1) {
             diskid[0] = toupper(diskid[0]);

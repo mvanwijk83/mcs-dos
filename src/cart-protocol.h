@@ -6,9 +6,11 @@
  * Bytes 0/1 select operation/channel, 2 is operation-specific, 3 is length,
  * 4 is the error code, and 5-7 carry extra arguments or results. Text starts
  * at byte 8; callers copy larger buffers in chunks of at most 120 bytes.
- * A few operations instead return fixed fields at bytes 5-30 (directory
+ * A few operations instead return fixed fields beginning at byte 5 (directory
  * metadata, loader coordinates or a session token); those replies do not
- * carry text at the same time. */
+ * carry text at the same time. Directory/lookup replies contain a 40-byte
+ * journal header in CART_TEXT, including optional local time at offsets 32-38.
+ * Concatenation requests carry their new local time at CART_TEXT + 112. */
 #define CART_MAILBOX ((volatile unsigned char *)0x0800)
 #define CART_TEXT ((char *)0x0808)
 #define CART_TRANSFER_MAX 120
@@ -37,7 +39,8 @@ enum CartOperation {
     CART_SESSION_RESTORE = 17,
     CART_SESSION_READ = 18,
     CART_HELP = 19,
-    CART_COMPACT = 20
+    CART_COMPACT = 20,
+    CART_TIME = 21 /* Set the unpublished writer modification time; seven wire bytes. */
 };
 
 #endif

@@ -13,12 +13,8 @@ static unsigned int ss_gen, ss_pos, ss_crc;
  * offset: Byte offset within its 8192-byte slot. */
 static unsigned char ss_get(unsigned char slot, unsigned int offset)
 {
-    unsigned int at = (unsigned int)(slot & 7) * 8192 + offset;
-    H[0] = 48 + (at >> 13);
-    H[1] = at;
-    H[2] = (slot < 8 ? 0x80 : 0xa0) + ((at >> 8) & 31);
-    hal(0);
-    return H[3];
+    return flashbyte(48 + (slot & 7), (slot < 8 ? 0x80 : 0xa0) + (offset >> 8),
+                     (unsigned char)offset);
 }
 
 /* Program a byte in the selected session slot, latching flash errors.
@@ -61,10 +57,7 @@ static unsigned char ss_header(unsigned char slot)
 /* Calculate the entire selected session payload CRC before any restore is allowed. */
 static unsigned int ss_check(void)
 {
-    unsigned int crc = 0xffff, i;
-    for (i = 0; i < SESSION_SIZE; ++i)
-        crc = crcbyte(crc, ss_get(ss_slot, 16 + i));
-    return crc;
+    return flashcrc(48 + (ss_slot & 7), ss_slot < 8 ? 0x80 : 0xa0, 16, SESSION_SIZE, 0xffff);
 }
 
 /* Append or restore an exact session token using a private flash journal.
@@ -153,9 +146,10 @@ static void session_store(unsigned char op)
     } else if (op == CART_SESSION_READ) {
         if (n > CART_TRANSFER_MAX || ss_pos + n > SESSION_SIZE)
             ss_failed = 1;
-        if (!ss_failed)
-            for (i = 0; i < n; ++i)
-                CART_TEXT[i] = ss_get(ss_slot, 16 + ss_pos++);
+        if (!ss_failed) {
+            flashread(48 + (ss_slot & 7), ss_slot < 8 ? 0x80 : 0xa0, 16 + ss_pos, CART_TEXT, n);
+            ss_pos += n;
+        }
     }
     CART_MAILBOX[4] = ss_failed ? 25 : 0;
 }

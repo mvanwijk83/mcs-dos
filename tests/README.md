@@ -89,6 +89,26 @@ also run these checks against the actual shell and filesystem listings. The
 scanner cannot establish the safety of indirect pointers or runtime indexes;
 real-cartridge scenarios remain necessary.
 
+The image checks also execute the linked byte/block flash bridge with ROML and
+ROMH bank models, checking exact data, cache boundaries, EasyAPI preservation,
+bank restoration and stack balance. `journal-crc` tests the production CRC loops
+with runtime seeds and unaligned spans. `subst-restore` rejects malformed saved
+aliases; `basic-session` checks the same rejection through CRC-valid snapshots
+and verifies that startup clears the rejected state.
+
+For cartridge read timings, preserve a baseline build directory before rebuilding,
+then run against the same filesystem fixture:
+
+```powershell
+node tests/cartridge-benchmark.js --artifact=build/baseline --fixture=build/baseline/MCS-DOS.crt --output=build/before.json
+node tests/cartridge-benchmark.js --fixture=build/baseline/MCS-DOS.crt --output=build/after.json
+```
+
+The benchmark uses disposable cartridges with bundled files and a deterministic
+64,000-byte file. It records three full-verification mounts, sequential read
+cycles and fixture hashes, and checks the returned bytes. Compare matching
+fixture hashes; these timings exclude console output and physical IEC traffic.
+
 `overwrite-recovery` injects transfer/publication failures into disk staging,
 including failed rollback, locked destinations and preservation of both recovery
 files. `maintenance-session` exercises real 1581 subpartition VOL/DIR, disk

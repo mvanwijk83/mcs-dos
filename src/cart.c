@@ -5,6 +5,9 @@
  * a separate stack and never receives pointers into banked-out shell RAM;
  * transfers cross this mailbox in chunks of at most CART_TRANSFER_MAX bytes. */
 unsigned char cart_channels[CART_CHANNEL_COUNT];
+#pragma bss(flash_cache)
+__export unsigned char cartridge_read_cache[CART_CACHE_SIZE];
+#pragma bss(bss)
 extern void charset_default(void);
 
 /* Invoke the cartridge driver after filling its operation and channel fields.

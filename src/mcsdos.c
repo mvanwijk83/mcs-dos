@@ -61,6 +61,9 @@ restart:
     bootstart();
     if (resume_requested) {
         if (!session_restore()) {
+            /* A structurally invalid but CRC-valid snapshot may have already
+             * populated aliases/mounts. Discard them before restarting defaults. */
+            nav_reset();
             bootstart();
             say(SYSOUT_SHELL_RESTORE_FAILED);
         }

@@ -83,3 +83,11 @@
 #pragma section(editor_code, 0)
 #pragma section(editor_data, 0)
 #pragma region(editor_bank, 0xa000, 0xc000, , 30, {editor_code, editor_data})
+
+#pragma section(session_code, 0)
+#pragma section(session_data, 0)
+#pragma region(session_bank, 0xa000, 0xc000, , 31, {session_code, session_data})
+
+#pragma section(memory_code, 0)
+#pragma section(memory_data, 0)
+#pragma region(memory_bank, 0xa000, 0xc000, , 32, {memory_code, memory_data})

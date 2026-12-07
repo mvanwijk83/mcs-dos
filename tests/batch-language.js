@@ -6,7 +6,7 @@ const withCalls=withChains||process.argv.includes('--calls');
 const fixture=withChains?'build/test-batch-chains.c':withCalls?'build/test-batch-calls.c':'build/test-batch-language.c';
 const fs = require('fs'), {functions} = require('./source');
 const memoryHeader=fs.readFileSync('src/memory.h','utf8').split('void ram_read')[0]+'\n#endif\n';
-const arena=fs.readFileSync('src/memory.c','utf8').slice(fs.readFileSync('src/memory.c','utf8').indexOf('MemoryBlock *memory_blocks'));
+const arena=fs.readFileSync('src/memory.c','utf8').slice(fs.readFileSync('src/memory.c','utf8').indexOf('MemoryBlock *memory_blocks')).replace(/\bbank_/g,'').replace(/^#pragma (code|data).*$/gm,'');
 const production = (withCalls?['batch', 'expand', 'call']:['batch','expand']).map(name => fs.readFileSync('src/' + name + '.c', 'utf8')
     .replace('#include "core.h"', '').replace(/^#pragma (code|data).*$/gm, '')
     .replace(/\bbank_/g, '')).join('\n');

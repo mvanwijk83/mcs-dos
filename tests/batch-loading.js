@@ -1,7 +1,7 @@
 // Exercise the real arena and CALL state manager with controlled disk reads.
 require('./setup');
 const fs=require('fs');
-const memory=fs.readFileSync('src/memory.c','utf8').slice(fs.readFileSync('src/memory.c','utf8').indexOf('MemoryBlock *memory_blocks'));
+const memory=fs.readFileSync('src/memory.c','utf8').slice(fs.readFileSync('src/memory.c','utf8').indexOf('MemoryBlock *memory_blocks')).replace(/\bbank_/g,'').replace(/^#pragma (code|data).*$/gm,'');
 const call=fs.readFileSync('src/call.c','utf8').replace('#include "core.h"','').replace(/^#pragma .*$/gm,'').replace(/\bbank_/g,'');
 const code=`
 /* Keep fixture call frames outside the real $8000-$9FFF user arena. */

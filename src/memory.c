@@ -74,7 +74,9 @@ void memory_reset(void)
     batch = (char *)0;
 }
 
-MemoryBlock *memory_alloc(unsigned int size, const char *name, unsigned char kind)
+#pragma code(memory_code)
+#pragma data(memory_data)
+__noinline MemoryBlock *bank_memory_alloc(unsigned int size, const char *name, unsigned char kind)
 {
     MemoryBlock *block, *previous = (MemoryBlock *)0, *next = memory_blocks;
     unsigned int p = WORKSPACE_START, limit, start = 0;
@@ -108,14 +110,14 @@ MemoryBlock *memory_alloc(unsigned int size, const char *name, unsigned char kin
     return block;
 }
 
-void memory_release(MemoryBlock *block)
+__noinline void bank_memory_release(MemoryBlock *block)
 {
     MemoryBlock **link = &memory_blocks;
     while (*link && *link != block) link = &(*link)->next;
     if (*link) *link = block->next;
 }
 
-unsigned int memory_free(void)
+__noinline unsigned int bank_memory_free(void)
 {
     MemoryBlock *block;
     unsigned int size = WORKSPACE_SIZE;
@@ -124,7 +126,7 @@ unsigned int memory_free(void)
 }
 
 /* Largest payload, excluding the descriptor required for a new allocation. */
-unsigned int memory_largest(void)
+__noinline unsigned int bank_memory_largest(void)
 {
     MemoryBlock *block = memory_blocks;
     unsigned int p = WORKSPACE_START, limit, largest = 0;
@@ -139,7 +141,7 @@ unsigned int memory_largest(void)
 }
 
 /* Packing upward leaves the descriptor and all handles stable. */
-void memory_shrink(MemoryBlock *block, unsigned int size)
+__noinline void bank_memory_shrink(MemoryBlock *block, unsigned int size)
 {
     unsigned int start;
     if (!block || !size || size > block->size - sizeof(MemoryBlock)) return;
@@ -148,13 +150,13 @@ void memory_shrink(MemoryBlock *block, unsigned int size)
     block->size = size + sizeof(MemoryBlock);
 }
 
-void batch_release(void)
+__noinline void bank_batch_release(void)
 {
     MemoryBlock *block = memory_blocks, *next;
     while (block) {
         next = block->next;
         if (block->kind == MEMORY_BATCH || block->kind == MEMORY_CONTEXT)
-            memory_release(block);
+            bank_memory_release(block);
         block = next;
     }
     batch_image = batch_calls = (MemoryBlock *)0;

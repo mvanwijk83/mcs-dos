@@ -1,5 +1,6 @@
 /* Fixed low-RAM jump table. Installed after the shell payload is copied.
  * Save Oscar64's register workspace across the separately linked ROM driver. */
+#include "../cart-protocol.h"
 #pragma section(startup, 0)
 #pragma region(startup, 0x0880, 0x0a00, , , {startup})
 #pragma optimize(noasm)
@@ -12,6 +13,7 @@ __asm startup {
  jmp write
  jmp erase
  jmp init
+ jmp readblock
 dispatch:
  php
  sei
@@ -57,6 +59,11 @@ restore:
  plp
  rts
 read:
+ ldx #1
+ bne readstart
+readblock:
+ ldx #0
+readstart:
  lda 0x07f0
  sta 0xde00
  lda 0xfb
@@ -68,8 +75,18 @@ read:
  lda 0x07f2
  sta 0xfc
  ldy #0
+readloop:
  lda (0xfb),y
+ cpx #0
+ beq pagebyte
  sta 0x07f3
+ jmp readend
+pagebyte:
+ sta CART_CACHE_ADDRESS,y
+ iny
+ cpy #CART_CACHE_SIZE
+ bne readloop
+readend:
  pla
  sta 0xfc
  pla

@@ -7,11 +7,7 @@
  * at: Byte offset within the help bank. */
 static unsigned char helpbyte(unsigned int at)
 {
-    H[0] = 10;
-    H[1] = at;
-    H[2] = 0x80 + (at >> 8);
-    hal(0);
-    return H[3];
+    return flashbyte(10, 0x80 + (at >> 8), (unsigned char)at);
 }
 
 /* Read a little-endian help topic offset.

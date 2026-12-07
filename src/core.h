@@ -90,6 +90,45 @@ extern unsigned int count;
 extern unsigned char cachedev, cachevalid, drive;
 extern unsigned char optionalheader;
 extern unsigned char transfer_errors;
+/* Scratch ownership: commands are sequential, but banked helpers and output
+ * flushing are nested calls. A bank switch does NOT preserve shared contents.
+ *
+ * io[256]              Current file/sector chunk, prompt path or metadata probe.
+ *                      Copy a live chunk before invoking another raw/probe/prompt
+ *                      helper. Raw readers accumulate in rawresult, not io.
+ * fmtbuf == diskcmd    One formatted message or DOS request. Nested print/DOS
+ *                      construction invalidates it. output_append uses a local
+ *                      request so flushing print() cannot overwrite its text.
+ * statusbuf[64]        diskstatus, uppercase display names and diagnostics;
+ *                      retain no pointer across another status/display call.
+ * workspace == editbuf EDIT/COPY CON own live text until completion; DIR/FIND,
+ *                      sorting and REL transfers may borrow it only when idle.
+ *                      EDIT capacity/metadata helpers must not borrow this RAM.
+ * line[LINE]           Current input or sub-prompt (FORMAT, COPY CON, save-as).
+ *                      execute copies tokens into parsebuf before sub-prompts.
+ * parsebuf / args      One execute invocation. CALL saves its parser/arguments
+ *                      before a child can replace them; never retain args across
+ *                      nested execution without an owned snapshot.
+ * rawline / rawparse   Literal-byte attributes for line / parsebuf respectively.
+ *                      Their lifetimes end with the associated text.
+ * p1 / p2              Command-owned resolved paths; helpers may borrow p2 when
+ *                      documented by their caller. Transfer staging temporarily
+ *                      replaces the destination name, then restores it.
+ * outputpath/outputbuf Dedicated redirection state across nested output calls;
+ *                      only outputflush/finish consumes the buffered bytes.
+ * CART_TEXT[120]       One private driver request/reply; the next CART_* call
+ *                      invalidates its contents. Copy replies before other I/O.
+ * rawresult[256]       Raw-reader chunk under KERNAL, written during raw reads
+ *                      and consumed with ram_read; never read it directly.
+ * cartridge_read_cache Private 64-byte flash cache at $c6c0-$c6ff, below the
+ *                      driver stack. It expires at each dispatch and is never
+ *                      borrowed by the shell or EDIT. $0400-$06ff belongs to
+ *                      live EasyAPI code for the entire shell session.
+ *
+ * Persistent batch images/continuations and EDIT overflow belong to arena
+ * allocations, never a borrowed scratch buffer. Resident gates copy ROM string
+ * arguments before changing banks when the callee needs their contents.
+ */
 extern char working[LOCATIONCOUNT][PATHSIZE], cachedir[PATHSIZE];
 extern unsigned int freeblocks;
 extern char volume[17], diskid[3];

@@ -14,6 +14,7 @@ const harness = `
 #include "../tests/location-fixture.h"
 #include <ctype.h>
 #include <stdarg.h>
+#include "../src/cart-protocol.h"
 #define MOUNT_COUNT 3
 #define MOUNT_NATIVE 128
 typedef struct MountRecord {

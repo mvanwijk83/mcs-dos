@@ -55,6 +55,11 @@ require('./shell')('subst-session', async ({disk, command, enter, keys, until}) 
     assert(help.SUBST.startsWith('Associates a path with a drive letter\nor number.'));
     await enter('subst d: /d');
     await enter('subst d: 0:\\');
+    await keys('basic\\x0d');
+    await until(s=>s.endsWith('ready.'));
+    await keys('shell\\x0d');
+    await until(s=>s.endsWith('8:\\>'));
+    assert((await fresh('subst')).includes('11: => 0:\\'),'cartridge alias survives restore');
     const physical = (root + '/build/test-subst-physical.d64').replaceAll('\\', '/');
     fs.writeFileSync('build/test-subst-physical.txt', require('../scripts/petscii')('physical drive\r'));
     execFileSync(tool('vice', 'c1541'), ['-format', 'physical,ss', 'd64', physical,

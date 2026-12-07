@@ -17,6 +17,62 @@
 } while (0)
 #define BANK_POP() bank_leave(__asm { pla; sta accu })
 
+/* Allocator metadata and payloads are always RAM. Copy the only argument
+ * which may point into the caller's ROM before selecting the memory bank. */
+__noinline MemoryBlock *bank_memory_alloc(unsigned int size, const char *name, unsigned char kind);
+__noinline MemoryBlock *memory_alloc(unsigned int size, const char *name, unsigned char kind)
+{
+    char text[17];
+    strncpy(text, name, 16);
+    text[16] = 0;
+    BANK_PUSH(BANK_MEMORY);
+    MemoryBlock *result = bank_memory_alloc(size, text, kind);
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_memory_release(MemoryBlock *block);
+__noinline void memory_release(MemoryBlock *block)
+{
+    BANK_PUSH(BANK_MEMORY);
+    bank_memory_release(block);
+    BANK_POP();
+}
+
+__noinline unsigned int bank_memory_free(void);
+__noinline unsigned int memory_free(void)
+{
+    BANK_PUSH(BANK_MEMORY);
+    unsigned int result = bank_memory_free();
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned int bank_memory_largest(void);
+__noinline unsigned int memory_largest(void)
+{
+    BANK_PUSH(BANK_MEMORY);
+    unsigned int result = bank_memory_largest();
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_memory_shrink(MemoryBlock *block, unsigned int size);
+__noinline void memory_shrink(MemoryBlock *block, unsigned int size)
+{
+    BANK_PUSH(BANK_MEMORY);
+    bank_memory_shrink(block, size);
+    BANK_POP();
+}
+
+__noinline void bank_batch_release(void);
+__noinline void batch_release(void)
+{
+    BANK_PUSH(BANK_MEMORY);
+    bank_batch_release();
+    BANK_POP();
+}
+
 __noinline void bank_batch_reset(void);
 __noinline void batch_reset(void)
 {
@@ -406,7 +462,7 @@ __noinline unsigned char bank_session_run(void);
  * Resident gate: restore the previous bank after the service returns. */
 unsigned char session_run(void)
 {
-    BANK_PUSH(BANK_FILEUTIL);
+    BANK_PUSH(BANK_SESSION);
     unsigned char result = bank_session_run();
     BANK_POP();
     return result;
@@ -416,7 +472,7 @@ unsigned char session_run(void)
  * Resident gate: restore the previous bank after the service returns. */
 unsigned char session_save(void)
 {
-    BANK_PUSH(BANK_FILEUTIL);
+    BANK_PUSH(BANK_SESSION);
     unsigned char result = bank_session_save();
     BANK_POP();
     return result;
@@ -426,7 +482,7 @@ unsigned char session_save(void)
  * Resident gate: restore the previous bank after the service returns. */
 unsigned char session_restore(void)
 {
-    BANK_PUSH(BANK_FILEUTIL);
+    BANK_PUSH(BANK_SESSION);
     unsigned char result = bank_session_restore();
     BANK_POP();
     return result;
@@ -435,7 +491,7 @@ unsigned char session_restore(void)
 /* Install the return wedge and leave the shell for BASIC; this handoff does not return. */
 void session_basic(void)
 {
-    bank_enter(BANK_FILEUTIL);
+    bank_enter(BANK_SESSION);
     bank_session_basic();
 }
 
@@ -1018,7 +1074,7 @@ __noinline unsigned char dirdefaults(const char *s, unsigned char *flags)
 __noinline void bank_showprompt(void);
 __noinline void showprompt(void)
 {
-    BANK_PUSH(BANK_BOOT);
+    BANK_PUSH(BANK_EDITOR);
     bank_showprompt();
     BANK_POP();
 }

@@ -12,10 +12,9 @@ typedef char HistorySessionSize[
     sizeof(History) == SESSION_PROMPT_OFFSET - SESSION_HISTORY_OFFSET ? 1 : -1];
 typedef char SubstSessionSize[
     sizeof(substitutions) == SESSION_FONT_OFFSET - SESSION_SUBST_OFFSET ? 1 : -1];
-/* Session persistence belongs with RUN in the file utility bank. Keeping it
- * out of the startup bank leaves room for hardware probes and configuration. */
-#pragma code(fileutil_code)
-#pragma data(fileutil_data)
+/* Session validation/persistence has its own bank, leaving RUN/TYPE headroom. */
+#pragma code(session_code)
+#pragma data(session_data)
 #include "../build/easyflash/wedge.h"
 
 /* Call the private session service through the shared mailbox; return nonzero on success.
@@ -227,6 +226,33 @@ __noinline unsigned char bank_session_save(void)
     return 1;
 }
 
+/* Check restored alias fields before any alias lookup, device indexing or
+ * mount restoration. Targets may be cartridge drive zero or physical 8..30.
+ * Working paths already have a bounded terminator when this runs. */
+static unsigned char subst_state_valid(void)
+{
+    unsigned char i, j, dev, target, length, c;
+    const char *text;
+    for (i = 0; i < SUBST_COUNT; ++i) {
+        dev = substitutions[i].dev;
+        if (!dev) continue;
+        target = substitutions[i].target;
+        length = substitutions[i].length;
+        if (dev < 8 || dev > 30 || (target && (target < 8 || target > 30)) ||
+            target == dev || length >= PATHSIZE)
+            return 0;
+        for (j = 0; j < i; ++j)
+            if (substitutions[j].dev == dev) return 0;
+        text = working[location_index(dev)];
+        for (j = 0; j < length; ++j)
+            if (!ram_byte(text + j)) return 0;
+        c = ram_byte(text + length);
+        if (length && c && c != 0x5c)
+            return 0;
+    }
+    return 1;
+}
+
 /* Restore the exact saved session, validate field bounds, and rebuild display state.
  * Return nonzero on success, or zero for an invalid token or unreadable session. */
 __noinline unsigned char bank_session_restore(void)
@@ -273,6 +299,7 @@ __noinline unsigned char bank_session_restore(void)
         history.text[i][LINE - 1] = 0;
     for (i = 0; i < LOCATIONCOUNT; ++i)
         working[i][PATHSIZE - 1] = 0;
+    if (!subst_state_valid()) return 0;
     nav_invalidate();
     mount_hostdir[127] = 0;
     mount_restore();

@@ -526,8 +526,8 @@ const char *drivename(unsigned char dev)
 #pragma bss(bss)
 
 /* Expand the configured dollar codes and display the command prompt. */
-#pragma code(boot_code)
-#pragma data(boot_data)
+#pragma code(editor_code)
+#pragma data(editor_data)
 __noinline void bank_showprompt(void)
 {
     const char *s = prompttext;
@@ -842,7 +842,7 @@ __noinline void bank_memcmd(void)
     unsigned long reserved;
     unsigned char width;
     unsigned int shell = WORKSPACE_START - 0x0801U + 0xa000U - WORKSPACE_END +
-        EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History) + 256U;
+        EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History) + 256U + CART_CACHE_SIZE;
     unsigned int used = WORKSPACE_SIZE - freememory();
     if (argc > 2 || (argc == 2 && stricmp(args[1], "/C"))) {
         error(SYSOUT_INVALID_PARAM);

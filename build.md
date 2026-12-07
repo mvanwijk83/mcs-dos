@@ -75,6 +75,12 @@ EasyAPI checksum is pinned because its workspace is outside that listing.
 regions. The build warns when resident RAM, a command bank or the dynamic C
 stack has less than 256 bytes of headroom.
 
+`build/easyflash/report.md` presents those budgets alongside per-bank usage and
+the largest resident BSS objects. The flash read cache has a reserved 64-byte
+region at $C6C0–$C6FF; EasyAPI's $0400–$06FF routines remain live after setup.
+Shared shell buffer ownership and lifetimes are documented beside the globals
+in `src/core.h`.
+
 For a local build without the Ultimate upload, run `node scripts/build-easyflash.js`.
 
 Tbe build script also includes an automatic upload to any C64 Ultimate on the

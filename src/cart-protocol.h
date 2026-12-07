@@ -15,6 +15,9 @@
 #define CART_TEXT ((char *)0x0808)
 #define CART_TRANSFER_MAX 120
 #define CART_CHANNEL_COUNT 6
+/* Private driver read cache, disjoint from command scratch and its C stack. */
+#define CART_CACHE_ADDRESS 0xc6c0
+#define CART_CACHE_SIZE 64
 
 /* These values are also used by the low-RAM assembly bridges. Preserve their
  * numeric values when extending the protocol. Zero error means success. */

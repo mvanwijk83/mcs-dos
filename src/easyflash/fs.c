@@ -11,6 +11,11 @@
 #pragma stacksize(256)
 #pragma heapsize(0)
 #define H ((volatile unsigned char *)0x07f0)
+/* EasyAPI continues executing its $0400-$06ff image after initialization.
+ * Cache storage is explicitly reserved below this driver's stack instead.
+ * Never retain validity across dispatch entries or writes to the same block. */
+#define FLASH_BUFFER ((const volatile unsigned char *)CART_CACHE_ADDRESS)
+static unsigned char read_bank, read_page, read_offset;
 void dispatch(void);
 extern void StackEnd;
 __asm startup {
@@ -24,9 +29,15 @@ __asm startup {
 
 /* Invoke a resident flash bridge routine without exposing driver RAM to the shell.
  *
- * op: 0=read byte, 1=program byte, 2=erase sector, 3=initialize EasyAPI. */
+ * op: 0=read byte, 1=program byte, 2=erase sector, 3=initialize EasyAPI,
+ * 4=read an aligned 64-byte flash block into the private cache. */
 static void hal(unsigned char op)
 {
+    /* A write to another chip/page cannot invalidate a cached compaction
+     * source. Writes to its own page, erases and installer copies must. */
+    if ((op == 1 && read_bank == H[0] && read_page == H[2] &&
+         read_offset == (H[1] & ~(CART_CACHE_SIZE - 1))) || op == 2 || op == 3)
+        read_bank = 255;
     switch (op) {
     case 0:
         __asm { jsr 0x0883 }
@@ -37,9 +48,53 @@ static void hal(unsigned char op)
     case 2:
         __asm { jsr 0x0889 }
         break;
+    case 4:
+        __asm { jsr 0x088f }
+        break;
     default:
         __asm { jsr 0x088c }
         break;
+    }
+}
+
+/* The low-RAM bridge returns to bank 4 before any C code reads this buffer.
+ * offset selects a byte in the requested CPU page, regardless of ROML/ROMH. */
+static const volatile unsigned char *flashblock(unsigned char bank, unsigned char page,
+                                               unsigned char offset)
+{
+    unsigned char first = offset & ~(CART_CACHE_SIZE - 1);
+    if (read_bank != bank || read_page != page || read_offset != first) {
+        H[0] = read_bank = bank;
+        H[1] = read_offset = first;
+        H[2] = read_page = page;
+        hal(4);
+    }
+    return FLASH_BUFFER;
+}
+
+static unsigned char flashbyte(unsigned char bank, unsigned char page, unsigned char offset)
+{
+    return flashblock(bank, page, offset)[offset & (CART_CACHE_SIZE - 1)];
+}
+
+/* Copy a bounded sector range, decoding the bank/page once per span rather
+ * than once per byte. A span never wraps the cache or its ROM bank. */
+static void flashread(unsigned char firstbank, unsigned char chip, unsigned int at,
+                      void *destination, unsigned int size)
+{
+    unsigned char *dst = destination, offset, count;
+    unsigned int take;
+    while (size) {
+        offset = at & (CART_CACHE_SIZE - 1);
+        take = CART_CACHE_SIZE - offset;
+        if (take > size) take = size;
+        flashblock(firstbank + (at >> 13), chip + ((at >> 8) & 31), (unsigned char)at);
+        count = take;
+        do {
+            *dst++ = FLASH_BUFFER[offset++];
+        } while (--count);
+        at += take;
+        size -= take;
     }
 }
 
@@ -440,6 +495,7 @@ void dispatch(void)
 {
     unsigned char op = CART_MAILBOX[0], f = CART_MAILBOX[1], n = CART_MAILBOX[3], i, j;
     Channel *c;
+    read_bank = 255;
     if (op == CART_INIT) {
         hal(3);
         if (H[4]) {
@@ -530,8 +586,8 @@ void dispatch(void)
                 } else {
                     if (n > c->len - c->pos)
                         n = c->len - c->pos;
-                    for (i = 0; i < n; ++i)
-                        CART_TEXT[i] = get(c->side, c->off + c->pos++);
+                    flashread(56, c->side ? 0xa0 : 0x80, c->off + c->pos, CART_TEXT, n);
+                    c->pos += n;
                 }
                 CART_MAILBOX[3] = n;
             } else if (op == CART_WRITE) {

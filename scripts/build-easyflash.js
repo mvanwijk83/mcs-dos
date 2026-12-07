@@ -72,6 +72,9 @@ const region=name=>{
 };
 const hiddenState=region('hidden_state'),commandScratch=region('command_scratch');
 const rawScratch=region('raw_scratch');
+const flashCache=region('flash_cache');
+if(flashCache.start!==0xc6c0||flashCache.end!==0xc700||commandScratch.end>flashCache.start)
+ throw Error('Flash cache overlaps command scratch or filesystem stack');
 if(rawScratch.start!==0xe440||rawScratch.end>0xe540)throw Error('Raw-read scratch overlaps display/font RAM');
 if(workspaceEnd<=workspaceStart||workspaceEnd>0xa000)throw Error('Invalid user space bounds');
 if(hiddenState.start!==0xa000||hiddenState.end>0xc000||hiddenState.end-hiddenState.start!==hiddenStateBytes)throw Error('Hidden state layout mismatch');
@@ -82,7 +85,7 @@ const code=map.match(/^([\da-f]+) - ([\da-f]+) : DATA, code/m);
 // Filesystem calls temporarily expose ROML too; resident services must be
 // below $8000 even though persistent data may extend through $9FFF.
 if(!code||parseInt(code[2],16)>0x8000)throw Error('Resident code overlaps filesystem ROML');
-const commandBanks=['edit','fileutil','filemgmt','disk','boot','storage','nav','transfer','volume','host','hostdir','mount','ultdir','softiec','nativedir','fatdir','clock','locale','timestamp','batch','expand','call','overwrite','editor'].map((name,i)=>{
+const commandBanks=['edit','fileutil','filemgmt','disk','boot','storage','nav','transfer','volume','host','hostdir','mount','ultdir','softiec','nativedir','fatdir','clock','locale','timestamp','batch','expand','call','overwrite','editor','session','memory'].map((name,i)=>{
  const sections=[...map.matchAll(new RegExp(`^([\\da-f]+) - ([\\da-f]+) : DATA, ${name}_(?:code|data)$`,'gm'))]
   .map(m=>[parseInt(m[1],16),parseInt(m[2],16)]).filter(([a,b])=>b>a);
  if(!sections.length||sections.some(([a,b])=>a<0xa000||b>0xc000))throw Error('Command bank overflow: '+name);
@@ -168,19 +171,21 @@ for(let bank=0;bank<64;bank++)if(bank<=Math.max(...commandBanks.map(b=>b.bank))|
 fs.writeFileSync(`${out}/MCS-DOS.crt`,Buffer.concat(packets));
 fs.writeFileSync(`${out}/SHA256SUMS.txt`,require('crypto').createHash('sha256').update(Buffer.concat(packets)).digest('hex')+'  MCS-DOS.crt\n');
 const bssEnd=parseInt(bss[1],16),residentBytes=workspaceStart-0x0801+0xa000-workspaceEnd+
- (commandScratch.end-commandScratch.start)+hiddenStateBytes+1440+256;
+ (commandScratch.end-commandScratch.start)+hiddenStateBytes+1440+256+(flashCache.end-flashCache.start);
 const dynamicStack=map.match(/^([\da-f]+) - ([\da-f]+) : STACK, stack$/m);
 if(!dynamicStack)throw Error('Missing dynamic shell stack');
 const stack={start:parseInt(dynamicStack[1],16),end:parseInt(dynamicStack[2],16)};
 for(const [name,free] of [['resident RAM',workspaceStart-bssEnd],['dynamic C stack',stack.end-stack.start],
  ...commandBanks.map(b=>['bank '+b.name,b.free])])
  if(free<256)console.warn(`Low headroom: ${name}: ${free} bytes`);
-fs.writeFileSync(`${out}/layout.json`,JSON.stringify({buildNumber,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
+const layout={buildNumber,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
  executableBytes,commandBanks,residentBytes,bssEnd,workspace:{start:workspaceStart,end:workspaceEnd},
- hiddenState,commandScratch,hiddenStateBytes,driverZp,stack,rawScratch:region('raw_scratch'),romWindow:{start:0xa000,end:0xc000},
+ hiddenState,commandScratch,hiddenStateBytes,driverZp,stack,flashCache,rawScratch:region('raw_scratch'),romWindow:{start:0xa000,end:0xc000},
  wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
  freeRam:workspaceEnd-workspaceStart,freeRanges:[[workspaceStart,workspaceEnd]],
- helpBank:10,helpBytes:help.length,filesystemVersion:4,used,fileBytes,available},null,2));
+ helpBank:10,helpBytes:help.length,filesystemVersion:4,used,fileBytes,available};
+fs.writeFileSync(`${out}/layout.json`,JSON.stringify(layout,null,2));
+fs.writeFileSync(`${out}/report.md`,require('./build-report')(map,layout));
 fs.appendFileSync(countFile, '\n');
 console.log(`Built ${out}/MCS-DOS.crt (build ${buildNumber})`);
 

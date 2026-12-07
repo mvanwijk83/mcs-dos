@@ -381,7 +381,8 @@ function diskFile(file, name) {
         await command('bank ram');
         // Guard unused tails without overwriting live state introduced in 2.2.
         await command(`f ${layout.hiddenState.end.toString(16)} bfff ea`);
-        await command(`f ${layout.commandScratch.end.toString(16)} c6ff cd`);
+        // The old tail below $c700 is now the driver's explicit flash cache.
+        assert(layout.commandScratch.end<=layout.flashCache.start);
         const bssEnd = layout.bssEnd;
         if (bssEnd <= 0x8000)
             await command('f 8000 9fff ab');
@@ -623,9 +624,6 @@ async function bankChecks() {
     await command('bank ram');
     assert((await memory(layout.hiddenState.end, 0xbfff)).every(b => b === 0xea),
         'commands never copied to unused RAM beneath ROM');
-    assert(
-        (await memory(layout.commandScratch.end, 0xc6ff)).every(b => b === 0xcd),
-        'unused command scratch tail remains untouched');
     await command('bank cpu');
     console.log('PASS ROM execution, restored bank, and free RAM guards');
 }

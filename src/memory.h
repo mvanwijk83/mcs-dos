@@ -39,6 +39,7 @@ void working_set(unsigned char dev, const char *src);
 void working_clear(unsigned char dev);
 
 #ifdef MCS_DEFINE_LAYOUT
+#include "cart-protocol.h"
 #pragma section(startup, 0)
 #pragma region(startup, 0x0801, 0x0880, , , {startup})
 /* The bridge copy is at most 255 bytes from $0880; reserve its unused tail
@@ -57,6 +58,8 @@ __export const unsigned char cartridge_link_stub = 0;
 #pragma region(resident, 0x0a00, 0x8000, , , {code, data, bss, heap})
 #pragma section(command_scratch, 0, , , bss)
 #pragma region(command_scratch, 0xc300, 0xc6c0, , , {command_scratch})
+#pragma section(flash_cache, 0, , , bss)
+#pragma region(flash_cache, CART_CACHE_ADDRESS, CART_CACHE_ADDRESS + CART_CACHE_SIZE, , , {flash_cache})
 #pragma section(hidden_state, 0, , , bss)
 #pragma region(hidden_state, 0xa000, 0xb13f, , , {hidden_state})
 /* The shell writes through KERNAL ROM and maps it out only for history reads. */

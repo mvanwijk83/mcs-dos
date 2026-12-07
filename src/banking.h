@@ -25,6 +25,8 @@
 #define BANK_CALL 28
 #define BANK_OVERWRITE 29
 #define BANK_EDITOR 30
+#define BANK_SESSION 31
+#define BANK_MEMORY 32
 #define BANK_NONE 255
 /* Shared with the low-RAM filesystem bridge. Hardware bank registers cannot
  * be read back. This byte describes the caller's mapping, even during I/O. */

@@ -28,7 +28,9 @@ function hiddenReads(listing, map, layout) {
     const reads = new Set(['LDA','LDX','LDY','CMP','CPX','CPY','ADC','SBC','AND','ORA','EOR','BIT',
         'INC','DEC','ASL','LSR','ROL','ROR']);
     const hits = [];
-    for (const ins of instructions(listing)) {
+    const code = instructions(listing);
+    for (let index = 0; index < code.length; ++index) {
+        const ins = code[index];
         if (!banks.has(ins.bank) || !reads.has(ins.op)) continue;
         const operand = ins.operand.match(/^\$([\da-f]{4})(?:,[xy])?(?:\s|$)/);
         if (!operand) continue;
@@ -37,6 +39,22 @@ function hiddenReads(listing, map, layout) {
         const section = banks.get(ins.bank) + '_data';
         const own = objects.filter(o => o.section === section || o.section === banks.get(ins.bank) + '_code');
         if (own.some(o => o.start <= address && address < o.end)) continue;
+        // memcpy can become LDX #count; LDA table-1,X; ...; DEX; BNE.
+        // Prove X is in 1..count; the base operand itself is never read.
+        if (ins.bytes[0] === 0xbd) {
+            let start = index;
+            while (start > 0 && index-start < 6 && code[start].bytes[0] !== 0xa2) --start;
+            let stop = index;
+            while (stop < code.length && stop-index < 8 && code[stop].op !== 'DEX') ++stop;
+            const first = code[start], dex = code[stop], branch = code[stop+1];
+            const count = first?.bytes[1];
+            if (first?.bytes[0] === 0xa2 && count > 0 && first.name === ins.name &&
+                dex?.op === 'DEX' && branch?.bytes[0] === 0xd0 &&
+                branch.pc+2+(branch.bytes[1]<<24>>24) === code[start+1].pc &&
+                code.slice(start+1,stop).every(x => x.name === ins.name &&
+                    !['LDX','INX','DEX','TAX','TSX','JSR','JMP','RTS','RTI','BRK'].includes(x.op) && !x.op.startsWith('B')) &&
+                own.some(o => o.start === address+1 && address+count < o.end)) continue;
+        }
         // Oscar64 folds days[month-1] into (days-1),X after month was checked
         // in 1..12. Scope this exception to the function, opcode and table.
         if (ins.name === 'bank_datetime_valid' && ins.bytes[0] === 0xbd &&

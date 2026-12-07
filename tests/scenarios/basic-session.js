@@ -231,6 +231,25 @@ module.exports =
     assert.equal((await variable('envused', 2)).readUInt16LE(), 0);
     console.log('PASS corrupted payload rejected before restoration');
 
+    // CRC is necessary but does not validate field semantics. Re-sign malformed
+    // alias records and their exact wedge token to exercise shell-side bounds.
+    for (const fields of [[1,8,0],[11,0,128]]) {
+        await basic();
+        const saved = await memory(0xc1e2,0xc1e6);
+        bytes = await detach();
+        const offset = saved[0]*8192;
+        fields.forEach((v,i)=>{bytes[offset+16+5680+i]=v;});
+        const crc = require('../easyflash-image').crc(bytes.subarray(offset+16,offset+16+7743));
+        bytes.writeUInt16LE(crc,offset+8);
+        journal(crt,bytes);
+        await attach();
+        await command('> c1e5 '+(crc&255).toString(16)+' '+(crc>>8).toString(16));
+        s=await resume('0:\\>');
+        assert(s.includes('Using defaults.'),s);
+        assert((await variable('substitutions',15)).every(v=>v===0),'invalid aliases discarded before default startup');
+    }
+    console.log('PASS CRC-valid malformed substitutions rejected and navigation reset');
+
     await command(`attach "${disk}" 8`);
     await command('reset 1');
     await command('x');

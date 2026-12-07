@@ -14,6 +14,7 @@ const access = memory.slice(memory.indexOf('__noinline void ram_read'), memory.i
 const mapping = fs.readFileSync('src/banking.c', 'utf8').replace('#include "banking.h"', '');
 fs.writeFileSync('build/test-banking.c', `
 #include "../src/banking.h"
+#include "../src/memory.h"
 #include <string.h>
 #define PATHSIZE 128
 #define SYSOUT_PATH_TOO_LONG "Path too long"
@@ -44,6 +45,11 @@ __noinline int bank_openwrite(const Path *p, unsigned char type);
 __noinline int bank_deletable(const Path *p);
 __noinline int bank_output_append(void);
 __noinline int bank_makedisk_title(const char *label, const char *id, ImageLabel *title);
+__noinline MemoryBlock *bank_memory_alloc(unsigned int size,const char *name,unsigned char kind);
+__noinline void bank_memory_release(MemoryBlock *block);
+static MemoryBlock allocation;
+${gate('memory_alloc')}
+${gate('memory_release')}
 ${gate('editcmd')}
 ${gate('editspace')}
 ${gate('imagekind')}
@@ -60,6 +66,15 @@ ${gate('output_append')}
 ${gate('makedisk_title')}
 __noinline unsigned char irq(void) {
     return __asm { php; pla; and #4; sta accu };
+}
+__noinline MemoryBlock *bank_memory_alloc(unsigned int size,const char *name,unsigned char kind) {
+    if(BANK_CURRENT!=BANK_MEMORY||size!=4096||kind!=MEMORY_TEMP||name==text||strcmp(name,text))failed=45;
+    allocation.bytes=size;allocation.kind=kind;
+    if(imagekind(text)!=237||BANK_CURRENT!=BANK_MEMORY)failed=46;
+    return &allocation;
+}
+__noinline void bank_memory_release(MemoryBlock *block) {
+    if(BANK_CURRENT!=BANK_MEMORY||block!=&allocation||block->bytes!=4096)failed=47;
 }
 __noinline unsigned char cpu_sp(void) {
     return __asm { tsx; stx accu };
@@ -143,6 +158,8 @@ int main(void) {
             sp = cpu_sp();
             for (k = 0; k < 100; ++k) editcmd();
             p.dev = 29;
+            if(memory_alloc(4096,text,MEMORY_TEMP)!=&allocation)return 48;
+            memory_release(&allocation);
             for (writeanswer = 0; writeanswer < 3; ++writeanswer)
                 if (editspace(&p,9348) != (int)writeanswer - 1) return 44;
             writeanswer = 0;

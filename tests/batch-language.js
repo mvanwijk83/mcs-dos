@@ -46,7 +46,7 @@ static char env[33], keys[128];
 static unsigned char keypos;
 static unsigned char optionalheader,argc,argquoted[MAXARGS],rawparse[(LINE+MAXARGS+7)/8];
 static char parsebuf[LINE+MAXARGS],*args[MAXARGS];
-static unsigned char probe_host,probe_fail,probe_header;
+static unsigned char probe_host,probe_fail,probe_header,scriptdev=8;
 static unsigned int probe_pos,probe_total=4,probe_opened,probe_closed;
 static unsigned char clockgood, clockreads;
 static unsigned char stopbeep, stoplist;
@@ -72,7 +72,7 @@ void time_format(const DateTime *dt,char *out) {strcpy(out,"TIME");}
 void filename(const char *s,char *d);
 static unsigned char path(const char *s,Path *p) {
     if(probe_fail==1){error("Bad path");return 0;}
-    const char *slash=strrchr(s,92);p->dev=p->logical=8;p->dir[0]=0;
+    const char *slash=strrchr(s,92);p->dev=p->logical=scriptdev;p->dir[0]=0;
     strcpy(p->name,slash?slash+1:s);return 1;
 }
 static unsigned char host_device(unsigned char d) {return probe_host;}
@@ -140,7 +140,7 @@ static unsigned char run(const char *script) {
     return !*diagnostic;
 }
 static int call_run(const char *script){
-    memory_reset();scripts[0].name="ROOT.BAT";scripts[0].source=script;filename("ROOT.BAT",p1.name);p1.dev=8;p1.dir[0]=0;
+    memory_reset();scripts[0].name="ROOT.BAT";scripts[0].source=script;filename("ROOT.BAT",p1.name);p1.dev=scriptdev=0;p1.dir[0]=0;
     batching=batchdepth=batchstop=aborted=0;echoon=0;fileopens=yields=0;output[0]=diagnostic[0]=0;
     strcpy(line,"ROOT.BAT ORIGINAL");runbatch();batch_parameters(1);
     while(batching||batchdepth){

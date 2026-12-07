@@ -370,11 +370,10 @@ static void copy_console(const char *destination)
         return;
     }
     if (!out) {
-        if (p2.dev && found >= 0 && (!bank_deletable(&p2) || !bank_scratch(&p2)))
+        /* Short console input deserves the same staging as spilled input. */
+        out = console_spill(found >= 0);
+        if (!out)
             return;
-        if (!bank_openwrite(&p2, CBM_T_SEQ))
-            return;
-        out = &p2;
     }
     if (used && channel_write(3, workspace, used) != (int)used)
         goto write_failed;
@@ -720,7 +719,7 @@ __noinline void bank_concatcmd(void)
 {
     unsigned char len, first = 1;
     char *source = args[1], *next;
-    char request[41];
+    char request[41], original[17];
     if (!path(args[2], &p1) || !transfer_parent(&p1))
         return;
     if (!p1.name[0] || strpbrk(p1.name, "*?=@")) {
@@ -759,10 +758,16 @@ __noinline void bank_concatcmd(void)
         first = 0;
         source = next;
     } while (source);
-    if (!bank_preparewrite(&p1)) return;
     if (p1.dev) {
-        if (!command(p1.dev, request)) return;
+        if (!stagewrite(&p1, original)) return;
+        /* Staging names never exceed the original destination's length. */
+        next = strchr(request, '=');
+        len = strlen(p1.name);
+        memmove(request + 3 + len, next, strlen(next) + 1);
+        memcpy(request + 3, p1.name, len);
+        if (!finishwrite(&p1, original, command(p1.dev, request))) return;
     } else {
+        if (!bank_preparewrite(&p1)) return;
         cachevalid = 0;
         if (cart_concat(request)) {
             error(SYSOUT_CRT_OP_FAILED);
@@ -930,10 +935,8 @@ static int write_target(const Path *p)
     return i;
 }
 
-/* Validate a destination and ask before replacement; disks scratch the old file first.
- *
- * p: Exact destination path; return nonzero when writing may proceed. */
-__noinline int bank_preparewrite(const Path *p)
+/* Validate and approve without deleting the original. */
+__noinline int bank_approvewrite(const Path *p)
 {
     int i = write_target(p);
     if (i == -2)
@@ -943,10 +946,21 @@ __noinline int bank_preparewrite(const Path *p)
             return 0;
         if (editprompt)
             editsaving();
-        if (p->dev && !bank_scratch(p))
+        if (!bank_deletable(p))
             return 0;
     }
-    return 1;
+    return i >= 0 ? 2 : 1;
+}
+
+/* Legacy DOS operations (REN/concatenation) still require an absent target.
+ *
+ * p: Exact destination path; return nonzero when writing may proceed. */
+__noinline int bank_preparewrite(const Path *p)
+{
+    int approved = bank_approvewrite(p);
+    if (approved == 2 && p->dev)
+        return bank_scratch(p);
+    return approved != 0;
 }
 
 /* Reuse metadata already obtained during this operation.

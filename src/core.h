@@ -39,7 +39,7 @@ extern unsigned char batchstop;
 #define ENVSIZE 256
 #define KEYBUFSIZE 256
 #define FUNCTIONKEYS 7
-#define VERSION "2.2"
+#define VERSION "2.21"
 #include "sysout.h"
 
 #define MAXFILES 296
@@ -223,6 +223,12 @@ unsigned char match(const char *p, const char *s);
 const char *typename(unsigned char t);
 unsigned char scratch(const Path *p);
 int preparewrite(const Path *p);
+/* Approval without deletion: 0=cancel/error, 1=new file, 2=replacement. */
+int approvewrite(const Path *p);
+/* Disk writers use a spare name until close succeeds. Both calls restore the
+ * original path on failure; finishwrite must follow every successful stagewrite. */
+int stagewrite(Path *p, char *original);
+int finishwrite(Path *p, const char *original, unsigned char ok);
 unsigned char openreadtype(const Path *p, unsigned char lfn, unsigned char type);
 unsigned char openread(const Path *p, unsigned char lfn);
 int openwrite(const Path *p, unsigned char type);

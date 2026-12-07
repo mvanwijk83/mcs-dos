@@ -56,12 +56,15 @@ static int editpath(const char *s){strcpy(p1.name,s);return 1;}
 static int editspace(const void *p,unsigned int bytes){
     ++probes;measured=bytes;return fullnew&&!strcmp(p1.name,"OTHER")?0:space;
 }
-static int preparewrite(const void *p){
+static int stagewrite(void *p,char *original){
+    original[0]=0;
     ++attempts;
     if(failure==4&&attempts==1){errorlevel=1;return 0;}
     if(failure==5&&attempts<=declines)return 0;
     return 1;
 }
+static int finishwrite(void *p,const char *original,unsigned char ok){return ok;}
+static void channel_abort(unsigned char f){channel_close(f);}
 static int openwrite(const void *p,unsigned char t){
     ++opens;writepos=0;
     if(failure==1&&attempts==1){errorlevel=1;return 0;}

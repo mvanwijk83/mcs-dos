@@ -3,6 +3,9 @@
 #pragma section(startup, 0)
 #pragma region(startup, 0x0880, 0x0a00, , , {startup})
 #pragma optimize(noasm)
+#ifndef DRIVER_ZP_END
+#error Build the filesystem first and supply its checked zero-page bound
+#endif
 __asm startup {
  jmp dispatch
  jmp read
@@ -18,7 +21,7 @@ save:
  lda 0,x
  pha
  inx
- cpx #0x90
+ cpx #DRIVER_ZP_END+1
  bne save
  lda #0
  sta 0x23
@@ -44,7 +47,7 @@ unbanked:
  lda #0x36
  sta 1
 registers:
- ldx #0x8f
+ ldx #DRIVER_ZP_END
 restore:
  pla
  sta 0,x

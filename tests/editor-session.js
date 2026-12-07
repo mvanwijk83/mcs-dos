@@ -198,6 +198,7 @@ require('./shell')('editor-session', async session => {
     assert.deepEqual(entries.get('WIDE.SEQ').data, encoded(wide + '\rnext\r\r tail '));
     assert.deepEqual(entries.get('RENAMED.SEQ').data, encoded('xaved document'));
     assert(!entries.has('CON') && !entries.has('PRN') && !entries.has('NUL'));
+    console.log('PASS editor theme, scrolling, save/reload and reserved-name protection');
     // Fill the disposable disk to exercise the real drive's capacity footer.
     const image = fs.readFileSync(session.disk), bam = 17 * 21 * 256;
     let free = 0;
@@ -234,6 +235,7 @@ require('./shell')('editor-session', async session => {
     assert(!files(session.disk).has('NOFIT.SEQ'));
     assert.deepEqual(files(session.disk).get('LONG.SEQ').data, entries.get('LONG.SEQ').data,
         'preflight refusal must not scratch or partially overwrite the original');
+    console.log('PASS editor disk-full continuation preserves the original');
     execFileSync(tool('vice', 'c1541'), ['-attach', session.disk, '-delete', 'filler'],
         {stdio: 'pipe', windowsHide: true});
     await keys('\\x03y', 1800);
@@ -247,10 +249,13 @@ require('./shell')('editor-session', async session => {
     for (let i = 159; i < 165; ++i) lines[i] = 'z'.repeat(40);
     assert.deepEqual(files(session.disk).get('LONG.SEQ').data, encoded(lines.join('\r') + '\r'));
     await command('attach "' + session.disk + '" 8');
-    await keys('edit quit.seq\\x0d', 1800);
+    // Start with an untitled buffer: this case tests failed-save Quit, not
+    // directory loading while the reinserted drive is becoming ready.
+    await keys('edit\\x0d', 1800);
     await keys('unsaved');
     await command('detach 8');
     await keys('\\x03y', 1800);
+    await keys('quit.seq\\x0d');
     await session.until(s => s.includes('Write failure. (R)etry or (Q)uit?'));
     await keys('q');
     await session.until(s => s.endsWith('8:\\>'));

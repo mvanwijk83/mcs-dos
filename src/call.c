@@ -15,13 +15,14 @@ static char *image_text(MemoryBlock *block)
     return (char *)(image + 1) + image->dirlength;
 }
 
-static int evict_idle(void)
+static int evict_idle(unsigned char disks)
 {
     MemoryBlock *block = memory_blocks, *next;
     int found = 0;
     while (block) {
         next = block->next;
-        if (block->kind == MEMORY_BATCH && !image_data(block)->refs) {
+        if (block->kind == MEMORY_BATCH && !image_data(block)->refs &&
+            (!disks || image_data(block)->dev)) {
             memory_release(block);
             found = 1;
         }
@@ -32,13 +33,16 @@ static int evict_idle(void)
 
 __noinline void bank_batch_cache_clear(void)
 {
-    evict_idle();
+    evict_idle(0);
 }
 
 static MemoryBlock *find_image(void)
 {
     MemoryBlock *block;
     BatchImage *image;
+    /* Removable media can change without a DOS status or a different disk ID.
+     * Reopen idle disk scripts; live CALL/recursive images remain snapshots. */
+    if (p1.dev) evict_idle(1);
     for (block = memory_blocks; block; block = block->next) {
         if (block->kind != MEMORY_BATCH) continue;
         image = image_data(block);
@@ -62,7 +66,7 @@ static MemoryBlock *load_image(void)
     for (;;) {
         capacity = memory_largest();
         if (capacity <= prefix) {
-            if (evict_idle()) continue;
+            if (evict_idle(0)) continue;
             error(SYSOUT_OUT_OF_MEMORY);
             return (MemoryBlock *)0;
         }
@@ -86,7 +90,7 @@ static MemoryBlock *load_image(void)
         channel_close(2);
         if (n < 0 || extra) {
             memory_release(block);
-            if (n >= 0 && extra > 0 && evict_idle()) continue;
+            if (n >= 0 && extra > 0 && evict_idle(0)) continue;
             error(n < 0 || extra < 0 ? SYS_BATCH_TOO_LARGE_OR_UNREADABLE : SYSOUT_OUT_OF_MEMORY);
             return (MemoryBlock *)0;
         }
@@ -153,7 +157,7 @@ static MemoryBlock *save_caller(void)
     size = sizeof(BatchSaved) + arglength + textlength + rawlength +
         depth * sizeof(BatchFrame) + (loop ? sizeof(BatchLoop) : 0);
     block = memory_alloc(size, SYSOUT_CALL_STATE, MEMORY_CONTEXT);
-    if (!block && evict_idle()) block = memory_alloc(size, SYSOUT_CALL_STATE, MEMORY_CONTEXT);
+    if (!block && evict_idle(0)) block = memory_alloc(size, SYSOUT_CALL_STATE, MEMORY_CONTEXT);
     if (!block) { error(SYSOUT_OUT_OF_MEMORY); return (MemoryBlock *)0; }
     saved = (BatchSaved *)memory_start(block);
     saved->previous = batch_calls;

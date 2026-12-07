@@ -37,7 +37,7 @@ void batch_reset(void){batchdepth=0;memset(batchloops,0,sizeof(batchloops));mems
 void batch_parameters(unsigned char implicit){strcpy(batchargs,args[1]);memset(batchparam,127,10);batchparam[0]=0;}
 ${memory}
 ${call}
-static void reset(unsigned int size){memory_reset();batching=batchdepth=errors=opened=closed=failread=failopen=0;echoon=1;batchpos=99;available=size;strcpy(p1.name,"TEST.BAT");p1.dev=8;p1.dir[0]=0;argc=2;}
+static void reset(unsigned int size){memory_reset();batching=batchdepth=errors=opened=closed=failread=failopen=0;echoon=1;batchpos=99;available=size;strcpy(p1.name,"TEST.BAT");p1.dev=0;p1.dir[0]=0;argc=2;}
 static void invoke(const char *name){args[1]=(char *)name;callcmd();}
 static unsigned int images(void){MemoryBlock *b;unsigned int n=0;for(b=memory_blocks;b;b=b->next)if(b->kind==MEMORY_BATCH)++n;return n;}
 #define CHECK(n,c) if(!(c)){printf("FAIL %u free=%u err=%s\\n",n,memory_free(),errors?message:"");return n;}
@@ -104,7 +104,7 @@ int main(void){
     reset(100);runbatch();available=10;strcpy(p1.dir,"ONE");invoke("CHILD.BAT");target=batch_image;CHECK(34,batch_return());
     strcpy(p1.dir,"TWO");invoke("CHILD.BAT");CHECK(35,batch_image!=target&&batch_return());
     strcpy(p1.dir,"ONE");p1.dev=9;invoke("CHILD.BAT");CHECK(36,batch_image!=target&&batch_return());
-    p1.dev=8;invoke("CHILD.BAT");CHECK(37,batch_image==target&&opened==4&&batch_return());
+    p1.dev=0;invoke("CHILD.BAT");CHECK(37,batch_image==target&&opened==4&&batch_return());
     batch_cache_clear();CHECK(38,images()==1&&image_data(batch_image)->refs==1);batch_release();
     reset(100);a=memory_alloc(2000,"NATIVE",MEMORY_NATIVE);runbatch();CHECK(39,batching&&memory_start(a)==WORKSPACE_START&&images()==1);
     batch_release();CHECK(40,memory_free()==WORKSPACE_SIZE-2025);memory_release(a);
@@ -133,7 +133,13 @@ int main(void){
     CHECK(57,batch_image==root&&batchpos==73&&batchdepth==1&&batchloops[0].active&&image_data(root)->refs==1&&memory_free()==free);
     failread=0;available=WORKSPACE_SIZE;CHECK(58,!runbatch());
     CHECK(59,batch_image==root&&batchpos==73&&batchdepth==1&&batchloops[0].active&&image_data(root)->refs==1&&memory_free()==free);batch_release();
-    puts("PASS dynamic descriptors, exact capacity, rollback, compact snapshots, cache reuse/eviction and memory-limited recursion");return 0;
+    // Disk IDs/paths can be identical after a physical swap. Idle disk images
+    // are reloaded, while the parent and recursive CALLs keep their snapshots.
+    reset(100);p1.dev=8;runbatch();root=batch_image;available=10;invoke("CHILD.BAT");CHECK(60,batch_return());
+    available=20;invoke("CHILD.BAT");CHECK(61,opened==3&&batchlen==20&&images()==2&&image_data(root)->refs==1);
+    CHECK(62,batch_return());invoke("TEST.BAT");CHECK(63,opened==3&&batch_image==root&&image_data(root)->refs==2);
+    CHECK(64,batch_return());batch_release();
+    puts("PASS dynamic descriptors, exact capacity, rollback, compact snapshots, disk cache invalidation and memory-limited recursion");return 0;
 }
 `;
 fs.writeFileSync('build/test-batch-loading.c',code);

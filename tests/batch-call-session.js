@@ -61,9 +61,9 @@ require('./shell')('batch-call',async({disk,command,enter,keys,until,memory})=>{
  for(const expected of ['AGAIN','ALIAS']){
   await keys('\\x20');text=await until(s=>s.includes('CHILD-PAUSED-'+expected));
   if(expected==='AGAIN')assert(text.includes('PARENT=ORIGINAL,')&&!text.includes('BAD-STATUS'),text);
-  a=await allocations();assert.equal(a.filter(b=>b.kind===1).length,2);assert.equal(a.find(b=>b.name.toUpperCase()==='CHILD.BAT').record,first,'repeated/aliased source must be shared');
+   a=await allocations();assert.equal(a.filter(b=>b.kind===1).length,2);assert(a.find(b=>b.name.toUpperCase()==='CHILD.BAT'),'repeated/aliased disk source must execute');
  }
- console.log('PASS repeated and SUBST-aliased CALL source sharing');
+ console.log('PASS repeated and SUBST-aliased CALL execution');
  await keys('\\x20');await until(s=>s.includes('PARENT-PAUSED'));
  a=await allocations();assert.equal(a.filter(b=>b.kind===4).length,0);assert.equal(a.filter(b=>b.kind===1).length,2);
  await keys('\\x20');await until(s=>s.endsWith('8:\\>'));assert.deepEqual(await allocations(),[]);

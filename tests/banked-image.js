@@ -84,7 +84,7 @@ for (const generation of [2, 3, 4]) {
     }
 }
 assert.deepEqual(
-    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'clock', 'locale', 'timestamp', 'batch', 'expand', 'call']);
+    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'clock', 'locale', 'timestamp', 'batch', 'expand', 'call', 'overwrite', 'editor']);
 for (const b of layout.commandBanks) {
     assert(b.used > 0 && b.used <= 8192);
     assert.equal(b.used + b.free, 8192);
@@ -106,7 +106,7 @@ assert.deepEqual(
     image.get('11:40960').subarray(0, layout.tapeBytes), fs.readFileSync(base + 'tape.bin'));
 assert.equal(layout.filesystemVersion, 4);
 assert.equal(layout.residentBytes, layout.workspace.start - 0x801 + 0xa000 - layout.workspace.end +
-    960 + layout.hiddenStateBytes + 1440);
+    960 + layout.hiddenStateBytes + 1440 + 256);
 assert.equal(layout.freeRam, layout.freeRanges.reduce((n, [a, b]) => n + b - a, 0));
 assert.equal(layout.workspace.start, 0x8000, 'native program base stays fixed');
 assert(layout.freeRam >= 4096, 'contiguous workspace must retain at least 4 KiB');
@@ -117,6 +117,13 @@ assert.equal(layout.freeRam, 8192);
 assert.equal(layout.hiddenState.end-layout.hiddenState.start, layout.hiddenStateBytes);
 assert(layout.hiddenState.end <= 0xc000);
 const ramMap = fs.readFileSync(base + 'shell.map', 'utf8');
+const linkedChecks = require('../scripts/linked-checks');
+assert.deepEqual(linkedChecks.hiddenReads(assembly, ramMap, fs.readFileSync('src/bank-layout.h','utf8')), []);
+assert.deepEqual(linkedChecks.driverZeroPage(fs.readFileSync(base+'fs.asm','utf8')), layout.driverZp);
+assert.deepEqual(layout.rawScratch, {start:0xe440,end:0xe540});
+const bridge = fs.readFileSync(base+'bridge.bin');
+assert(bridge.includes(Buffer.from([0xe0,layout.driverZp.end+1,0xd0])), 'save bound matches linked driver');
+assert(bridge.includes(Buffer.from([0xa2,layout.driverZp.end,0x68,0x95,0])), 'restore bound matches linked driver');
 for (const name of ['working', 'cachedir', 'selecteddir', 'keybindings', 'mounts', 'mount_hostdir', 'mount_cwd']) {
     const record = ramMap.match(new RegExp('^([0-9a-f]+) - ([0-9a-f]+) : ' + name + ',', 'm'));
     assert(record, name + ' allocation must be linked');

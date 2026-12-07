@@ -257,7 +257,7 @@
 #define SYSOUT_SPLASH_PRODUCT "MCS-DOS version " VERSION
 #define SYSOUT_COPYRIGHT "Copyright (C) 2026 MCS Labs"
 /* Cartridge filesystem statistics */
-#define SYSOUT_CRT_VOL "Volume MCS-DOS 2.2\n\n"
+#define SYSOUT_CRT_VOL "Volume MCS-DOS 2.21\n\n"
 /* VER banner */
 #define SYSOUT_BANNER "MCS-DOS Version " VERSION " [%s]\nCopyright (C) 2026 MCS Labs\n"
 /* Tape copy */

@@ -38,7 +38,7 @@ int main(void) {
     freeblocks = 1;
     if (editspace(&p,254) != 1 || editspace(&p,255) != 0) return 1;
     freeblocks = 0; oldblocks = 2;
-    if (editspace(&p,508) != 1 || editspace(&p,509) != 0) return 2;
+    if (editspace(&p,508) != 0 || editspace(&p,509) != 0) return 2;
     oldblocks = 0;
     if (editspace(&p,0) != 0) return 3;
     freeblocks = 65535;

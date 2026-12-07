@@ -842,7 +842,7 @@ __noinline void bank_memcmd(void)
     unsigned long reserved;
     unsigned char width;
     unsigned int shell = WORKSPACE_START - 0x0801U + 0xa000U - WORKSPACE_END +
-        EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History);
+        EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History) + 256U;
     unsigned int used = WORKSPACE_SIZE - freememory();
     if (argc > 2 || (argc == 2 && stricmp(args[1], "/C"))) {
         error(SYSOUT_INVALID_PARAM);

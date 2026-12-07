@@ -62,6 +62,9 @@ __export const unsigned char cartridge_link_stub = 0;
 /* The shell writes through KERNAL ROM and maps it out only for history reads. */
 #pragma section(history_ram, 0, , , bss)
 #pragma region(history, 0xf800, 0xfda0, , , {history_ram})
+/* Raw readers build a chunk below KERNAL, then copy it through ram_read. */
+#pragma section(raw_scratch, 0, , , bss)
+#pragma region(raw_scratch, 0xe440, 0xe540, , , {raw_scratch})
 #pragma region(shellstack, 0xc800, 0xd000, , , {stack})
 #pragma stacksize(SHELL_STACK_SIZE)
 #pragma heapsize(0)

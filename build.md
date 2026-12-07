@@ -67,6 +67,16 @@ The build process will generate a build number in `YYDDD.N` format, where `YY`
 is the two-digit year, `DDD` the day of the year starting at 001, and `N` a
 sequence number counting successful builds that day from 0.
 
+After linking, the build checks direct reads of RAM hidden by command ROM and
+derives the filesystem bridge's zero-page save range from the driver listing.
+Unknown indexed workspace access fails the build for inspection. The vendor
+EasyAPI checksum is pinned because its workspace is outside that listing.
+`layout.json` records the resulting save range, dynamic C stack and scratch
+regions. The build warns when resident RAM, a command bank or the dynamic C
+stack has less than 256 bytes of headroom.
+
+For a local build without the Ultimate upload, run `node scripts/build-easyflash.js`.
+
 Tbe build script also includes an automatic upload to any C64 Ultimate on the
 local network. Remove as necessary, or change the included IP address and/or
 the network password.

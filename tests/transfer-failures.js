@@ -23,7 +23,8 @@ static int sameplace(const Path *a,const Path *b){return a->dev==b->dev&&!strcmp
 static int host_device(unsigned char d){return host&&d!=0;}
 static int findfile(const Path *p){return 0;}
 static int deletable(const Path *p){return 1;}
-static int preparewrite(const Path *p){return 1;}
+static int stagewrite(Path *p,char *original){original[0]=0;return 1;}
+static int finishwrite(Path *p,const char *original,unsigned char ok){return ok;}
 static int copyrel(void){return 0;}
 static int switchedcopy(unsigned char t){++rawcalls;return 0;}
 static int command(unsigned char d,const char *s){return 1;}

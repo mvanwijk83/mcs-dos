@@ -8,7 +8,7 @@ __noinline unsigned char bank_directory_open(char f, char d);
 __noinline unsigned char bank_directory_read(char f, struct DirectoryEntry *e);
 
 /* Probe capacity without replacing the directory cache: EDIT owns workspace.
- * Count the allocation reclaimed by replacing the destination, too. */
+ * Disk staging must coexist with the old file; the cartridge replaces atomically. */
 __noinline int bank_editspace(const Path *p, unsigned int bytes)
 {
     struct DirectoryEntry ent;
@@ -37,7 +37,7 @@ __noinline int bank_editspace(const Path *p, unsigned int bytes)
         goto finished;
     if (p->dev) {
         required = bytes ? (bytes + 253) / 254 : 1;
-        result = required <= ent.size || required - ent.size <= old;
+        result = required <= ent.size;
     } else {
         capacity = (unsigned int)strtoul(cart_stats(0), 0, 10);
         if (cart_status()) goto finished;
@@ -131,7 +131,7 @@ __noinline unsigned char bank_rootmetadata(unsigned char dev, char *label, char 
      * root metadata there, then restore the requested listing's directory.
      * Selection alone never replaces the shared directory entries. */
     if (kind == 4 && location_header() != 40) {
-        strcpy(restore, cachedir);
+        ram_string(restore, cachedir);
         root[0] = 0;
         if (model == DRIVE_CMD_HD || model == DRIVE_CMD_FD) {
             slash = strchr(restore, 0x5c);

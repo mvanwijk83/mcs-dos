@@ -18,13 +18,9 @@ binary('wedge');
 const wedge=fs.readFileSync(`${out}/wedge.bin`);
 if(wedge.length>480)throw Error('BASIC wedge overlaps handoff descriptor');
 fs.writeFileSync(`${out}/wedge.h`,'static const unsigned char wedge_image[]={'+[...wedge].join(',')+'};\n');
-binary('bridge');
 binary('run');
 const run=fs.readFileSync(`${out}/run.bin`); if(run.length>172) throw Error('Cartridge launch loader overflow');
 fs.writeFileSync(`${out}/run.h`,'static const unsigned char cart_run[]={'+[...run].join(',')+'};\n');
-const bridge=fs.readFileSync(`${out}/bridge.bin`);
-if(bridge.length>255) throw Error('Bank bridge exceeds bootstrap copy loop');
-fs.writeFileSync(`${out}/bridge.h`,'static const unsigned char cart_bridge[]={'+[...bridge].join(',')+'};\n');
 // Keep the installed compiler's arithmetic runtime, but use our bank entry
 // instead of its program startup. No fork of compiler runtime is vendored.
 const executable=tool('oscar64','oscar64');
@@ -40,6 +36,17 @@ if(tapeBridge.length>0x300)throw Error('Tape bridge overlaps parameter area');
 fs.writeFileSync(`${out}/tape-bridge.h`,'static const unsigned char tape_bridge[]={'+[...tapeBridge].join(',')+'};\n');
 compile(['-n','-Os','-Oo','-psci',`-rt=${out}/runtime.c`,'-tf=bin',`-o=${out}/tape.bin`,'src/easyflash/tape.c']);
 compile(['-n','-Os','-Oo','-psci',`-dCART_RUN_SIZE=${run.length}`,`-rt=${out}/runtime.c`,'-tf=bin',`-o=${out}/fs.bin`,'src/easyflash/fs.c']);
+const {hiddenReads,driverZeroPage}=require('./linked-checks');
+// EasyAPI is separately assembled vendor code, outside fs.asm. Re-audit its
+// workspace before replacing it; this version only borrows $4b/$4c.
+if(require('crypto').createHash('sha256').update(fs.readFileSync('src/easyflash/eapi.bin')).digest('hex')!==
+ '032f3f21f2299e2fd96b28dc1a901a6ed19a04f600d446c7a362781b4592f432')
+ throw Error('Re-audit EasyAPI zero-page preservation before changing eapi.bin');
+const driverZp=driverZeroPage(fs.readFileSync(`${out}/fs.asm`,'utf8'));
+binary('bridge', 'src/easyflash/bridge.c', [`-dDRIVER_ZP_END=${driverZp.end}`]);
+const bridge=fs.readFileSync(`${out}/bridge.bin`);
+if(bridge.length>255) throw Error('Bank bridge exceeds bootstrap copy loop');
+fs.writeFileSync(`${out}/bridge.h`,'static const unsigned char cart_bridge[]={'+[...bridge].join(',')+'};\n');
 // Identical runtime and layout for both links: PRG supplies resident RAM,
 // CRT supplies named ROM banks. Assert the complete generated code agrees.
 fs.writeFileSync(`${out}/shell-runtime.c`,'#undef OSCAR_TARGET_CRT_EASYFLASH\n#undef OSCAR_BASIC_START\n#define OSCAR_BASIC_START 0x0801\n'+
@@ -52,6 +59,8 @@ if(!fs.readFileSync(`${out}/shell-prg.asm`).equals(fs.readFileSync(`${out}/shell
  throw Error('Resident and banked links disagree');
 for(const extension of ['prg','map','asm','lbl'])fs.copyFileSync(`${out}/shell-prg.${extension}`,`${out}/shell.${extension}`);
 const map=fs.readFileSync(`${out}/shell.map`,'utf8');
+const hiddenHits=hiddenReads(fs.readFileSync(`${out}/shell.asm`,'utf8'),map,fs.readFileSync('src/bank-layout.h','utf8'));
+if(hiddenHits.length) throw Error('Reads of hidden RAM with command ROM visible:\n'+hiddenHits.join('\n'));
 const memoryHeader=fs.readFileSync('src/memory.h','utf8');
 const memoryLimit=name=>Number(memoryHeader.match(new RegExp('^#define '+name+' (0x[0-9a-f]+|[0-9]+)U?$', 'm'))[1]);
 const workspaceStart=memoryLimit('WORKSPACE_START'),workspaceEnd=memoryLimit('WORKSPACE_END');
@@ -62,6 +71,8 @@ const region=name=>{
  return {start:parseInt(m[1],16),end:parseInt(m[2],16)};
 };
 const hiddenState=region('hidden_state'),commandScratch=region('command_scratch');
+const rawScratch=region('raw_scratch');
+if(rawScratch.start!==0xe440||rawScratch.end>0xe540)throw Error('Raw-read scratch overlaps display/font RAM');
 if(workspaceEnd<=workspaceStart||workspaceEnd>0xa000)throw Error('Invalid user space bounds');
 if(hiddenState.start!==0xa000||hiddenState.end>0xc000||hiddenState.end-hiddenState.start!==hiddenStateBytes)throw Error('Hidden state layout mismatch');
 if(commandScratch.start!==0xc300||commandScratch.end>0xc700)throw Error('Command scratch overlaps driver stack');
@@ -71,7 +82,7 @@ const code=map.match(/^([\da-f]+) - ([\da-f]+) : DATA, code/m);
 // Filesystem calls temporarily expose ROML too; resident services must be
 // below $8000 even though persistent data may extend through $9FFF.
 if(!code||parseInt(code[2],16)>0x8000)throw Error('Resident code overlaps filesystem ROML');
-const commandBanks=['edit','fileutil','filemgmt','disk','boot','storage','nav','transfer','volume','host','hostdir','mount','ultdir','softiec','nativedir','fatdir','clock','locale','timestamp','batch','expand','call'].map((name,i)=>{
+const commandBanks=['edit','fileutil','filemgmt','disk','boot','storage','nav','transfer','volume','host','hostdir','mount','ultdir','softiec','nativedir','fatdir','clock','locale','timestamp','batch','expand','call','overwrite','editor'].map((name,i)=>{
  const sections=[...map.matchAll(new RegExp(`^([\\da-f]+) - ([\\da-f]+) : DATA, ${name}_(?:code|data)$`,'gm'))]
   .map(m=>[parseInt(m[1],16),parseInt(m[2],16)]).filter(([a,b])=>b>a);
  if(!sections.length||sections.some(([a,b])=>a<0xa000||b>0xc000))throw Error('Command bank overflow: '+name);
@@ -144,7 +155,7 @@ for(const [source,output] of [['readme.txt','README.TXT'],['AUTOEXEC.SAMPLE','AU
 const names=['AUTOEXEC.SAMPLE','CGA.CPI','CONFIG.SAMPLE','COUNTRY.SYS','PET.CPI','README.TXT','VGA.CPI'];
 const {image,used,fileBytes,available}=require('./journal-image')(names);
 for(let i=0;i<8;i++)insert(56+i,0,image.subarray(i*8192,(i+1)*8192));
-const header=Buffer.alloc(64);header.write('C64 CARTRIDGE   ');header.writeUInt32BE(64,16);header.writeUInt16BE(0x100,20);header.writeUInt16BE(32,22);header[24]=1;header.write('MCS-DOS 2.2',32);
+const header=Buffer.alloc(64);header.write('C64 CARTRIDGE   ');header.writeUInt32BE(64,16);header.writeUInt16BE(0x100,20);header.writeUInt16BE(32,22);header[24]=1;header.write('MCS-DOS '+fs.readFileSync('src/core.h','utf8').match(/^#define VERSION "([^"]+)"/m)[1],32);
 // REU-aware EasyFlash subtype: $DF00-$DF1F is free (EasyAPI uses $DF80-$DFFF).
 // Ultimate otherwise disables UCI after selecting its $DE1C relocation on load.
 header[0x1a]=1;
@@ -157,10 +168,16 @@ for(let bank=0;bank<64;bank++)if(bank<=Math.max(...commandBanks.map(b=>b.bank))|
 fs.writeFileSync(`${out}/MCS-DOS.crt`,Buffer.concat(packets));
 fs.writeFileSync(`${out}/SHA256SUMS.txt`,require('crypto').createHash('sha256').update(Buffer.concat(packets)).digest('hex')+'  MCS-DOS.crt\n');
 const bssEnd=parseInt(bss[1],16),residentBytes=workspaceStart-0x0801+0xa000-workspaceEnd+
- (commandScratch.end-commandScratch.start)+hiddenStateBytes+1440;
+ (commandScratch.end-commandScratch.start)+hiddenStateBytes+1440+256;
+const dynamicStack=map.match(/^([\da-f]+) - ([\da-f]+) : STACK, stack$/m);
+if(!dynamicStack)throw Error('Missing dynamic shell stack');
+const stack={start:parseInt(dynamicStack[1],16),end:parseInt(dynamicStack[2],16)};
+for(const [name,free] of [['resident RAM',workspaceStart-bssEnd],['dynamic C stack',stack.end-stack.start],
+ ...commandBanks.map(b=>['bank '+b.name,b.free])])
+ if(free<256)console.warn(`Low headroom: ${name}: ${free} bytes`);
 fs.writeFileSync(`${out}/layout.json`,JSON.stringify({buildNumber,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
  executableBytes,commandBanks,residentBytes,bssEnd,workspace:{start:workspaceStart,end:workspaceEnd},
- hiddenState,commandScratch,hiddenStateBytes,romWindow:{start:0xa000,end:0xc000},
+ hiddenState,commandScratch,hiddenStateBytes,driverZp,stack,rawScratch:region('raw_scratch'),romWindow:{start:0xa000,end:0xc000},
  wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
  freeRam:workspaceEnd-workspaceStart,freeRanges:[[workspaceStart,workspaceEnd]],
  helpBank:10,helpBytes:help.length,filesystemVersion:4,used,fileBytes,available},null,2));

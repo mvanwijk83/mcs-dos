@@ -83,6 +83,22 @@ gates with nested services. It checks argument forwarding, byte/word/pointer
 returns, restoration of cartridge and cartridge-disabled mappings, interrupt
 state, and CPU stack balance across repeated calls.
 
+`linked-checks` checks the linked-listing scanner with unsafe hidden-RAM reads
+and bounded/unbounded zero-page register-copy loops. The build and `banked-image`
+also run these checks against the actual shell and filesystem listings. The
+scanner cannot establish the safety of indirect pointers or runtime indexes;
+real-cartridge scenarios remain necessary.
+
+`overwrite-recovery` injects transfer/publication failures into disk staging,
+including failed rollback, locked destinations and preservation of both recovery
+files. `maintenance-session` exercises real 1581 subpartition VOL/DIR, disk
+replacement, a same-label/same-ID physical disk swap between CALLs, and nested
+batch/redirection paths. It fills the free parts of both stacks and requires at
+least 48 untouched bytes on each after the workload. This measures that workload,
+not every possible device or nesting path. `batch-loading` separately checks that
+idle disk sources reload while active recursive images and cartridge caches can
+still be shared.
+
 `batch-loading` checks the configured batch-size boundary, terminator storage,
 oversized-file rejection, adjacent RAM, read/open failures, source references
 and transactional batch replacement. `batch-chains` checks direct transfers,

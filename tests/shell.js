@@ -6,8 +6,9 @@ const {spawn, execFileSync} = require('child_process');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** Own a cartridge/disk session. name selects scratch files; test receives monitor helpers.
  * prepare, when supplied, edits only the disposable CRT before VICE starts. */
-module.exports = async function withShell(name, test, prepare) {
-    const disk = path.join(root, 'build', 'test-' + name + '.d64').replaceAll('\\', '/');
+module.exports = async function withShell(name, test, prepare, options = {}) {
+    const diskType = options.drive === 1581 ? 'd81' : 'd64';
+    const disk = path.join(root, 'build', 'test-' + name + '.' + diskType).replaceAll('\\', '/');
     // Each test starts with a blank disk and its own writable cartridge.
     const crt = path.join(root, 'build', 'test-' + name + '.crt').replaceAll('\\', '/');
     fs.copyFileSync('build/easyflash/MCS-DOS.crt', crt);
@@ -15,7 +16,7 @@ module.exports = async function withShell(name, test, prepare) {
         prepare(crt);
     execFileSync(tool('vice', 'c1541'),
         [
-            '-format', 'test,mc', 'd64', disk, '-attach', disk, '-write', 'build/AUTOEXEC.SAMPLE',
+            '-format', 'test,mc', diskType, disk, '-attach', disk, '-write', 'build/AUTOEXEC.SAMPLE',
             'autoexec.sample,s', '-write', 'build/CONFIG.SAMPLE', 'config.sample,s', '-write',
             'build/CGA.CPI', 'cga.cpi,s'
         ],
@@ -29,7 +30,8 @@ module.exports = async function withShell(name, test, prepare) {
     await new Promise(resolve => server.close(resolve));
     const child = spawn(tool('vice', 'x64sc'),
         [
-            '-console', '-default', '-sounddev', 'dummy', '-warp', '-cartcrt', crt, '-8', disk,
+            '-console', '-default', '-sounddev', 'dummy', '-warp', '-cartcrt', crt,
+            ...(options.drive ? ['-drive8type', String(options.drive)] : []), '-8', disk,
             '-remotemonitor', '-remotemonitoraddress', '127.0.0.1:' + port
         ],
         {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});
@@ -102,7 +104,7 @@ module.exports = async function withShell(name, test, prepare) {
             await keys(text.slice(i, i + 40).replaceAll('\\', '\\x5c'));
         await keys('\\x0d');
         // Device-selection commands may finish at a different default prompt.
-        return until(s => /(?:^|\n)[0-9A-W]+:\\>$/.test(s));
+        return until(s => /(?:^|\n)[0-9A-W]+:\\[^\n]*>$/.test(s));
     }
     try {
         for (let i = 0; i < 300; i++) {

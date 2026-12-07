@@ -150,6 +150,7 @@ static unsigned char switchedcopy(unsigned char type)
 __noinline int bank_copyfile(unsigned char moving)
 {
     DateTime modified;
+    char original[17];
     int n = -1, i;
     unsigned char type, ok = 1, sourcehost = host_device(p1.dev), targethost = host_device(p2.dev);
     if (!p2.name[0])
@@ -175,13 +176,15 @@ __noinline int bank_copyfile(unsigned char moving)
     if (moving && !deletable(&p1))
         return 0;
     if (type == CBM_T_REL) {
+        if (!stagewrite(&p2, original))
+            return 0;
         ok = copyrel();
     } else {
         if (type != CBM_T_PRG && type != CBM_T_SEQ && type != CBM_T_USR) {
             error(SYSOUT_UNSUPPORTED_FILE_TYPE);
             return 0;
         }
-        if (!preparewrite(&p2))
+        if (!stagewrite(&p2, original))
             return 0;
         /* Same-disk copies can run inside DOS; cross-device copies must stream through RAM. */
         if (p1.dev && sameplace(&p1, &p2)) {
@@ -190,12 +193,15 @@ __noinline int bank_copyfile(unsigned char moving)
         } else if (p1.dev && p1.dev == p2.dev && !sourcehost) {
             ok = switchedcopy(type);
         } else {
-            if (!openreadtype(&p1, 2, type))
-                return 0;
+            if (!openreadtype(&p1, 2, type)) {
+                ok = 0;
+                goto finished;
+            }
             /* Bit 7 suppresses RTC probing while the source reader is open. */
             if (!openwrite(&p2, type | 128)) {
                 channel_close(2);
-                return 0;
+                ok = 0;
+                goto finished;
             }
             if (!p2.dev) cart_settime(3, &modified);
             uppername(p1.name, statusbuf);
@@ -227,6 +233,8 @@ __noinline int bank_copyfile(unsigned char moving)
                 ok = 0;
         }
     }
+finished:
+    ok = finishwrite(&p2, original, ok);
     cachevalid = 0;
     if (!ok) {
         error(SYSOUT_COPY_NOT_COMPLETED);
@@ -344,7 +352,7 @@ __noinline unsigned char bank_copyrel(void)
         return 0;
     len = io[entryoffset + 23];
     tr = io[entryoffset + 3]; se = io[entryoffset + 4];
-    if (!len || len == 255 || !tr || !preparewrite(&p2))
+    if (!len || len == 255 || !tr)
         return 0;
     while (tr && ++guard < 65535U) {
         if (!location_file(p1.dev, p1.dir) || !rawopen(p1.dev))
@@ -510,7 +518,9 @@ typedef struct RawReader {
     unsigned int sectors;
 } RawReader;
 static RawReader rawreaders[2];
+#pragma bss(raw_scratch)
 static unsigned char rawresult[256];
+#pragma bss(bss)
 unsigned char rawreadmask, rawreading;
 
 __noinline unsigned char bank_raw_reader_open(const Path *p, unsigned char lfn)
@@ -575,7 +585,7 @@ __noinline int bank_raw_reader_read(unsigned char lfn, void *buffer, unsigned in
     eof[2] = 0;
     if (!ok)
         return -1;
-    memcpy(buffer, rawresult, used);
+    ram_read(buffer, rawresult, used);
     return used;
 }
 #pragma code(code)

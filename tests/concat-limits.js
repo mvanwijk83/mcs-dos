@@ -81,6 +81,8 @@ static int preparewrite(const Path *p)
 {
     return 1;
 }
+static int stagewrite(Path *p,char *original){strcpy(original,p->name);return 1;}
+static int finishwrite(Path *p,const char *original,unsigned char ok){return ok;}
 
 static unsigned char cart_concat(const char *text){return !command(0,text);}
 ${code}

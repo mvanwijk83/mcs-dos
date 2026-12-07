@@ -21,6 +21,7 @@ scripts/*
 !scripts/make-yaff-charsets.js
 !scripts/petscii.js
 !scripts/build-easyflash.js
+!scripts/linked-checks.js
 !scripts/journal-image.js
 !scripts/format-c.js
 !scripts/reduce-cldr-country.js

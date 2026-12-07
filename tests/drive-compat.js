@@ -101,9 +101,13 @@ async function start(type, source, target, other = type) {
                  '20 open 2,8,2,"records,l,"+chr$(100)', '30 for r=1 to 7',
                  '40 print#15,"p"+chr$(98)+chr$(r)+chr$(0)+chr$(1)', '50 a$="":for i=1 to 100',
                  '60 a$=a$+chr$((r*37+i)and 255)', '70 next i:print#2,a$;:next r',
-                 '80 close 2:close 15'])
+                 '80 close 2:close 15:print "rel-";"fixture-ready"'])
             await enter(line, 100);
         await enter('run', 5000);
+        // A fixed delay can reset BASIC before its final sector is flushed,
+        // especially when other emulator tests are running. The concatenated
+        // marker cannot be mistaken for the echoed BASIC program line.
+        await waitFor('rel-fixture-ready');
     }
     const crt = root + '/build/compat-' + type + '.crt';
     fs.copyFileSync('build/easyflash/MCS-DOS.crt', crt);
@@ -214,14 +218,15 @@ async function run() {
                 await command('detach 8');
                 await command('detach 9');
                 const original = files(source).get('RECORDS');
+                const expected = Buffer.from(Array.from({length: 700},
+                    (_, i) => ((Math.floor(i / 100) + 1) * 37 + i % 100 + 1) & 255));
+                assert.deepEqual(original.data, expected, 'BASIC fixture must finish before cartridge reset');
                 if (type === 1571)
                     assert(original.tracks.some(t => t > 35), 'source must use side two');
                 for (const [file, name] of [[source, 'SAME'], [target, 'ACROSS']]) {
                     const copy = files(file).get(name), data = copy.data;
                     assert.equal(copy.type, 0x84);
                     assert.equal(copy.recordLength, 100);
-                    const expected = Buffer.from(Array.from({length: 700},
-                        (_, i) => ((Math.floor(i / 100) + 1) * 37 + i % 100 + 1) & 255));
                     assert.deepEqual(data, expected);
                 }
                 console.log('PASS binary REL records, same-drive and cross-drive');

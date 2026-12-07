@@ -75,3 +75,11 @@
 #pragma section(call_code, 0)
 #pragma section(call_data, 0)
 #pragma region(call_bank, 0xa000, 0xc000, , 28, {call_code, call_data})
+
+#pragma section(overwrite_code, 0)
+#pragma section(overwrite_data, 0)
+#pragma region(overwrite_bank, 0xa000, 0xc000, , 29, {overwrite_code, overwrite_data})
+
+#pragma section(editor_code, 0)
+#pragma section(editor_data, 0)
+#pragma region(editor_bank, 0xa000, 0xc000, , 30, {editor_code, editor_data})

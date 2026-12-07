@@ -126,9 +126,9 @@ invalid:
     error(SYSOUT_INVALID_SWITCH);
 }
 
-/* Share CALL's spare ROM space; keep shell input in its original bank. */
-#pragma code(call_code)
-#pragma data(call_data)
+/* EDIT has its own bank; CALL needs headroom for source/cache handling. */
+#pragma code(editor_code)
+#pragma data(editor_data)
 /* Clear and select the cyan reverse-video editor status line. */
 __noinline void bank_editstatus(void)
 {
@@ -485,6 +485,7 @@ static __noinline void editframe(void)
  * Return nonzero only when the user chooses to continue editing. */
 static __noinline unsigned char editsave(void)
 {
+    char original[17];
     unsigned int pos, filled;
     unsigned char r, approved = 0, suppress;
     int n;
@@ -512,7 +513,7 @@ saveas:
         suppress = copysuppress;
         if (approved)
             copysuppress = 1;
-        n = preparewrite(&p1);
+        n = stagewrite(&p1, original);
         copysuppress = suppress;
         if (!n && !errorlevel) {
             /* Declining replacement enters the existing save-as flow. */
@@ -530,16 +531,20 @@ saveas:
                     editread(io, pos, filled);
                     if (channel_write(3, io, filled) != (int)filled) { n = -1; break; }
                 }
-                channel_close(3);
+                if (n < 0 && !p1.dev)
+                    channel_abort(3);
+                else
+                    channel_close(3);
                 cachevalid = 0;
-                if (diskstatus(p1.dev, 1) < 20) {
-                    if (n >= 0) {
-                        errorlevel = 0;
-                        return 0;
-                    }
-                    error(SYSOUT_WRITE_FAULT_ERR);
+                if (diskstatus(p1.dev, 1) >= 20)
+                    n = -1;
+                if (finishwrite(&p1, original, n >= 0)) {
+                    errorlevel = 0;
+                    return 0;
                 }
-            }
+                error(SYSOUT_WRITE_FAULT_ERR);
+            } else
+                finishwrite(&p1, original, 0);
         }
         editframe();
         editprompt = 1;

@@ -885,6 +885,32 @@ __noinline int findfile(const Path *p)
 }
 
 __noinline int bank_preparewrite(const Path *p);
+__noinline int bank_approvewrite(const Path *p);
+__noinline int approvewrite(const Path *p)
+{
+    BANK_PUSH(BANK_FILEMGMT);
+    int result = bank_approvewrite(p);
+    BANK_POP();
+    return result;
+}
+
+__noinline int bank_stagewrite(Path *p, char *original);
+__noinline int stagewrite(Path *p, char *original)
+{
+    BANK_PUSH(BANK_OVERWRITE);
+    int result = bank_stagewrite(p, original);
+    BANK_POP();
+    return result;
+}
+
+__noinline int bank_finishwrite(Path *p, const char *original, unsigned char ok);
+__noinline int finishwrite(Path *p, const char *original, unsigned char ok)
+{
+    BANK_PUSH(BANK_OVERWRITE);
+    int result = bank_finishwrite(p, original, ok);
+    BANK_POP();
+    return result;
+}
 
 /* Validate a destination and ask before replacement; disks scratch the old file first.
  * Resident gate: restore the previous bank after the service returns.

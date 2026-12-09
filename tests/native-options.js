@@ -112,6 +112,7 @@ static unsigned char softiec_reply(unsigned char *data,unsigned int cap,unsigned
     ++reads;if(failread&&reads==10){active=0;return 0;}return item_reply(length,more);
 }
 static unsigned char softiec_resolve(const char *s){strcpy(workspace+512,"ROOT");return 1;}
+static unsigned char softiec_root(unsigned char d,const char *p){unsigned int n;unsigned char m;return softiec_dos(0x11,"/",0,io,sizeof(io),&n,&m);}
 ${functions('imagekind','imageformat','native_fold','native_compare_text','native_name_order','native_match','native_type','native_cached','native_stat','native_compare','native_swap','native_keep','native_selected','native_start','native_row','native_write','native_line','native_emit','native_scan','native_flat','native_summary','native_stream','native_begin','native_tree','native_dir')}
 static void setup(unsigned int count,unsigned char m,const char *pattern){
     entries=count;mode=m;

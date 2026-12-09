@@ -14,6 +14,7 @@ module.exports = (image, assembly, prg) => {
     const fixtures = [[48,48,44,79,75], [0], [48,53,44,69,82]].map(status => ({status}));
     fixtures.push(
         {dos:true,status:[48,48,44,79,75],reply:Array.from({length:256},(_,i)=>i)},
+        {dos:true,status:[0],reply:[47,84,101,109,112,47]},
         {dos:true,status:[],reply:[16,65,66,67],more:true},
         {dos:true,status:[57,57,44,69,82,82],reply:[],error:true},
         {dos:true,status:[48,48,44,79,75],reply:Array(257).fill(65),overflow:true});

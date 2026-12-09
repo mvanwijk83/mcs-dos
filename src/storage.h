@@ -11,6 +11,7 @@
 #define DRIVE_CMD_FD 7
 #define DRIVE_SOFTIEC 8
 #define DRIVE_SD2IEC 9
+#define DRIVE_SOFTIEC_PART 10
 
 typedef struct PartitionInfo {
     unsigned char number, type;

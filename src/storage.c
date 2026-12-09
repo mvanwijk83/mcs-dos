@@ -48,6 +48,38 @@ unsigned char sd_model(unsigned char dev)
     return i == 4 && i + 3 < n && response[i + 3] == ' ';
 }
 
+/* Probe the reserved system partition without selecting or opening a directory.
+ * Modern SoftIEC returns a binary record for G-P 0; legacy firmware returns
+ * a DOS syntax error. Early partition firmware puts the native type in byte
+ * 1 instead of byte 0 and resolves 0 to the current partition. */
+static unsigned char softiec_model(unsigned char dev)
+{
+    static unsigned int checked;
+    static unsigned char device, model;
+    const unsigned char request[5] = {'g', '-', 'p', 0, 13};
+    unsigned char response[31], lfn, i;
+    int n;
+    if (checked == ultimatebase && device == dev && model) return model;
+    lfn = statuschannel(dev);
+    if (!lfn) return 0;
+    POKE(144, 0);
+    if (channel_write(lfn, request, 5) != 5) return 0;
+    n = channel_read(lfn, response, sizeof(response));
+    if (n == 31 && response[30] == 13) {
+        if (response[0] || response[2]) return 0;
+        if (response[1] != 1) {
+            for (i = 0; i < 30 && !response[i]; ++i) {}
+            if (i != 30) return 0;
+        }
+        model = DRIVE_SOFTIEC_PART;
+    } else if (n >= 3 && response[0] == '3' &&
+               (response[1] == '0' || response[1] == '1') && response[2] == ',')
+        model = DRIVE_SOFTIEC;
+    else return 0;
+    checked = ultimatebase; device = dev;
+    return model;
+}
+
 /* Read-only identification, never resetting or closing a live command channel.
  * The SYSINFO scanner separately avoids device 14 unless explicitly requested. */
 __noinline unsigned char bank_drivemodel(unsigned char dev, unsigned char report)
@@ -61,7 +93,7 @@ __noinline unsigned char bank_drivemodel(unsigned char dev, unsigned char report
     /* UCI's read-only SoftIEC bus ID identifies the virtual filesystem drive.
      * EasyFlash relocates UCI to IO1; never write either window to identify it. */
     if (ultimatebase && PEEK(ultimatebase + 1) == 0xc9 && PEEK(ultimatebase - 1) == dev && softiec_target())
-        return DRIVE_SOFTIEC;
+        return softiec_model(dev);
     if (sd_model(dev))
         return DRIVE_SD2IEC;
     model = cmd_model(dev);

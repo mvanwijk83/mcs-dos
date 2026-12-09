@@ -386,6 +386,8 @@ __noinline void bank_volcmd(unsigned char stats)
             return;
         }
         if (validate == 2) {
+            /* Render before entering the IRQ-masked flash operation. */
+            say(SYSOUT_COMPACT_BUSY);
             compacted = cart_compact();
             if (compacted < 0) {
                 error(SYSOUT_COMPACT_FAIL);

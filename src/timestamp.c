@@ -188,7 +188,7 @@ __noinline unsigned char bank_file_datetime(const char *name, unsigned char nati
     if (!p1.dev) return cart_gettime(name, dt);
     model = drivemodel(p1.dev, 0);
     if (model == DRIVE_SOFTIEC) return timestamp_ultimate(name, native, dt);
-    if (model == DRIVE_SD2IEC || model == DRIVE_CMD_HD || model == DRIVE_CMD_FD)
+    if (model >= DRIVE_SD2IEC || model == DRIVE_CMD_HD || model == DRIVE_CMD_FD)
         return timestamp_iec(name, dt);
     return 0;
 }

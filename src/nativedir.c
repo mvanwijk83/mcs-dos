@@ -346,7 +346,9 @@ static unsigned int native_begin(unsigned char *saved, NativeState *s)
     if (!ultimatebase || PEEK(ultimatebase + 1) != 0xc9 ||
         !softiec_dos(0x12, 0, 0, (unsigned char *)workspace, 508, &length, &more)) return 0;
     workspace[length] = 0; *saved = 1;
-    if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more)) return 0;
+    n = softiec_root(p1.dev, p1.dir);
+    if (!n) return 0;
+    if (n == 2) q = "";
     while (*q) {
         n = 0;
         while (*q && (unsigned char)*q != 0x5c && n < 16) component[n++] = *q++;

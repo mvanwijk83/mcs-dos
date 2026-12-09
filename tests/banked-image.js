@@ -117,6 +117,7 @@ assert.equal(layout.freeRam, 8192);
 assert.equal(layout.hiddenState.end-layout.hiddenState.start, layout.hiddenStateBytes);
 assert(layout.hiddenState.end <= 0xc000);
 const ramMap = fs.readFileSync(base + 'shell.map', 'utf8');
+require('./color-scroll-linked')(fs.readFileSync(base+'shell-prg.prg'),ramMap);
 const linkedChecks = require('../scripts/linked-checks');
 assert.deepEqual(linkedChecks.hiddenReads(assembly, ramMap, fs.readFileSync('src/bank-layout.h','utf8')), []);
 assert.deepEqual(linkedChecks.driverZeroPage(fs.readFileSync(base+'fs.asm','utf8')), layout.driverZp);

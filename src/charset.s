@@ -2,7 +2,7 @@
 ; font preparation, commit and scrolling use a temporary CPU mapping.
 ; $e000-$e3ff screen, $e400-$e43f caret, $e800-$efff mixed-case font.
 ; $f000-$f7ff stages the ROM font and any external patches before commit.
-.export _charset_prepare, _charset_commit, _charset_enable, _charset_default, _charset_scroll
+.export _charset_prepare, _charset_commit, _charset_enable, _charset_default, _charset_scroll, _charset_colorscroll
 .segment "CODE"
 
 ; RESTORE may arrive while the KERNAL is unmapped. No shell NMI service
@@ -104,6 +104,25 @@ _charset_scroll:
     pla
     sta $01
     plp
+    rts
+
+; Color RAM is visible throughout shell output. Copy forward for overlapping
+; rows, using the same bounded page loops as the screen scroll above.
+_charset_colorscroll:
+    .repeat 3, page
+    ldx #0
+:
+    lda $d828+page*$100,x
+    sta $d800+page*$100,x
+    inx
+    bne :-
+    .endrepeat
+@tail:
+    lda $db28,x
+    sta $db00,x
+    inx
+    cpx #$c0
+    bne @tail
     rts
 
 _charset_enable:

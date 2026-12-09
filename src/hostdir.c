@@ -13,7 +13,7 @@ static unsigned long host_bytes(const struct DirectoryEntry *entry, unsigned cha
     unsigned char rest;
     *known = 0;
     if (entry->type == CBM_T_DIR) { *known = 1; return 0; }
-    if (entry->size >= (model == DRIVE_SOFTIEC ? 9999U : 65535U)) {
+    if (entry->size >= (model == DRIVE_SD2IEC ? 65535U : 9999U)) {
         *known = 2; return 0;
     }
     if (entry->remainder >= 2) {
@@ -38,7 +38,7 @@ static void host_info(const struct DirectoryEntry *entry, unsigned char model, H
     unsigned char result;
     info->bytes = host_bytes(entry, model, &info->known);
     info->kind = entry->type == CBM_T_DIR ? 0 : imagekind(entry->name);
-    if (model == DRIVE_SOFTIEC && entry->type != CBM_T_DIR &&
+    if ((model == DRIVE_SOFTIEC || model == DRIVE_SOFTIEC_PART) && entry->type != CBM_T_DIR &&
         (info->known == 2 || (strlen(entry->name) == 16 && !info->kind))) {
         result = softiec_metadata(&p1, entry->name);
         if (result) info->kind = softiec_file_kind;
@@ -86,7 +86,7 @@ __noinline void bank_host_row(const struct DirectoryEntry *entry, unsigned char 
             timestamp_entry(shown, entry->type, entry->type == CBM_T_DIR ? 0 : info->kind,
                 entry->type == CBM_T_DIR ? 0 : info->bytes, entry->type == CBM_T_DIR ? 1 : info->known);
             if (!partitions) {
-                if (model == DRIVE_SD2IEC) timestamp_print(&entry->modified);
+                if (model >= DRIVE_SD2IEC) timestamp_print(&entry->modified);
                 else file_timestamp(entry->name, 0);
             }
             if (redirected ? outputcol : ox) newline();
@@ -170,6 +170,8 @@ static unsigned char host_flat(unsigned char flags, unsigned char filter, unsign
     unsigned int files = 0, dirs = 0, ordinal = 0, skipped;
     unsigned long bytes, total = 0;
     if (drivemodel(p1.dev, 0) == DRIVE_SOFTIEC) return ultimate_dir(flags, filter, recursive);
+    if (drivemodel(p1.dev, 0) == DRIVE_SOFTIEC_PART && p1.dir[0] && !dir_dates)
+        return ultimate_dir(flags, filter, recursive);
     if (!recursive && !(flags & 1)) {
         if (!location_root(p1.dev, p1.dir)) bank_host_volume(&p1);
         pathdisplay(&p1, io);

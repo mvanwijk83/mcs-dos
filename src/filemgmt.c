@@ -36,7 +36,7 @@ static unsigned char dirpath(const char *text, unsigned char native)
     prefix = leaf - text;
     memcpy(io, text, prefix); io[prefix] = 0;
     if (!path(io, &p1)) return 0;
-    if (drivemodel(p1.dev, 0) != DRIVE_SOFTIEC) return path(text, &p1);
+    if ((drivemodel(p1.dev, 0) != DRIVE_SOFTIEC && drivemodel(p1.dev, 0) != DRIVE_SOFTIEC_PART)) return path(text, &p1);
     if (strlen(leaf) <= 16 && !strpbrk(leaf, ",\"/")) {
         if (!path(text, &p1)) return 0;
         path_directory(&p1);
@@ -153,7 +153,7 @@ __noinline void bank_dircmd(void)
     path_directory(&p1);
     if (!p1.name[0])
         strcpy(p1.name, "*");
-    if (native && drivemodel(p1.dev, 0) == DRIVE_SOFTIEC) {
+    if (native && (drivemodel(p1.dev, 0) == DRIVE_SOFTIEC || drivemodel(p1.dev, 0) == DRIVE_SOFTIEC_PART)) {
         if (flags & (1 | 8)) { error(SYSOUT_INVALID_SWITCH); return; }
         host_dir(flags, filter, HOST_DIR_NATIVE | recursive); return;
     }

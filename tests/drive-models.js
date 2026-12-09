@@ -84,6 +84,7 @@ static int channel_read(int f, unsigned char *p, int n)
 
 /* CMD is absent in these stock-ROM fixtures; geometry queries stay CBM-only. */
 static void cmd_geometry(unsigned char dev, unsigned char report, unsigned char *geometry) { *geometry = 0; }
+static unsigned char softiec_model(unsigned char d){return DRIVE_SOFTIEC;}
 ${functions('cmd_model', 'cbm_model', 'cbm_geometry', 'drivemodel', 'drivetype')}
 /* Run the independent fixture cases; failure results identify the violated invariant. */
 int main(void)

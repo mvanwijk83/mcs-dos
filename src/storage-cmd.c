@@ -37,6 +37,11 @@ unsigned char cmd_partition(unsigned char dev, unsigned char number, PartitionIn
         return 0;
     }
     info->type = response[0];
+    /* Initial partition-capable SoftIEC releases put the native type in the
+     * reserved byte. Accept that layout only for the verified UCI device. */
+    if (!info->type && response[1] == 1 && ultimatebase &&
+        PEEK(ultimatebase + 1) == 0xc9 && PEEK(ultimatebase - 1) == dev)
+        info->type = 1;
     info->number = response[2];
     memcpy(info->name, response + 3, 16);
     info->name[16] = 0;

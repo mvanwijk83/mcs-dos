@@ -29,7 +29,10 @@ static unsigned char softiec_reply(unsigned char *data, unsigned int capacity,
     }
     statusbuf[s] = 0;
     POKE(ultimatebase, 2);
-    if ((!s && *more) || (s >= 2 && statusbuf[0] == 48 && statusbuf[1] == 48)) return 1;
+    /* Target 2 uses ASCII DOS status; target 5 returns a single binary zero
+     * for GET_FATNAME and ADD_PARTITION success on released C64U firmware. */
+    if ((!s && *more) || (s == 1 && !statusbuf[0]) ||
+        (s >= 2 && statusbuf[0] == 48 && statusbuf[1] == 48)) return 1;
     if (!s) strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED);
     return 0;
 failed:
@@ -137,5 +140,35 @@ static unsigned char softiec_resolve(const char *name)
     if (duplicate) strcpy(statusbuf, softiec_files ? SYSOUT_AMBIGUOUS_FILE_NAME : SYSOUT_AMBIGUOUS_DIRECTORY);
     else if (!found) strcpy(statusbuf, SYSOUT_DIRECTORY_NOT_FOUND);
     return found && !duplicate;
+}
+
+/* Modern IEC paths are relative to a configured partition, not DOS target
+ * 2's global VFS root. Ask target 5 for the selected directory's real path.
+ * Return 1 for the legacy root (caller follows components), 2 for a fully
+ * selected modern directory. The caller owns workspace's saved DOS path. */
+static unsigned char softiec_root(unsigned char dev, const char *dir)
+{
+    unsigned int length;
+    unsigned char more;
+    if (drivemodel(dev, 0) != DRIVE_SOFTIEC_PART)
+        return softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more);
+    if (!dir[0] || !location_select(dev, dir)) return 0;
+    if (!softiec_wait(0xfd, 0)) {
+        strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED); return 0;
+    }
+    POKE(ultimatebase + 1, 5); POKE(ultimatebase + 1, 0x22);
+    POKE(ultimatebase + 1, 2); POKE(ultimatebase + 1, 36); /* $ */
+    POKE(ultimatebase, 1);
+    if (!softiec_reply((unsigned char *)workspace + 512, 508, &length, &more)) return 0;
+    if (more) {
+        POKE(ultimatebase, 4);
+        strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED); return 0;
+    }
+    workspace[512 + length] = 0;
+    if (!length || workspace[512] != '/' || strlen(workspace + 512) != length) {
+        strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED); return 0;
+    }
+    if (!softiec_dos(0x11, workspace + 512, 0, io, sizeof(io), &length, &more)) return 0;
+    return 2;
 }
 

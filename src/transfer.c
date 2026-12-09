@@ -108,43 +108,58 @@ __noinline void bank_dirwalk(unsigned char flags, unsigned char filter)
 static unsigned char switchedcopy(unsigned char type)
 {
     unsigned char track, sector, writing = 0, ok = 1, next, nextsector;
-    unsigned int used, bytes, guard = 0;
+    unsigned int used, bytes, guard = 0, capacity;
+    MemoryBlock *buffer = (MemoryBlock *)0;
+    char *data = workspace;
     char letter = type == CBM_T_PRG ? 'p' : type == CBM_T_USR ? 'u' : 's';
     if (!bank_fileentry(&p1))
         return 0;
     track = io[entryoffset + 3]; sector = io[entryoffset + 4];
+    /* Batch images retain their arena allocations. Borrow only a free gap,
+     * falling back to command scratch when no larger buffer is available. */
+    capacity = memory_largest();
+    if (capacity > sizeof(workspace))
+        buffer = memory_alloc(capacity, "COPY", MEMORY_TEMP);
+    if (buffer)
+        data = (char *)memory_start(buffer);
+    else
+        capacity = sizeof(workspace);
     do {
         used = 0;
         if (!location_file(p1.dev, p1.dir) || !rawopen(p1.dev))
-            return 0;
-        while (track && used + 254 <= sizeof(workspace)) {
-            if (++guard == 65535U || !blockio(p1.dev, track, sector, 0)) {
-                channel_close(2); return 0;
+            goto failed;
+        while (track && used + 254 <= capacity) {
+            if (++guard == 65535U || stop() || !blockio(p1.dev, track, sector, 0)) {
+                channel_close(2); goto failed;
             }
             next = io[0]; nextsector = io[1];
-            if (!next && !nextsector) { channel_close(2); return 0; }
+            if (!next && !nextsector) { channel_close(2); goto failed; }
             bytes = next ? 254 : nextsector - 1;
-            memcpy(workspace + used, io + 2, bytes);
+            memcpy(data + used, io + 2, bytes);
             used += bytes;
             track = next; sector = nextsector;
         }
         channel_close(2);
         if (!location_file(p2.dev, p2.dir))
-            return 0;
+            goto failed;
         snprintf(diskcmd, sizeof(diskcmd), "0:%s,%c,%c", p2.name, letter, writing ? 'a' : 'w');
         if (channel_open(3, p2.dev, 3, diskcmd) || diskstatus(p2.dev, 1) >= 20) {
-            channel_close(3); return 0;
+            channel_close(3); goto failed;
         }
-        if (used && channel_write(3, workspace, used) != used)
+        if (used && channel_write(3, data, used) != used)
             ok = 0;
         channel_close(3);
         if (diskstatus(p2.dev, 1) >= 20 || stop())
             ok = 0;
         if (!ok)
-            return 0;
+            goto failed;
         writing = 1;
     } while (track);
+    if (buffer) memory_release(buffer);
     return 1;
+failed:
+    if (buffer) memory_release(buffer);
+    return 0;
 }
 
 __noinline int bank_copyfile(unsigned char moving)

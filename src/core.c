@@ -124,7 +124,7 @@ void consoleline(void)
             memmove((void *)0x0400, (void *)0x0428, 960);
         else
             charset_scroll();
-        memmove((void *)0xd800, (void *)0xd828, 960);
+        charset_colorscroll();
         memset((void *)(screenbase + 960), 32, 40);
         memset((void *)0xdbc0, fg, 40);
     }
@@ -162,7 +162,8 @@ static void consolec(unsigned char c)
     /* File contents may not issue arbitrary PETSCII screen controls. */
     if (c < 32 || (c >= 128 && c < 160))
         c = '.';
-    gotoxy(ox, oy);
+    if (wherex() != ox || wherey() != oy)
+        gotoxy(ox, oy);
     displayc(c);
     if (++ox == 40)
         consoleline();
@@ -193,6 +194,10 @@ void outc(unsigned char c)
  * s: Text to write. */
 void outs(const char *s)
 {
+    if (!redirected) {
+        consoleout(s);
+        return;
+    }
     while (*s)
         outc(*s++);
 }

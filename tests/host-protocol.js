@@ -76,6 +76,7 @@ unsigned char location_select(unsigned char d,const char *p){return host_select(
 ${fn('directory_read')}
 ${functions('ascii_upper','leap','datetime_valid','digits','cmd_datetime','timestamp_read')}
 #pragma optimize(pop)
+static unsigned char host_storage(unsigned char d){return 1;}
 ${functions('host_partition','host_begin','host_partfind','host_dir_component','host_select','host_open','host_next','host_find','host_complete')}
 int main(void){
     Path p={8,"",""};HostCursor cursor;struct DirectoryEntry e;PartitionInfo info;unsigned int index=0;
@@ -115,6 +116,10 @@ int main(void){
     strcpy(p.dir,"");
     if(!host_open(&p,&cursor,4,2)||cursor.dates||!cursor.partitions||timedopens!=1)return 24;
     channel_close(4);
+    model=DRIVE_SOFTIEC_PART;strcpy(p.dir,"");requests[0]=0;
+    if(!host_open(&p,&cursor,4,0)||!cursor.partitions||requests[0])return 26;
+    channel_close(4);requests[0]=0;
+    if(!host_select(11,"@1\\\\CHILD",model)||strcmp(requests,"cp1;cd//;cd:CHILD;"))return 27;
     return 0;
 }
 `);

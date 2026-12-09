@@ -24,6 +24,7 @@ static unsigned char cbm_model(unsigned char dev) {++cbmcalls;return DRIVE_1541;
 static unsigned char cbm_geometry(unsigned char m) {return m;}
 static void cmd_geometry(unsigned char d,unsigned char r,unsigned char *g) {*g=1;}
 static unsigned char cbm_mode(unsigned char d,unsigned char m,unsigned char s) {return 1;}
+static unsigned char softiec_model(unsigned char d){return DRIVE_SOFTIEC;}
 ${functions('sd_model','drivemodel','drivetype','drivemode')}
 int main(void) {
     const char *accepted[]={"09,sd2iec v1.0.0,00,00", "09,SD2IEC V1.0,00,00", "73,uiec v0.10,00,00"};

@@ -171,7 +171,9 @@ static unsigned int fat_begin(unsigned char *saved)
         !softiec_dos(0x12, 0, 0, (unsigned char *)workspace, 508, &length, &more)) return 0;
     workspace[length] = 0;
     *saved = 1;
-    if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more)) return 0;
+    used = softiec_root(p1.dev, p1.dir);
+    if (!used) return 0;
+    if (used == 2) q = "";
     while (*q) {
         used = 0;
         while (*q && (unsigned char)*q != 0x5c && used < 16) component[used++] = *q++;

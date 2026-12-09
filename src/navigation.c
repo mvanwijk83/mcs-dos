@@ -36,7 +36,7 @@ static unsigned char canonical(unsigned char dev, char *dir)
     char replacement[PATHSIZE], *slash;
     unsigned int n;
     unsigned char model = modelof(dev);
-    if (!*dir || mount_active(dev) || (model != DRIVE_CMD_HD && model != DRIVE_CMD_FD && model != DRIVE_SD2IEC))
+    if (!*dir || mount_active(dev) || (model != DRIVE_CMD_HD && model != DRIVE_CMD_FD && model < DRIVE_SD2IEC))
         return 1;
     slash = strchr(dir, 0x5c);
     n = slash ? slash - dir : strlen(dir);
@@ -44,7 +44,7 @@ static unsigned char canonical(unsigned char dev, char *dir)
         return 0;
     memcpy(component, dir, n);
     component[n] = 0;
-    if (!(model == DRIVE_SD2IEC ? host_partfind(dev, component, &info) : partition_lookup(dev, component, &info)))
+    if (!(model >= DRIVE_SD2IEC ? host_partfind(dev, component, &info) : partition_lookup(dev, component, &info)))
         return 0;
     snprintf(replacement, sizeof(replacement), "@%u%s", info.number, slash ? slash : "");
     if (strlen(replacement) + 1 >= PATHSIZE) {
@@ -70,7 +70,7 @@ __noinline void bank_displaypath(unsigned char dev, const char *dir, char *dst)
             number = number * 10 + *q++ - '0';
         model = modelof(dev);
         if (number && number < 255 && (!*q || *q == 0x5c) &&
-            (model == DRIVE_CMD_HD || model == DRIVE_CMD_FD || model == DRIVE_SD2IEC)) {
+            (model == DRIVE_CMD_HD || model == DRIVE_CMD_FD || model >= DRIVE_SD2IEC)) {
             optionalheader = 1;
             if (partition_info(dev, number, &info) && info.type && info.type != 255 &&
                 info.name[0] && !strpbrk(info.name, "\\:,\"*?/@") &&

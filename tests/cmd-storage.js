@@ -7,9 +7,10 @@ const harness = `
 #include "../src/storage.h"
 static unsigned char cachevalid, errors, active=1, type=2, requested, bad, shortread, selectfail;
 static unsigned char physical=DRIVE_CMD_HD, writes, cbmcalls;
-static unsigned char wrongnumber, badtrailer, ignoreselect;
+static unsigned char reserved,wrongnumber, badtrailer, ignoreselect;
 static unsigned int ultimatebase;
 static unsigned char softiec_target(void){return 1;}
+static unsigned char softiec_model(unsigned char d){return DRIVE_SOFTIEC;}
 #define PEEK(a) ((unsigned char)((a)==ultimatebase+1?0xc9:11))
 static char diskcmd[160], sent[16];
 static unsigned char signature[2]={'h','d'};
@@ -33,7 +34,7 @@ static int channel_read(unsigned char lfn, void *data, unsigned int n)
     unsigned char *p=data;
     if(requested==254) { memcpy(p,signature,2); return 2; }
     memset(p,0,n);
-    p[0]=type; p[2]=requested==255?active:requested;
+    p[0]=type; p[1]=reserved; p[2]=requested==255?active:requested;
     if(wrongnumber)++p[2];
     memset(p+3,160,16); memcpy(p+3,"TEST",4);
     p[8]=13; /* embedded CR must not terminate a binary response */
@@ -87,7 +88,9 @@ int main(void)
     if(drivetype(11,1) || errors!=1 || writes)return 22;
     ultimatebase=0xdf1c;errors=0;
     if(drivemodel(11,0)!=DRIVE_SOFTIEC || writes || cbmcalls || errors)return 23;
-    ultimatebase=0;errors=0;
+    type=0;reserved=1;
+    if(!cmd_partition(11,1,&info)||info.type!=1)return 25;
+    ultimatebase=0;reserved=0;errors=0;
     if(drivemodel(11,0)!=DRIVE_1571 || !writes || !cbmcalls || errors)return 24;
     return bad?16:0;
 }

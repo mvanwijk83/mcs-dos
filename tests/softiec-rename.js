@@ -61,13 +61,16 @@ static void execute(void){
     char *a=(char *)request+2,*b=a+strlen(a)+1;
     bytes=at=more=listing=0;pending=1;status("00,OK");
     switch(request[1]){
+    case 0x22:
+        strcpy((char *)reply,"/USB1/Very Long Parent Directory/");bytes=strlen((char *)reply);
+        statuses[0]=0;statbytes=1;statat=0;break;
     case 0x12: ++getpaths;strcpy((char *)reply,path);bytes=strlen(path);break;
     case 0x11:
         if(!strcmp(a,"/")){cwd=0;strcpy(path,"/");}
         else if(a[0]=='/'){
             ++restores;if(mode==8){status("83,NO SUCH DIRECTORY");break;}
             if(renamed&&strstr(a,"Very Long Source Folder")){status("83,NO SUCH DIRECTORY");break;}
-            strcpy(path,a);cwd=3;
+            strcpy(path,a);cwd=!strcmp(a,"/USB1/Very Long Parent Directory/")?2:3;
         }else if(cwd==0&&!strcmp(a,"USB1")){cwd=1;strcpy(path,"/USB1/");}
         else if(cwd==1&&!strcmp(a,"Very Long Parent Directory")){cwd=2;strcpy(path,"/USB1/Very Long Parent Directory/");}
         else status("83,NO SUCH DIRECTORY");
@@ -117,7 +120,10 @@ static void poke(unsigned int p,unsigned char v){
 }
 #define PEEK(p) peek(p)
 #define POKE(p,v) poke(p,v)
-${functions('imagekind','softiec_wait','softiec_reply','softiec_dos','softiec_hex','softiec_alias','softiec_matches','softiec_resolve','softiec_prefix','softiec_native','softiec_rename','softiec_file','softiec_mount','softiec_metadata','softiec_list_begin','softiec_list','softiec_long_equal','softiec_long_mount','ultimate_drive')}
+static unsigned char modern;
+static unsigned char drivemodel(unsigned char d,unsigned char r){return modern?DRIVE_SOFTIEC_PART:DRIVE_SOFTIEC;}
+static unsigned char location_select(unsigned char d,const char *p){return modern&&d==11&&!strcmp(p,"@1");}
+${functions('imagekind','softiec_wait','softiec_reply','softiec_dos','softiec_hex','softiec_alias','softiec_matches','softiec_resolve','softiec_root','softiec_prefix','softiec_native','softiec_rename','softiec_file','softiec_mount','softiec_metadata','softiec_list_begin','softiec_list','softiec_long_equal','softiec_long_mount','ultimate_drive')}
 static void reset(unsigned char m){
     mode=m;sent=pending=more=listing=cwd=timeout=inject=renamed=renames=restores=errors=aborts=writes=aborted=0;ticks=0;
     strcpy(path,"/SD/Original/");last[0]=0;
@@ -194,6 +200,11 @@ int main(void){
     if(!softiec_mount((const Path *)&native,8,SOFTIEC_MOUNT_NATIVE)||mountcalls!=1||
        native.type!=(MOUNT_NATIVE|1)||strcmp(native.dir,"USB1\\\\VERY LONG PARENT\\\\Very Long Image Disk File.d64")||
        strcmp(native.name,"VERY LONG IMAGE"))return 53;
+    reset(9);modern=1;strcpy(p1.dir,"@1");strcpy(p1.name,"VERY LONG IMAGE");
+    if(!softiec_mount(&p1,8,0)||mountcalls!=1||strcmp(mountedname,"Very Long Image Disk File.d64")||strcmp(path,"/SD/Original/"))return 54;
+    native.dev=8;native.source=11;native.type=MOUNT_NATIVE;
+    strcpy(native.dir,"@1\\\\Very Long Image Disk File.d64");
+    if(!softiec_mount((const Path *)&native,8,SOFTIEC_MOUNT_NATIVE)||mountcalls!=2||strcmp(path,"/SD/Original/"))return 55;
     return 0;
 }
 `);

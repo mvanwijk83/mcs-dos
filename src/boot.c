@@ -369,6 +369,8 @@ __noinline void bank_sysinfo(unsigned char probe14)
         /* Xetec printer interfaces on 14 may hang on M-R. Keep this safeguard
          * in automatic enumeration; explicitly targeted disk commands work on 14. */
         model = dev == 14 && !probe14 ? 0 : drivemodel(dev, 0);
+        if (model == DRIVE_SOFTIEC_PART) model = DRIVE_SOFTIEC;
+        if (model >= sizeof(drives) / sizeof(drives[0])) model = 0;
         if (!model) {
             print("Drive %s: %sUnknown device\n", drivename(dev),
                   dosdrives() || dev < 10 ? " " : "");

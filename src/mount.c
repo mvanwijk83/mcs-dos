@@ -266,7 +266,7 @@ __noinline void bank_makediskcmd(void)
         return;
     }
     model = drivemodel(p1.dev, 0);
-    if (model != DRIVE_SD2IEC && model != DRIVE_SOFTIEC) {
+    if (model != DRIVE_SD2IEC && model != DRIVE_SOFTIEC && model != DRIVE_SOFTIEC_PART) {
         error(SYSOUT_UNSUPPORTED_DRIVE_TYPE);
         return;
     }
@@ -414,7 +414,7 @@ static unsigned char mount_source(const char *text, Path *p, MountRecord *record
     prefix = leaf - text;
     memcpy(io, text, prefix); io[prefix] = 0;
     if (!path(io, p) || p->name[0]) return 0;
-    if (drivemodel(p->dev, 0) != DRIVE_SOFTIEC) { error(SYSOUT_UNSUPPORTED_DRIVE_TYPE); return 0; }
+    if ((drivemodel(p->dev, 0) != DRIVE_SOFTIEC && drivemodel(p->dev, 0) != DRIVE_SOFTIEC_PART)) { error(SYSOUT_UNSUPPORTED_DRIVE_TYPE); return 0; }
     parent = strlen(p->dir);
     if (parent + !!parent + size >= sizeof(record->dir)) { error(SYSOUT_PATH_TOO_LONG); return 0; }
     strcpy(record->dir, p->dir);
@@ -496,7 +496,7 @@ __noinline void bank_mountcmd(unsigned char unmount)
     kind = imagekind(p1.name);
     if (model == DRIVE_SD2IEC) {
         if (p1.dev != dev || !p1.dir[0] || !kind || (kind > 4 && kind != 8)) goto failed;
-    } else if (drivemodel(p1.dev, 0) != DRIVE_SOFTIEC) goto failed;
+    } else if ((drivemodel(p1.dev, 0) != DRIVE_SOFTIEC && drivemodel(p1.dev, 0) != DRIVE_SOFTIEC_PART)) goto failed;
     next.dev = dev; next.source = p1.dev; next.model = model;
     if (!(next.type & MOUNT_NATIVE)) {
         next.type = kind; strcpy(next.dir, p1.dir); strcpy(next.name, p1.name);

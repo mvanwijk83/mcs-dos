@@ -197,7 +197,7 @@ static unsigned char drivemodel(unsigned char dev, unsigned char report)
 {
     if (dev == 14)
         ++probes14;
-    return dev == 12 ? DRIVE_CMD_HD : dev == 30 ? DRIVE_SOFTIEC : dev == 29 ? DRIVE_SD2IEC : DRIVE_1541;
+    return dev == 12 ? DRIVE_CMD_HD : dev == 30 ? (drivefixture==3?DRIVE_SOFTIEC_PART:drivefixture==4?255:DRIVE_SOFTIEC) : dev == 29 ? DRIVE_SD2IEC : DRIVE_1541;
 }
 
 // The extractor removes bank_ from calls; keep the report's local variable
@@ -370,6 +370,14 @@ int main(void)
     sysinfo(0);
     if (!strstr(output, "Drive 29: SD2IEC Mass Storage Device\\nDrive 30: Software IEC Interface"))
         return 35;
+    drivefixture = 3;
+    output[0] = 0;
+    sysinfo(0);
+    if (!strstr(output, "Drive 30: Software IEC Interface")) return 52;
+    drivefixture = 4;
+    output[0] = 0;
+    sysinfo(0);
+    if (!strstr(output, "Drive 30: Unknown device")) return 53;
     drivefixture = 0;
     reset(0, "", "");
     mega = 4;

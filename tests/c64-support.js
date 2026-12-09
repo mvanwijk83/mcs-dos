@@ -48,7 +48,7 @@ const harness = `
 #include <string.h>
 #include <stdarg.h>
 typedef const char *StringPtr;
-static unsigned char reverse_mask, x, y, writes, values[2];
+static unsigned char reverse_mask, x, y, writes, values[2], base=224;
 static unsigned int addresses[2];
 
 /* Return the synthetic horizontal cursor coordinate. */
@@ -73,8 +73,12 @@ static void gotoxy(unsigned char a, unsigned char b)
     y = b;
 }
 
-#define PEEK(a) ((a) == 648 ? 224 : 7)
-#define POKE(a, v) (addresses[writes] = (a), values[writes++] = (v))
+#define PEEK(a) ((a) == 648 ? base : 7)
+static void fixture_poke(unsigned int at,unsigned char value){
+    if(at==0x00d3)x=value;
+    else {addresses[writes]=at;values[writes++]=value;}
+}
+#define POKE(a, v) fixture_poke(a,v)
 ${screen}
 ${formatter}
 static char buffer[68];
@@ -121,7 +125,7 @@ static int check(unsigned int cap, const char *expected, unsigned int len, int n
 int test_main(void)
 {
     unsigned int c;
-    unsigned char reverse;
+    unsigned char reverse, row, col;
     int n;
     ${checks}
     for (reverse = 0; reverse < 2; ++reverse) {
@@ -148,6 +152,17 @@ int test_main(void)
     screen_putc(' ');
     if (x || y != 5)
         return 4;
+    /* Exercise every cursor cell, including changes made outside the writer,
+     * on both the shell display and the conventional BASIC screen. */
+    for(base=4;;base=224){
+        for(row=0;row<25;++row)for(col=0;col<40;++col){
+            x=col;y=row;writes=0;screen_putc(' ');
+            if(writes!=2||addresses[0]!=(unsigned int)base*256+40U*row+col||
+               addresses[1]!=0xd800+40U*row+col||x!=(col+1)%40||
+               y!=(col==39&&row<24?row+1:row))return 5;
+        }
+        if(base==224)break;
+    }
     return 0;
 }
 

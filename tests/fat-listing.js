@@ -146,6 +146,7 @@ void timestamp_entry(const char *name,unsigned char type,unsigned char kind,unsi
     strcpy(entry.name,name);entry.type=type;info.bytes=bytes;info.known=known;info.kind=kind;
     host_row(&entry,DRIVE_SOFTIEC,0,0,&col,&info);
 }
+static unsigned char softiec_root(unsigned char d,const char *p){unsigned int n;unsigned char m;return softiec_dos(0x11,"/",0,io,sizeof(io),&n,&m);}
 ${functions('imagekind','imageformat','match','softiec_hex','softiec_alias','fat_type','fat_fold','fat_compare_text','fat_match','fat_fullname','fat_compare','fat_swap','fat_down','fat_sort','fat_keep','fat_begin','fat_stat','fat_write_name','fat_emit','fat_selected','fat_collect','fat_listing','fat_dir')}
 static void setup(unsigned int count, unsigned char m, const char *pattern)
 {

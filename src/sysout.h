@@ -285,6 +285,7 @@
 /* Cartridge journal compaction */
 #define SYSOUT_COMPACT_CRT_ONLY "Drive is not system cartridge"
 #define SYSOUT_COMPACT_FAIL "File system compaction failed"
+#define SYSOUT_COMPACT_BUSY "Compacting cartridge storage..."
 #define SYSOUT_COMPACT_COMPLETE "Cartridge journal compacted."
 #define SYSOUT_ALREADY_COMPACT "Cartridge journal already compact."
 /* SD2IEC & Ultimate fs support */

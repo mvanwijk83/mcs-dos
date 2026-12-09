@@ -42,8 +42,14 @@ rejection. `dir-filter` checks SD2IEC sizes without block/free-space fields.
 These fixtures do not constitute SD2IEC hardware validation.
 `softiec-target` tests the original UCI Target IDENTIFY command, busy-interface
 ownership, timeout cleanup and rejection of unavailable/malformed replies.
+`softiec-modes` checks legacy syntax replies and both partition-capable G-P
+layouts, cached capability detection, malformed replies, and mapping an IEC
+partition directory to its native UCI path in ASCII and PETSCII builds.
+`softiec-storage` checks automatic root discovery, existing mappings and names,
+free partition numbers, repeat scans, newly attached media, collision aliases,
+UCI failures, cancellation and temporary-memory cleanup in both encodings.
 `host-protocol` parses wire-format FAT and partition listings, tests uncached
-lookups/completion, SD2IEC partition selection and legacy SoftIEC colon paths,
+lookups/completion, SD2IEC/modern SoftIEC partition selection and legacy SoftIEC colon paths,
 and checks that CD cannot mount a file implicitly. `host-directories` generates
 1,001 files without a directory array and exercises sorting, exact/estimated/
 saturated sizes, recursive paths and recursive removal including hidden files.
@@ -55,8 +61,10 @@ reopening, close, errors and independent directory/lookup channels. Its
 1,001 one-byte requests require eight underlying 128-byte reads.
 `softiec-rename` exercises the pre-3.15 DOS-target workaround for directory
 REN/MOVE: native long names and PETSCII escapes, ambiguous IEC aliases, errors,
-timeouts, and restoring the DOS path (including a renamed ancestor). The CMD
-protocol stand-in cannot emulate this UCI operation and skips SoftIEC directory
+timeouts, and restoring the DOS path (including a renamed ancestor).
+The same fixture checks binary-zero UCI success replies and partition-relative image mounts, including native long
+filenames, and restoration of the independent DOS-target directory.
+The CMD protocol stand-in cannot emulate this UCI operation and skips SoftIEC directory
 renaming; its SD2IEC mode still exercises the ordinary IEC rename path.
 
 `cmd-storage` checks SoftIEC identification through a verified UCI bus ID,
@@ -64,6 +72,8 @@ its IO1/IO2 mappings, and rejection of raw geometry operations. `sysinfo-pal`
 checks MODE DRV letters and numbers, plus LABEL /I rejection with a simulated
 SoftIEC identification and a substituted target
 handshake. A stock emulated 1541 is not a SoftIEC filesystem backend.
+`ultimate-models` includes modern SoftIEC and out-of-range drive-model reports,
+so SYSINFO cannot index beyond its drive-name table.
 
 No build is needed for `unit`; most tests compile temporary C fixtures from
 production function bodies and execute them in Oscar64's 6502 simulator. `image`
@@ -108,6 +118,27 @@ The benchmark uses disposable cartridges with bundled files and a deterministic
 64,000-byte file. It records three full-verification mounts, sequential read
 cycles and fixture hashes, and checks the returned bytes. Compare matching
 fixture hashes; these timings exclude console output and physical IEC traffic.
+
+`switched-copy` checks arena staging, smaller free gaps, scratch fallback,
+allocation refusal and source/write/status/STOP failure cleanup. The
+`copy-buffer-session` scenario fills the arena with a live batch, overwrites a
+file in a 1581 partition through the scratch fallback, checks the batch's bytes
+and verifies the destination with an independent sector decoder. The image
+suite executes the linked color scroll with nonuniform rows and boundary guards.
+
+Console and cross-directory copy timings can be compared against a preserved
+build directory (containing `MCS-DOS.crt`, `shell.map` and `layout.json`):
+
+```powershell
+node tests/maintenance-benchmark.js --artifact=build/baseline --output=build/before.json
+node tests/maintenance-benchmark.js --compare=build/before.json --output=build/after.json
+```
+
+These are PAL CPU-cycle measurements inside the actual TYPE and COPY handlers,
+excluding prompt/keyboard idle time. Both runs use identical 4 KB text and 24 KB
+binary fixtures. The comparison requires byte-exact screen/color/cursor results;
+each run also decodes the copied file from its disposable 1581 image. These
+drive timings depend on VICE's emulated stock drive, not Ultimate/SD2IEC hardware.
 
 `overwrite-recovery` injects transfer/publication failures into disk staging,
 including failed rollback, locked destinations and preservation of both recovery

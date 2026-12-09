@@ -35,6 +35,8 @@ int main(void){
     reset(DRIVE_SOFTIEC,CBM_T_DIR,5);exists=1;renamecmd();if(uci||sent[0]||errors!=1)return 6;
     reset(DRIVE_SD2IEC,CBM_T_DIR,5);strcpy(args[2],"CON");
     renamecmd();if(uci||sent[0]||errors!=1)return 7;
+    reset(DRIVE_SOFTIEC_PART,CBM_T_DIR,5);strcpy(args[2],"NEW");
+    renamecmd();if(uci||strcmp(sent,"r0:NEW=OLD;")||errors)return 8;
     return 0;
 }
 `);

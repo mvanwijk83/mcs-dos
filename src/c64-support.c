@@ -90,8 +90,15 @@ void screen_putc(unsigned char c)
     /* Write screen RAM directly: no KERNAL control codes or scrolling. */
     /* Each 32-character PETSCII range maps to a screen-code range. */
     static const unsigned char screen_codes[8] = {128, 32, 0, 64, 192, 96, 64, 96};
+    static unsigned char row_y = 255;
+    static unsigned int row_offset;
     unsigned char x = wherex(), y = wherey();
-    unsigned int p = 40U * y + x;
+    unsigned int p;
+    if (y != row_y) {
+        row_y = y;
+        row_offset = 40U * y;
+    }
+    p = row_offset + x;
     c = screen_codes[c >> 5] + (c & 31);
     POKE((unsigned int)PEEK(648) * 256 + p, c | reverse_mask);
     POKE(0xd800 + p, PEEK(646));
@@ -99,8 +106,12 @@ void screen_putc(unsigned char c)
         x = 0;
         if (y < 24)
             ++y;
+        gotoxy(x, y);
+    } else {
+        /* Same row: its KERNAL line pointers remain valid. Avoid PLOT for
+         * every glyph; update the cursor column directly. */
+        POKE(0x00d3, x);
     }
-    gotoxy(x, y);
 }
 
 /* Display a terminated string directly in screen RAM.

@@ -84,7 +84,7 @@ static unsigned char clock_select(unsigned char explicit, unsigned char *device,
     unsigned char dev, model, result;
     if (explicit) {
         model = drivemodel(*device, 0);
-        if (model == DRIVE_SOFTIEC) *device = RTC_ULTIMATE;
+        if (model == DRIVE_SOFTIEC || model == DRIVE_SOFTIEC_PART) *device = RTC_ULTIMATE;
         else if (model != DRIVE_SD2IEC && model != DRIVE_CMD_HD && model != DRIVE_CMD_FD) return RTC_NONE;
         return clock_read(*device, dt);
     }

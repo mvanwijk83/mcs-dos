@@ -1,5 +1,7 @@
 /* Legacy Software IEC directory rename compatibility. The original DOS target
  * avoids the IEC R command's erroneous directory type-extension suffix. */
+#pragma optimize(push)
+#pragma optimize(outline)
 #include "core.h"
 #pragma code(softiec_code)
 #pragma data(softiec_data)
@@ -40,8 +42,9 @@ static unsigned char softiec_file(const Path *p, const char *name, unsigned char
     if (unmount == 1) return softiec_dos(0x24, 0, 0, io, sizeof(io), &length, &more);
     if (!softiec_dos(0x12, 0, 0, (unsigned char *)workspace, 508, &length, &more)) return 0;
     workspace[length] = 0; saved = 1;
-    if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more)) goto finished;
-    q = p->dir;
+    n = softiec_root(p->dev, p->dir);
+    if (!n) goto finished;
+    q = n == 2 ? "" : p->dir;
     while (*q) {
         n = 0;
         while (*q && (unsigned char)*q != 0x5c && n < 16) component[n++] = *q++;
@@ -122,7 +125,9 @@ static void softiec_list_begin(const Path *p)
     if (!ultimatebase || PEEK(ultimatebase + 1) != 0xc9 ||
         !softiec_dos(0x12, 0, 0, (unsigned char *)workspace, 508, &length, &more)) return;
     workspace[length] = 0; list_saved = 1;
-    if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more)) return;
+    n = softiec_root(p->dev, p->dir);
+    if (!n) return;
+    if (n == 2) q = "";
     while (*q) {
         n = 0;
         while (*q && (unsigned char)*q != 0x5c && n < 16) component[n++] = *q++;
@@ -162,7 +167,13 @@ __noinline unsigned char bank_softiec_long_mount(MountRecord *record)
     if (!ultimatebase || PEEK(ultimatebase + 1) != 0xc9) goto finished;
     if (!softiec_dos(0x12, 0, 0, (unsigned char *)workspace, 508, &length, &more)) goto finished;
     workspace[length] = 0; saved = 1;
-    if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more)) goto finished;
+    /* A temporary terminator avoids borrowing p1, which may be the caller's
+     * active source path. The native leaf is restored before resolution. */
+    if (prefix) record->dir[prefix - 1] = 0;
+    n = softiec_root(record->source, prefix ? record->dir : "");
+    if (prefix) record->dir[prefix - 1] = 0x5c;
+    if (!n) goto finished;
+    if (n == 2) q = leaf;
     while (q < leaf) {
         n = 0;
         while (*q && (unsigned char)*q != 0x5c && n < 16) component[n++] = *q++;
@@ -509,3 +520,4 @@ finish:
         error(SYSOUT_ULTIMATE_DOS_RESTORE_FAILED);
     if (!ok && !aborted) error(workspace + 832);
 }
+#pragma optimize(pop)

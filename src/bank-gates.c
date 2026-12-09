@@ -383,6 +383,9 @@ __noinline unsigned char host_complete(const Path *p, const char *prefix, unsign
 __noinline void bank_host_dir(unsigned char flags, unsigned char filter, unsigned char recursive);
 __noinline void host_dir(unsigned char flags, unsigned char filter, unsigned char recursive)
 {
+    /* The modern device root lists partitions, which have no FAT names. */
+    if (!p1.dir[0] && drivemodel(p1.dev, 0) == DRIVE_SOFTIEC_PART)
+        recursive &= 1;
     if ((recursive & HOST_DIR_NATIVE) && !(recursive & 1) && !(flags & 32))
         if (fat_dir(flags, filter, HOST_DIR_NATIVE) != 2) return;
     BANK_PUSH(recursive & HOST_DIR_NATIVE ? BANK_NATIVEDIR : BANK_HOSTDIR);

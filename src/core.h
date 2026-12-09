@@ -198,6 +198,7 @@ void charset_commit(void);
 void charset_enable(void);
 void charset_default(void);
 void charset_scroll(void);
+void charset_colorscroll(void);
 unsigned int splash_nmi_address(void);
 void clear(void);
 void newline(void);

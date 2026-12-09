@@ -139,6 +139,7 @@ static int compactions, compactresult = 1;
 /* Count compaction requests and return the configured result without writing flash. */
 static int cart_compact(void)
 {
+    if (strcmp(out, SYSOUT_COMPACT_BUSY "\\n")) ++errors;
     ++compactions;
     return compactresult;
 }
@@ -311,17 +312,17 @@ int main(void)
         return 21;
     reset("/c", 0);
     volcmd(1);
-    if (errors || compactions != 1 || strcmp(out, SYSOUT_COMPACT_COMPLETE "\\n"))
+    if (errors || compactions != 1 || strcmp(out, SYSOUT_COMPACT_BUSY "\\n" SYSOUT_COMPACT_COMPLETE "\\n"))
         return 22;
     compactresult = 0;
     reset("/C", 0);
     volcmd(1);
-    if (errors || strcmp(out, SYSOUT_ALREADY_COMPACT "\\n"))
+    if (errors || strcmp(out, SYSOUT_COMPACT_BUSY "\\n" SYSOUT_ALREADY_COMPACT "\\n"))
         return 23;
     compactresult = -1;
     reset("/C", 0);
     volcmd(1);
-    if (!errors || out[0])
+    if (!errors || strcmp(out, SYSOUT_COMPACT_BUSY "\\n"))
         return 24;
     reset("/V", "/C");
     volcmd(1);

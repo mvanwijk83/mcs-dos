@@ -65,83 +65,20 @@ void cmd_geometry(unsigned char dev, unsigned char report, unsigned char *geomet
         error(SYSOUT_UNSUPPORTED_DISK_FORMAT);
 }
 
-/* Validate the target before CP and verify the selected number afterwards.
- * Invalidate even after failure: the device may have accepted a command whose
- * response was lost. No geometry is retained across a selection. */
-unsigned char cmd_select(unsigned char dev, unsigned char number)
-{
-    PartitionInfo info;
-    cachevalid = 0;
-    if (!cmd_partition(dev, number, &info))
-        return 0;
-    if (!info.type || info.type == 255) {
-        error(SYSOUT_PARTITION_NOT_FOUND);
-        return 0;
-    }
-    snprintf(diskcmd, sizeof(diskcmd), "cp%u", number);
-    if (!command(dev, diskcmd) || !cmd_partition(dev, 255, &info))
-        return 0;
-    if (info.number != number) {
-        error(SYSOUT_PARTITION_SELECT_FAILED);
-        return 0;
-    }
-    return 1;
-}
-
-/* Unlike file directories, CMD's partition directory has no free-block line.
- * Its BASIC end marker is two zero bytes; do not ask the file parser to read a
- * four-byte line header after the final entry. */
-unsigned char cmd_nextpartition(unsigned int *number)
-{
-    unsigned char header[2], c;
-    if (channel_read(2, header, 2) != 2)
-        return 1;
-    if (!header[0] && !header[1])
-        return 2;
-    if (channel_read(2, header, 2) != 2)
-        return 1;
-    *number = header[0] | ((unsigned int)header[1] << 8);
-    do {
-        if (channel_read(2, &c, 1) != 1)
-            return 1;
-    } while (c);
-    return 0;
-}
-
 /* Read the partition directory's own end marker, rather than treating it as
  * the ordinary free-block footer. Keep partition names and numbers together. */
 __noinline unsigned char cmd_root(unsigned char dev)
 {
     struct DirectoryEntry ent;
-    unsigned char address[2], h[2], c, quoted, n, done = 0;
+    unsigned char r;
     unsigned int number, i, j;
     count = 0;
     cachevalid = 0;
-    if (channel_open(2, dev, 0, "$=p") || channel_read(2, address, 2) != 2 ||
-        directory_read(2, &ent))
-        goto failed;
+    if (!dos_partopen(dev, 2))
+        return 0;
     strcpy(volume, SYSOUT_PARTITIONS_VOLUME);
-    while (!done) {
-        if (channel_read(2, h, 2) != 2)
-            goto failed;
-        if (!h[0] && !h[1])
-            break;
-        if (channel_read(2, h, 2) != 2)
-            goto failed;
-        number = h[0] | ((unsigned int)h[1] << 8);
-        quoted = n = 0;
-        ent.name[0] = 0;
-        do {
-            if (channel_read(2, &c, 1) != 1)
-                goto failed;
-            if (c == '"')
-                quoted = !quoted;
-            else if (quoted && n < 16)
-                ent.name[n++] = c;
-        } while (c);
-        while (n && (ent.name[n - 1] == ' ' || (unsigned char)ent.name[n - 1] == 160))
-            --n;
-        ent.name[n] = 0;
+    while (!(r = dos_partition(2, &ent))) {
+        number = ent.size;
         if (!number || number > 254)
             continue;
         if (count == MAXFILES)
@@ -151,6 +88,7 @@ __noinline unsigned char cmd_root(unsigned char dev)
         directory_locks[count >> 3] &= ~(1 << (count & 7));
         directory_entries[count++].type = CBM_T_DIR;
     }
+    if (r != 2) goto failed;
     channel_close(2);
     /* Unsafe or ambiguous names remain accessible through their numeric alias. */
     for (i = 0; i < count; ++i) {
@@ -180,43 +118,9 @@ failed:
  * remains system storage and is never addressable through the virtual root. */
 __noinline unsigned char cmd_lookup(unsigned char dev, const char *name, PartitionInfo *info)
 {
-    unsigned int i, number = 0;
-    const char *q;
-    /* Match the host lookup's single, observable failure result. */
-    static volatile unsigned char result;
-    result = 0;
-    if (name[0] == '@') {
-        q = name + 1;
-        if (!*q)
-            goto absent;
-        while (isdigit(*q)) {
-            number = number * 10 + *q++ - '0';
-            if (number > 254)
-                goto absent;
-        }
-        if (*q || !number)
-            goto absent;
-    } else {
-        if (!cmd_root(dev))
-            goto finished;
-        for (i = 0; i < count; ++i)
-            if (!strcmp(directory_entries[i].name, name)) {
-                number = directory_entries[i].blocks;
-                break;
-            }
-        if (!number)
-            goto absent;
-    }
-    if (!cmd_partition(dev, number, info))
-        goto finished;
-    if (info->type && info->type != 255) {
-        result = 1;
-        goto finished;
-    }
-absent:
-    error(SYSOUT_PARTITION_NOT_FOUND);
-finished:
-    return result;
+    unsigned char result = dos_partfind(dev, name, info, 0);
+    if (result == 2) error(SYSOUT_PARTITION_NOT_FOUND);
+    return result == 1;
 }
 
 #pragma code(code)

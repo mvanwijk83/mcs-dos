@@ -265,9 +265,7 @@ __noinline void bank_location_select(unsigned char dev, const char *dir)
         component[n] = 0;
         if (!partition_lookup(dev, component, &info))
             goto failed;
-        n = info.number;
-        snprintf(diskcmd, sizeof(diskcmd), "cp%u", n);
-        if (!command(dev, diskcmd) || !partition_info(dev, 255, &info) || info.number != n)
+        if (!dos_partselect(dev, &info, 1))
             goto failed;
         filesystem = info.type;
         if (filesystem != 1 && filesystem != 2 && filesystem != 3 && filesystem != 4) {

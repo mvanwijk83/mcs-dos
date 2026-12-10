@@ -102,6 +102,16 @@ Set `CLANG_FORMAT` to the executable path if it is installed elsewhere.
 If contributing, use comments liberally. Document each function's purpose,
 parameters and return.
 
+`src/dos-protocol.c` owns the shared CMD DOS partition wire protocol for CMD HD,
+CMD FD, SD2IEC and partition-capable Software IEC. It shares directory opening
+and decoding, numeric/name lookup, and CP selection. The implementation lives
+in the host ROM bank; other banks call the resident gates in `bank-gates.c`.
+CMD root listings retain their cached presentation, but name lookup streams
+the partition directory without populating the file cache. CMD lookup uses exact
+names and verifies selection with G-P(255); host lookup folds names and skips
+that verification. Geometry, CMD emulation directories, SD2IEC metadata,
+legacy Software IEC paths and Ultimate storage discovery remain backend policy.
+
 ## Automated tests
 
 Build the cartridge, then run the simulator tests and a short cartridge check:

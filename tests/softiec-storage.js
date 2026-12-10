@@ -74,7 +74,7 @@ static unsigned char softiec_reply(unsigned char *p,unsigned int cap,unsigned in
     phase=sent=0;return 1;
 }
 static unsigned char host_begin(unsigned char d,unsigned char f,unsigned char p,unsigned char h){scan=0;inventory_open=1;return d==11&&f==6&&p&&!h;}
-static unsigned char host_partition(unsigned char f,struct DirectoryEntry *e){
+static unsigned char dos_partition(unsigned char f,struct DirectoryEntry *e){
     if(scan==parts)return 2;e->size=entries[scan].id;strcpy(e->name,entries[scan++].name);return 0;
 }
 static void channel_close(unsigned char f){inventory_open=0;++closed;}

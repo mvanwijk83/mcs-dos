@@ -75,6 +75,14 @@ handshake. A stock emulated 1541 is not a SoftIEC filesystem backend.
 `ultimate-models` includes modern SoftIEC and out-of-range drive-model reports,
 so SYSINFO cannot index beyond its drive-name table.
 
+`dos-partitions` exercises the shared CMD DOS partition lookup and selection
+used by CMD HD, CMD FD, SD2IEC and modern SoftIEC: numeric aliases, excluded
+system/reserved partitions, exact versus folded names, duplicate names,
+malformed aliases, read failures, invalid partition types, and optional current
+partition verification. `cmd-part-directory` checks the shared binary directory
+reader's partition numbers, names, two-byte end marker and truncated records.
+CMD FD coverage is protocol-level; these tests do not emulate its hardware.
+
 No build is needed for `unit`; most tests compile temporary C fixtures from
 production function bodies and execute them in Oscar64's 6502 simulator. `image`
 needs a build but no emulator. The other groups need the tools indicated below.

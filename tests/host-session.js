@@ -134,7 +134,12 @@ async function main(){
         await s.enter('shell',prompt);
         console.log('PASS BASIC return restores host directory after external CD');
         out=await run('dir /on');assert(out.includes('NOTE')&&out.includes('ONE.TXT')&&out.includes('TWO.TXT'),out);
-        await run('dir /s > \\usb1\\listing');await run('type \\usb1\\listing','9:\\USB1\\RENAMED\\ONE.TXT');
+        await run('dir /s > \\usb1\\listing');
+        out=await run('type \\usb1\\listing','ONE.TXT');
+        // Recursive file paths retain canonical partition aliases; prompts
+        // expand them to display names. Check the stored listing itself.
+        assert(out.includes(sd?'9:\\@1\\USB1\\RENAMED\\ONE.TXT':
+            '9:\\USB1\\RENAMED\\ONE.TXT'),out);
         await run('type one.txt > \\usb1\\copied');await run('type \\usb1\\copied','alpha');
         await run('dir > 0:host-list');await run('type 0:host-list','ONE.TXT');
         await run('cd..',null,'9:\\USB1>');

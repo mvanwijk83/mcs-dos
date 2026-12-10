@@ -77,7 +77,7 @@ ${fn('directory_read')}
 ${functions('ascii_upper','leap','datetime_valid','digits','cmd_datetime','timestamp_read')}
 #pragma optimize(pop)
 static unsigned char host_storage(unsigned char d){return 1;}
-${functions('host_partition','host_begin','host_partfind','host_dir_component','host_select','host_open','host_next','host_find','host_complete')}
+${functions('dos_partition','dos_begin','host_begin','dos_partfind','dos_partselect','host_partfind','host_dir_component','host_select','host_open','host_next','host_find','host_complete')}
 int main(void){
     Path p={8,"",""};HostCursor cursor;struct DirectoryEntry e;PartitionInfo info;unsigned int index=0;
     if(!host_open(&p,&cursor,4,0)||!cursor.partitions)return 1;

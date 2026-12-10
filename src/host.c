@@ -55,51 +55,12 @@ __noinline unsigned char bank_softiec_target(void)
     return ok;
 }
 
-/* Read the special two-byte end marker of $=P, retaining its partition number. */
-static unsigned char host_partition(unsigned char lfn, struct DirectoryEntry *entry)
+/* Host extensions stay outside the shared CMD DOS wire reader. */
+static unsigned char host_begin(unsigned char dev, unsigned char lfn,
+                                unsigned char partitions, unsigned char hidden)
 {
-    unsigned char h[2], c, quoted = 0, n = 0;
-    if (channel_read(lfn, h, 2) != 2)
-        return 1;
-    if (!h[0] && !h[1])
-        return 2;
-    if (channel_read(lfn, h, 2) != 2)
-        return 1;
-    entry->size = h[0] | ((unsigned int)h[1] << 8);
-    do {
-        if (channel_read(lfn, &c, 1) != 1)
-            return 1;
-        if (c == '"') quoted = !quoted;
-        else if (quoted && n < 16) entry->name[n++] = c;
-    } while (c);
-    while (n && (entry->name[n-1] == ' ' || (unsigned char)entry->name[n-1] == 160)) --n;
-    entry->name[n] = 0;
-    entry->type = CBM_T_DIR; entry->access = CBM_A_RO; entry->remainder = 1;
-    return 0;
-}
-
-/* Open in the already selected physical directory; never select while probing
- * a component, since selection itself uses these probes to exclude images. */
-static unsigned char host_begin(unsigned char dev, unsigned char lfn, unsigned char partitions, unsigned char hidden)
-{
-    struct DirectoryEntry header;
-    unsigned char address[2];
-    char request[8];
-    strcpy(request, partitions ? "$=p" : hidden & 2 ? "$=t:*=l" :
+    return dos_begin(dev, lfn, partitions ? "$=p" : hidden & 2 ? "$=t:*=l" :
         hidden & 1 && drivemodel(dev, 0) == DRIVE_SD2IEC ? "$*=h" : "$");
-    if (channel_open(lfn, dev, 0, request)) {
-        channel_close(lfn);
-        error(SYSOUT_ERR_READING_BANK_DIR);
-        return 0;
-    }
-    channel_buffer(lfn, 1);
-    if (channel_read(lfn, address, 2) != 2 ||
-        directory_read(lfn, &header)) {
-        channel_close(lfn);
-        error(SYSOUT_ERR_READING_BANK_DIR);
-        return 0;
-    }
-    return 1;
 }
 
 /* Expose mounted VFS roots through otherwise unused, session-only partitions.
@@ -153,7 +114,7 @@ restore:
     ok = 0;
     memset(work->used, 0, sizeof(work->used));
     if (!host_begin(dev, 6, 1, 0)) goto done;
-    while (!(r = host_partition(6, &entry))) {
+    while (!(r = bank_dos_partition(6, &entry))) {
         number = entry.size;
         if (!number || number > 254) continue;
         work->used[number >> 3] |= 1 << (number & 7);
@@ -233,7 +194,7 @@ __noinline unsigned char bank_host_next(HostCursor *cursor, struct DirectoryEntr
     if (cursor->done) return 2;
     do {
         entry->modified.year = 0;
-        r = cursor->partitions ? host_partition(cursor->lfn, entry) :
+        r = cursor->partitions ? bank_dos_partition(cursor->lfn, entry) :
             cursor->dates ? timestamp_read(cursor->lfn, entry) : directory_read(cursor->lfn, entry);
         if (!r && cursor->partitions && (!entry->name[0] || strpbrk(entry->name, "\\:,\"*?/@") ||
             !strcmp(entry->name, ".") || !strcmp(entry->name, "..")))
@@ -264,54 +225,18 @@ static __noinline unsigned char host_dir_component(unsigned char dev, unsigned c
     return 0;
 }
 
+/* Storage discovery is a SoftIEC policy, outside the common DOS reader. */
 __noinline unsigned char bank_host_partfind(unsigned char dev, const char *name, PartitionInfo *info)
 {
-    struct DirectoryEntry entry;
-    unsigned char number = 0, r, retried = 0;
-    /* Keep one observable result on every exit. Oscar64 can otherwise omit
-     * the zero return value in the linked cartridge's failure epilogue. */
-    static volatile unsigned char result;
-    unsigned int value;
-    const char *s;
-    result = 0;
-lookup:
-    number = 0;
-    if (name[0] == '@') {
-        value = 0; s = name + 1;
-        if (!*s) goto absent;
-        while (isdigit(*s)) {
-            value = value * 10 + *s++ - '0';
-            if (value > 254) goto absent;
+    unsigned char result = bank_dos_partfind(dev, name, info, 1);
+    if (result == 2 && drivemodel(dev, 0) == DRIVE_SOFTIEC_PART) {
+        if (!host_storage(dev)) {
+            error(SYSOUT_ULTIMATE_DOS_FAILED); return 0;
         }
-        if (*s || !value) goto absent;
-        if (!partition_info(dev, value, info)) goto finished;
-        if (!info->type || info->type == 255) goto absent;
-        result = 1;
-        goto finished;
+        result = bank_dos_partfind(dev, name, info, 1);
     }
-    if (!host_begin(dev, 6, 1, 0)) goto finished;
-    while (!(r = host_partition(6, &entry)))
-        if (entry.size && entry.size <= 254 && !stricmp(entry.name, name)) {
-            if (number) {
-                channel_close(6); error(SYSOUT_AMBIGUOUS_PARTITION); goto finished;
-            }
-            number = entry.size;
-        }
-    channel_close(6);
-    if (r != 2) { error(SYSOUT_ERR_READING_BANK_DIR); goto finished; }
-    if (number) {
-        result = partition_info(dev, number, info);
-        goto finished;
-    }
-absent:
-    if (!retried && drivemodel(dev, 0) == DRIVE_SOFTIEC_PART) {
-        retried = 1;
-        if (host_storage(dev)) goto lookup;
-        error(SYSOUT_ULTIMATE_DOS_FAILED); goto finished;
-    }
-    error(SYSOUT_PARTITION_NOT_FOUND);
-finished:
-    return result;
+    if (result == 2) error(SYSOUT_PARTITION_NOT_FOUND);
+    return result == 1;
 }
 
 __noinline unsigned char bank_host_select(unsigned char dev, const char *dir, unsigned char model)
@@ -326,8 +251,7 @@ __noinline unsigned char bank_host_select(unsigned char dev, const char *dir, un
         while (*q && (unsigned char)*q != 0x5c && n < 16) name[n++] = *q++;
         name[n] = 0;
         if (!bank_host_partfind(dev, name, &info)) return 0;
-        snprintf(request, sizeof(request), "cp%u", info.number);
-        if (!command(dev, request)) return 0;
+        if (!bank_dos_partselect(dev, &info, 0)) return 0;
         if (*q) ++q;
     }
     /* Both spellings select an absolute root. Legacy SoftIEC requires ':'

@@ -1,6 +1,6 @@
 require('./setup');
 const fs = require('fs');
-const modules = ['c64-support', 'cart', 'memory', 'core', 'edit', 'fileutil', 'filemgmt', 'disk', 'storage', 'storage-cbm', 'storage-cmd', 'navigation', 'subst', 'transfer', 'overwrite', 'volume', 'host', 'hostdir', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'mount', 'session', 'boot', 'mcsdos', 'locale', 'clock', 'timestamp', 'batch', 'expand', 'call'];
+const modules = ['c64-support', 'cart', 'memory', 'core', 'edit', 'fileutil', 'filemgmt', 'disk', 'storage', 'storage-cbm', 'storage-cmd', 'dos-protocol', 'navigation', 'subst', 'transfer', 'overwrite', 'volume', 'host', 'hostdir', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'mount', 'session', 'boot', 'mcsdos', 'locale', 'clock', 'timestamp', 'batch', 'expand', 'call'];
 const source = [fs.readFileSync('src/softiec-io.h','utf8'),...modules.map(name => fs.readFileSync('src/' + name + '.c', 'utf8'))]
                    .join('\n')
                    .replaceAll('\r\n', '\n');

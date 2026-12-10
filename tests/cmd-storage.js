@@ -46,7 +46,9 @@ static unsigned char command(unsigned char dev,const char *s)
     strcpy(sent,s); if(selectfail)return 0;
     if(!ignoreselect)active=atoi(s+2); return 1;
 }
-${functions('cmd_model', 'cmd_partition', 'cmd_geometry', 'cmd_select')}
+${functions('cmd_model', 'cmd_partition', 'cmd_geometry')}
+static unsigned char partition_info(unsigned char d,unsigned char n,PartitionInfo *p){return cmd_partition(d,n,p);}
+${functions('dos_partselect')}
 static unsigned char cbm_model(unsigned char dev) { ++cbmcalls; return physical<6?physical:0; }
 ${functions('cbm_geometry', 'cbm_mode', 'drivemodel', 'drivetype', 'drivemode')}
 int main(void)
@@ -64,11 +66,11 @@ int main(void)
     type=1; if(drivetype(12,1) || errors!=1)return 7;
     type=5; errors=0; if(drivetype(12,1) || errors!=1)return 8;
     type=2;cachevalid=1;
-    if(!cmd_select(12,13) || active!=13 || cachevalid || strcmp(sent,"cp13"))return 9;
-    type=0; cachevalid=1; sent[0]=0;
-    if(cmd_select(12,2) || sent[0] || cachevalid || active!=13)return 10;
+    info.number=13;
+    if(!dos_partselect(12,&info,1) || active!=13 || cachevalid || strcmp(sent,"cp13"))return 9;
+    info.number=2;
     type=2; selectfail=1;
-    if(cmd_select(12,2) || active!=13)return 11;
+    if(dos_partselect(12,&info,1) || active!=13)return 11;
     selectfail=0; sent[0]=0;
     if(!drivemode(12,1) || sent[0])return 12;
     signature[0]=0;physical=DRIVE_1571;
@@ -80,8 +82,8 @@ int main(void)
     if(cmd_partition(12,13,&info) || errors!=1)return 17;
     wrongnumber=0;badtrailer=1;errors=0;
     if(cmd_partition(12,13,&info) || errors!=1)return 18;
-    badtrailer=0;ignoreselect=1;active=13;errors=0;cachevalid=1;
-    if(cmd_select(12,2) || errors!=1 || cachevalid || active!=13)return 19;
+    badtrailer=0;ignoreselect=1;active=13;errors=0;cachevalid=1;info.number=2;
+    if(dos_partselect(12,&info,1) || errors!=1 || cachevalid || active!=13)return 19;
     ultimatebase=0xde1c;writes=cbmcalls=errors=0;
     if(drivemodel(11,0)!=DRIVE_SOFTIEC || writes || cbmcalls || errors)return 20;
     if(drivetype(11,0) || errors)return 21;

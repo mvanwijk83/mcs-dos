@@ -20,6 +20,7 @@ static unsigned char drivepresent(unsigned char d) {return 1;}
 static unsigned char command(unsigned char d,const char *s) {strcpy(statusbuf,"02,SELECTED PARTITION,01,10");return 1;}
 static void error(const char *s) {message=s;}
 unsigned char partition_lookup(unsigned char d,const char *s,PartitionInfo *p) {return 0;}
+unsigned char dos_partselect(unsigned char d,PartitionInfo *p,unsigned char v) {return 0;}
 unsigned char partition_info(unsigned char d,unsigned char n,PartitionInfo *p) {return 0;}
 ${fn('location_select').replaceAll('location_select','select_impl')}
 

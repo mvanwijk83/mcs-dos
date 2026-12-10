@@ -19,6 +19,7 @@
 #pragma compile("transfer.c")
 #pragma compile("overwrite.c")
 #pragma compile("volume.c")
+#pragma compile("dos-protocol.c")
 #pragma compile("host.c")
 #pragma compile("softiec.c")
 #pragma compile("nativedir.c")

@@ -1293,6 +1293,40 @@ __noinline int runbatch(void)
 }
 
 __noinline unsigned char cmd_root(unsigned char dev);
+__noinline unsigned char bank_dos_partition(unsigned char lfn, struct DirectoryEntry *entry);
+__noinline unsigned char dos_partition(unsigned char lfn, struct DirectoryEntry *entry)
+{
+    BANK_PUSH(BANK_HOST);
+    unsigned char result = bank_dos_partition(lfn, entry);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char bank_dos_partopen(unsigned char dev, unsigned char lfn);
+__noinline unsigned char dos_partopen(unsigned char dev, unsigned char lfn)
+{
+    BANK_PUSH(BANK_HOST);
+    unsigned char result = bank_dos_partopen(dev, lfn);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char dos_partfind(unsigned char dev, const char *name, PartitionInfo *info, unsigned char fold)
+{
+    BANK_PUSH(BANK_HOST);
+    unsigned char result = bank_dos_partfind(dev, name, info, fold);
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char dos_partselect(unsigned char dev, PartitionInfo *info, unsigned char verify)
+{
+    BANK_PUSH(BANK_HOST);
+    unsigned char result = bank_dos_partselect(dev, info, verify);
+    BANK_POP();
+    return result;
+}
+
 __noinline unsigned char partition_root(unsigned char dev)
 {
     BANK_PUSH(BANK_STORAGE);

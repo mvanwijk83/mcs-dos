@@ -34,9 +34,20 @@ unsigned char cmd_model(unsigned char dev);
 unsigned char sd_model(unsigned char dev);
 unsigned char cmd_partition(unsigned char dev, unsigned char number, PartitionInfo *info);
 void cmd_geometry(unsigned char dev, unsigned char report, unsigned char *geometry);
-unsigned char cmd_select(unsigned char dev, unsigned char number);
 unsigned char cmd_root(unsigned char dev);
 unsigned char cmd_lookup(unsigned char dev, const char *name, PartitionInfo *info);
+
+/* Shared CMD DOS protocol. Public calls cross banks; bank_ entry points and
+ * dos_begin are private to the host/protocol bank. No raw geometry lives here. */
+struct DirectoryEntry;
+unsigned char dos_partition(unsigned char lfn, struct DirectoryEntry *entry);
+unsigned char dos_partopen(unsigned char dev, unsigned char lfn);
+unsigned char dos_partfind(unsigned char dev, const char *name, PartitionInfo *info, unsigned char fold);
+unsigned char dos_partselect(unsigned char dev, PartitionInfo *info, unsigned char verify);
+unsigned char bank_dos_partition(unsigned char lfn, struct DirectoryEntry *entry);
+unsigned char bank_dos_partfind(unsigned char dev, const char *name, PartitionInfo *info, unsigned char fold);
+unsigned char bank_dos_partselect(unsigned char dev, PartitionInfo *info, unsigned char verify);
+unsigned char dos_begin(unsigned char dev, unsigned char lfn, const char *request);
 
 struct Path;
 unsigned char partition_root(unsigned char dev);

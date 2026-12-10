@@ -195,6 +195,9 @@ __noinline unsigned char ultimate_dir(unsigned char flags, unsigned char filter,
         unsigned int result = fat_dir(flags, filter, recursive);
         if (result != 2) return result;
     }
+    /* Modern timestamp rows must retain their dates before output can change
+     * the selected IEC partition. Let the streamed host backend own fallback. */
+    if (dir_dates && drivemodel(p1.dev, 0) == DRIVE_SOFTIEC_PART) return 2;
     BANK_PUSH(BANK_ULTDIR);
     unsigned char result = bank_ultimate_dir(flags, filter, recursive);
     BANK_POP(); return result;
@@ -1634,6 +1637,15 @@ __noinline unsigned char file_datetime(const char *name, unsigned char native, D
 }
 
 __noinline void bank_file_timestamp(const char *name, unsigned char native);
+__noinline unsigned char bank_fat_datetime(const unsigned char *reply, DateTime *dt);
+__noinline unsigned char fat_datetime(const unsigned char *reply, DateTime *dt)
+{
+    BANK_PUSH(BANK_TIMESTAMP);
+    unsigned char result = bank_fat_datetime(reply, dt);
+    BANK_POP();
+    return result;
+}
+
 __noinline void bank_timestamp_entry(const char *name, unsigned char type, unsigned char kind,
                                     unsigned long bytes, unsigned char known);
 __noinline void timestamp_entry(const char *name, unsigned char type, unsigned char kind,

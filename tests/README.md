@@ -48,6 +48,10 @@ partition directory to its native UCI path in ASCII and PETSCII builds.
 `softiec-storage` checks automatic root discovery, existing mappings and names,
 free partition numbers, repeat scans, newly attached media, collision aliases,
 UCI failures, cancellation and temporary-memory cleanup in both encodings.
+`fat-listing` also checks that `/C` and `/D` retain native enumeration order,
+reuse a single STAT reply for size and timestamp, include directory dates, and
+handle invalid/missing dates without reusing the preceding entry's timestamp.
+The checks cover redirected batches and sorted overflow in both encodings.
 `host-protocol` parses wire-format FAT and partition listings, tests uncached
 lookups/completion, SD2IEC/modern SoftIEC partition selection and legacy SoftIEC colon paths,
 and checks that CD cannot mount a file implicitly. `host-directories` generates

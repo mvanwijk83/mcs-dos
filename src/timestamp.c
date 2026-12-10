@@ -5,16 +5,25 @@
 static unsigned char softiec_drive_id, softiec_files;
 #include "softiec-io.h"
 
-static unsigned char timestamp_fat(const char *name, DateTime *dt)
+/* The native listing already needs STAT for exact sizes. Decode its timestamp
+ * too, so printing a date never repeats the query or changes the enumerator. */
+__noinline unsigned char bank_fat_datetime(const unsigned char *reply, DateTime *dt)
 {
-    unsigned int length, date, time;
-    unsigned char more;
-    if (!softiec_dos(0x08, name, 0, io, sizeof(io), &length, &more) || length < 12 || more) return 0;
-    date = io[4] | ((unsigned int)io[5] << 8);
-    time = io[6] | ((unsigned int)io[7] << 8);
+    unsigned int date = reply[4] | ((unsigned int)reply[5] << 8);
+    unsigned int time = reply[6] | ((unsigned int)reply[7] << 8);
     dt->year = 1980 + (date >> 9); dt->month = (date >> 5) & 15; dt->day = date & 31;
     dt->hour = time >> 11; dt->minute = (time >> 5) & 63; dt->second = (time & 31) * 2;
-    return datetime_valid(dt);
+    if (datetime_valid(dt)) return 1;
+    memset(dt, 0, sizeof(*dt));
+    return 0;
+}
+
+static unsigned char timestamp_fat(const char *name, DateTime *dt)
+{
+    unsigned int length;
+    unsigned char more;
+    if (!softiec_dos(0x08, name, 0, io, sizeof(io), &length, &more) || length < 12 || more) return 0;
+    return bank_fat_datetime(io, dt);
 }
 
 /* Resolve an IEC alias without changing any of DIR's workspace or sort buffers.

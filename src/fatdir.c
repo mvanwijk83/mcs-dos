@@ -34,6 +34,7 @@ typedef struct FatListing {
     unsigned int files, dirs, names;
     unsigned char flags, filter, recursive, native, used, limit, col;
     unsigned char partial, have, fixed, fixed_pending, ended;
+    DateTime modified;
 } FatListing;
 
 /* Legacy SoftIEC uses SEQ for FAT files without a recognized CBM suffix. */
@@ -184,19 +185,28 @@ static unsigned int fat_begin(unsigned char *saved)
     }
     return 1;
 }
-static void fat_stat(FatRow *row)
+static void fat_stat(FatRow *row, FatListing *listing)
 {
     unsigned int length;
     unsigned char more;
     unsigned char *reply = (unsigned char *)workspace + 512;
-    if (row->file.type == CBM_T_DIR) return;
-    row->file.bytes = 0;
-    row->file.known = 2;
+    /* Compare attribute masks directly: Oscar64 can fold !!(attr & 16) to
+     * the unnormalised mask when it is compared with a stored boolean. */
+    unsigned char directory = row->file.type == CBM_T_DIR ? 16 : 0;
+    listing->modified.year = 0;
+    if (directory && !dir_dates) return;
+    if (!directory) {
+        row->file.bytes = 0;
+        row->file.known = 2;
+    }
     if (softiec_dos(0x08, fat_fullname(row), 0, reply, sizeof(workspace) - 512, &length, &more) &&
-        length >= 12 && !(reply[11] & 16)) {
-        row->file.bytes = (unsigned long)reply[0] | ((unsigned long)reply[1] << 8) |
-            ((unsigned long)reply[2] << 16) | ((unsigned long)reply[3] << 24);
-        row->file.known = 1;
+        length >= 12 && !more && (reply[11] & 16) == directory) {
+        if (!directory) {
+            row->file.bytes = (unsigned long)reply[0] | ((unsigned long)reply[1] << 8) |
+                ((unsigned long)reply[2] << 16) | ((unsigned long)reply[3] << 24);
+            row->file.known = 1;
+        }
+        if (dir_dates) fat_datetime(reply, &listing->modified);
     }
 }
 static unsigned int fat_write_name(const char *name, unsigned char flags)
@@ -240,7 +250,7 @@ static unsigned int fat_emit(FatListing *listing, const FatRow *row, const char 
             if (listing->flags & 2) strcpy(entry.name, row->file.name);
             else uppername(row->file.name, entry.name);
             timestamp_entry(entry.name, row->file.type, row->file.kind, row->file.bytes, row->file.known);
-            file_timestamp(name, 1);
+            timestamp_print(&listing->modified);
             if (redirected ? outputcol : ox) newline();
             if (!page()) return 0;
             return !stop();
@@ -344,13 +354,13 @@ static unsigned int fat_listing(FatListing *listing)
         } while (result == 2);
         if (listing->flags & 4) fat_sort(listing);
         if (listing->fixed_pending) {
-            if (!(listing->flags & 1) && !listing->recursive) fat_stat(FAT_FIXED);
+            if (!(listing->flags & 1) && !listing->recursive) fat_stat(FAT_FIXED, listing);
             if (!fat_emit(listing, FAT_FIXED, fat_fullname(FAT_FIXED))) return 0;
             listing->fixed_pending = 0;
         }
         for (i = 0; i < listing->used; ++i) {
             row = &FAT_WORK->rows[i];
-            if (!(listing->flags & 1) && !listing->recursive) fat_stat(row);
+            if (!(listing->flags & 1) && !listing->recursive) fat_stat(row, listing);
             if (!fat_emit(listing, row, fat_fullname(row))) return 0;
         }
         if (!(listing->flags & 4)) {

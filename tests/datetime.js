@@ -171,7 +171,7 @@ static unsigned char channel_open(unsigned char f,unsigned char dev,unsigned cha
 static void channel_close(unsigned char f){}
 static int channel_read(unsigned char f,void *p,unsigned int n){if(at+n>length)n=length-at;memcpy(p,stream+at,n);at+=n;return n;}
 static unsigned char softiec_dos(unsigned char cmd,const char *a,const char *b,unsigned char *p,unsigned int capacity,unsigned int *length,unsigned char *more){*length=12;*more=0;return 1;}
-${extract('timestamp_read','timestamp_iec','timestamp_fat')}
+${extract('fat_datetime','timestamp_read','timestamp_iec','timestamp_fat')}
 static unsigned char model,printed;
 static unsigned char drivemodel(unsigned char dev,unsigned char refresh){return model;}
 static unsigned char timestamp_ultimate(const char *name,unsigned char native,DateTime *dt){return 0;}

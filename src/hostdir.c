@@ -170,8 +170,10 @@ static unsigned char host_flat(unsigned char flags, unsigned char filter, unsign
     unsigned int files = 0, dirs = 0, ordinal = 0, skipped;
     unsigned long bytes, total = 0;
     if (drivemodel(p1.dev, 0) == DRIVE_SOFTIEC) return ultimate_dir(flags, filter, recursive);
-    if (drivemodel(p1.dev, 0) == DRIVE_SOFTIEC_PART && p1.dir[0] && !dir_dates)
-        return ultimate_dir(flags, filter, recursive);
+    if (drivemodel(p1.dev, 0) == DRIVE_SOFTIEC_PART && p1.dir[0]) {
+        r = ultimate_dir(flags, filter, recursive);
+        if (r != 2) return r;
+    }
     if (!recursive && !(flags & 1)) {
         if (!location_root(p1.dev, p1.dir)) bank_host_volume(&p1);
         pathdisplay(&p1, io);

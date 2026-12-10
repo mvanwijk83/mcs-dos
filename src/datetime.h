@@ -17,6 +17,8 @@ void nlscmd(void);
 void clockcmd(unsigned char time, const char *tail);
 void clock_config(const char *value);
 unsigned char datetime_valid(const DateTime *dt);
+/* Decode the date/time fields in an Ultimate STAT reply, clearing invalid dates. */
+unsigned char fat_datetime(const unsigned char *reply, DateTime *dt);
 unsigned char date_parse(const char *s, DateTime *dt);
 unsigned char time_parse(const char *s, DateTime *dt);
 void date_format(const DateTime *dt, char *out);

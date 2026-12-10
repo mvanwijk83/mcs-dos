@@ -20,6 +20,7 @@ typedef struct HostRecord {
     unsigned long bytes, ordinal;
     unsigned char type, known, kind;
 } HostRecord;
+/* 2 requests the streamed fallback for modern timestamp listings. */
 unsigned char ultimate_dir(unsigned char flags, unsigned char filter, unsigned char recursive);
 #define HOST_DIR_NATIVE 2
 unsigned char softiec_list(const struct Path *p, HostRecord *records, unsigned char count, char *names);

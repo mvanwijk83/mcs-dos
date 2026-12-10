@@ -41,8 +41,9 @@ static void error(const char *s){++errors;}
 static unsigned char location_root(unsigned char d,const char *p){return !*p;}
 /* Exercise the shared streaming implementation; Ultimate buffering has its
  * own fixture, while cursor.model still exercises metadata/reporting here. */
-static unsigned char drivemodel(unsigned char d,unsigned char r){return DRIVE_SD2IEC;}
-#define ultimate_dir(a,b,c) 0
+static unsigned char route_model=DRIVE_SD2IEC,ultimate_calls,ultimate_result=1;
+static unsigned char drivemodel(unsigned char d,unsigned char r){return route_model;}
+#define ultimate_dir(a,b,c) (++ultimate_calls,ultimate_result)
 static const char *drivename(unsigned char d){return "8";}
 static const char *typename(unsigned char t){return t==CBM_T_DIR?"<DIR>":"SEQ";}
 static unsigned char softiec_metadata(const Path *p,const char *name){
@@ -119,6 +120,12 @@ int main(void){
     dir_dates=2;redirected=0;stamp_calls=0;reset();
     if(!host_flat(0,255,0)||errors||stamp_calls!=3||opens!=1)return 21;
     if(!strstr(output,"A                S   254 2")||!strstr(output,"B                S   762 1"))return 22;
+    for(unsigned char format=1;format<=2;++format){
+        reset();dir_dates=format;route_model=DRIVE_SOFTIEC_PART;
+        if(!host_flat(0,255,0)||ultimate_calls!=format||opens)return 23;
+    }
+    reset();ultimate_result=2;
+    if(!host_flat(0,255,0)||ultimate_calls!=3||opens!=1)return 24;
     return 0;
 }
 `);

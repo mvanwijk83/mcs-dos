@@ -1,7 +1,7 @@
 require('./setup');
 const fs=require('fs'),{functions}=require('./source');
 const src=fs.readFileSync('src/fatdir.c','utf8');
-fs.writeFileSync('build/test-fat-listing.c',`
+const fixture=`
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -22,6 +22,9 @@ static Entry files[296];
 ${src.slice(src.indexOf('#define FAT_ROWS'),src.indexOf('static unsigned char fat_type'))}
 typedef struct Item {char name[256];unsigned long size;unsigned char attr,folder;} Item;
 static Item current;
+static unsigned int stampcalls,stampqueries,iecopens;
+static unsigned int baddates;
+static unsigned char badstamp;
 static unsigned int entries,readat,iecat,stats,scans,reads,headers,footerFiles,footerDirs,used;
 static unsigned long footerBytes;
 static unsigned char footerSummary,aborted,redirected,ox,outputcol,pagelines,cachevalid,active,abortcalls,errors,cancel,failread,mode;
@@ -80,7 +83,7 @@ static void item(unsigned int i)
     if (mode == 2 && i % 7 == 0) current.attr = 16;
     if (mode == 6 && i % 2 == 0) current.attr |= 1;
 }
-static unsigned char host_open(const Path *p,HostCursor *c,unsigned char f,unsigned char h){iecat=0;return 1;}
+static unsigned char host_open(const Path *p,HostCursor *c,unsigned char f,unsigned char h){++iecopens;iecat=0;return 1;}
 static unsigned char host_next(HostCursor *c,struct DirectoryEntry *e){
     while(iecat<entries){item(iecat);if(!current.folder)break;++iecat;}
     if(iecat==entries)return 2;
@@ -115,6 +118,9 @@ static unsigned char softiec_dos(unsigned char cmd,const char *a,const char *b,u
         for(i=0;i<entries;++i){item(i);if(current.folder==cwd&&!strcmp(current.name,a)){
             if(mode==4&&strstr(a,"007"))return 0;
             memset(data,0,12);data[0]=current.size;data[1]=current.size>>8;data[2]=current.size>>16;data[3]=current.size>>24;
+            {unsigned int id=atoi(current.name+1),date=((2026-1980)<<9)|(11<<5)|(id%28+1),time=((id%24)<<11)|((id%60)<<5)|(id%30);
+            if(badstamp&&id==7)date=0;
+            data[4]=date;data[5]=date>>8;data[6]=time;data[7]=time>>8;}
             data[11]=current.attr;*length=12+strlen(current.name);
             if(*length>cap)return 0;
             memcpy(data+12,current.name,*length-12);return 1;
@@ -140,17 +146,26 @@ static void host_row(const struct DirectoryEntry *entry, unsigned char model, un
     sizes[rows] = info->bytes; kinds[rows] = info->kind; types[rows++] = entry->type;
     outc('x'); newline();
 }
-void file_timestamp(const char *name,unsigned char native) {}
+void file_timestamp(const char *name,unsigned char native) {++stampqueries;}
+void timestamp_print(const DateTime *dt){
+    unsigned int id;if(!rows)return;
+    if(aliases[rows-1][0]=='.'){if(dt->year)++baddates;return;}
+    id=atoi(aliases[rows-1]+1);
+    if(badstamp&&id==7){if(dt->year)++baddates;return;}
+    if(dt->year!=2026||dt->month!=11||dt->day!=id%28+1||dt->minute!=id%60||dt->second!=(id%30)*2)++baddates;
+    if(dt->year)++stampcalls;
+}
 void timestamp_entry(const char *name,unsigned char type,unsigned char kind,unsigned long bytes,unsigned char known){
     struct DirectoryEntry entry;HostInfo info;unsigned char col=0;
     strcpy(entry.name,name);entry.type=type;info.bytes=bytes;info.known=known;info.kind=kind;
     host_row(&entry,DRIVE_SOFTIEC,0,0,&col,&info);
 }
 static unsigned char softiec_root(unsigned char d,const char *p){unsigned int n;unsigned char m;return softiec_dos(0x11,"/",0,io,sizeof(io),&n,&m);}
+${functions('leap','datetime_valid','fat_datetime')}
 ${functions('imagekind','imageformat','match','softiec_hex','softiec_alias','fat_type','fat_fold','fat_compare_text','fat_match','fat_fullname','fat_compare','fat_swap','fat_down','fat_sort','fat_keep','fat_begin','fat_stat','fat_write_name','fat_emit','fat_selected','fat_collect','fat_listing','fat_dir')}
 static void setup(unsigned int count, unsigned char m, const char *pattern)
 {
-    entries=count; mode=m; rows=0;
+    entries=count; mode=m; rows=stampcalls=stampqueries=iecopens=baddates=0;dir_dates=badstamp=0;
     strcpy(p1.dir,"USB1"); strcpy(p1.name,"*"); strcpy(p2.dir,pattern);
     strcpy(pwd,"/Original"); cwd=-1;
     stats=scans=reads=headers=footerFiles=footerDirs=used=0; footerBytes=0;
@@ -242,6 +257,66 @@ int main(void)
     puts("PASS native alias/FAT listings, global sort, packed overflow, duplicate aliases, filters, redirection and cleanup");
     return 0;
 }
+`;
+const prefix=fixture.slice(0,fixture.indexOf("int main(void)"));
+fs.writeFileSync("build/test-fat-listing.c",fixture);
+fs.writeFileSync("build/test-fat-timestamps.c",prefix.replaceAll("[420]","[122]").replace("rows >= 420","rows >= 122")+`int main(void){unsigned int i;
+    // Presentation switches must retain native order and use one STAT per
+    // real entry for both size and date, with no IEC/per-name stamp lookup.
+    for(unsigned char format=1;format<=2;++format){
+        setup(120,2,"*");dir_dates=format;redirected=1;
+        if(!fat_dir(0,255,0)||!finished()||rows!=122||stats!=120||stampcalls!=120||stampqueries||iecopens||scans!=2)return 33;
+        for(i=2;i<rows;++i){unsigned int id=atoi(aliases[i]+1);if(id!=121-i||baddates)return 34;}
+        setup(120,0,"*");dir_dates=format;
+        if(!fat_dir(4,255,0)||!finished()||!check_order(0)||stats!=120||stampcalls!=120||stampqueries||iecopens)return 35;
+        if(baddates)return 36;
+    }
+    setup(12,0,"*");dir_dates=1;badstamp=1;
+    if(!fat_dir(0,255,0)||!finished()||stats!=12||stampcalls!=11)return 37;
+    if(baddates)return 38;
+    setup(30,4,"*");dir_dates=2;
+    if(!fat_dir(0,255,0)||!finished()||footerSummary!=2||stampcalls!=29)return 39;
+    puts("PASS timestamped native listing order, one-query metadata, directories, invalid dates and failures");
+    return 0;
+}
 `);
-require('./simulator')('build/test-fat-listing.c',{mount:true,timestamp:true});
-require('./simulator')('build/test-fat-listing.c',{mount:true,petscii:true,timestamp:true});
+for(const file of ["build/test-fat-listing.c","build/test-fat-timestamps.c"]){
+    require("./simulator")(file,{mount:true,timestamp:true});
+    require("./simulator")(file,{mount:true,petscii:true,timestamp:true});
+}
+
+// Exercise the actual resident routing gate too, including the modern
+// streamed fallback and the legacy IEC fallback after native-path rejection.
+const gate=fs.readFileSync('src/bank-gates.c','utf8')
+    .match(/__noinline unsigned char ultimate_dir\([^]*?\n\}/)[0];
+fs.writeFileSync('build/test-fat-routing.c',`
+#include "../src/storage.h"
+#define BANK_PUSH(b) ((void)0)
+#define BANK_POP() ((void)0)
+static unsigned char dir_dates,model,fatresult,fatcalls,ieccalls;
+static struct {unsigned char dev;} p1={11};
+static unsigned char drivemodel(unsigned char d,unsigned char r){return model;}
+static unsigned char fat_dir(unsigned char f,unsigned char t,unsigned char m){++fatcalls;return fatresult;}
+static unsigned char bank_ultimate_dir(unsigned char f,unsigned char t,unsigned char m){++ieccalls;return 1;}
+${gate.replace('__noinline ','static ')}
+int main(void){
+    model=DRIVE_SOFTIEC_PART;
+    for(dir_dates=1;dir_dates<=2;++dir_dates){
+        fatresult=1;fatcalls=ieccalls=0;
+        if(ultimate_dir(0,255,0)!=1||fatcalls!=1||ieccalls)return 1;
+        fatresult=2;fatcalls=0;
+        if(ultimate_dir(0,255,0)!=2||fatcalls!=1||ieccalls)return 2;
+        fatresult=0;fatcalls=0;
+        if(ultimate_dir(0,255,0)||fatcalls!=1||ieccalls)return 3;
+        fatresult=1;fatcalls=0;
+        if(ultimate_dir(4|32,255,0)!=2||fatcalls||ieccalls)return 4;
+    }
+    dir_dates=0;fatresult=2;
+    if(!ultimate_dir(0,255,0)||ieccalls!=1)return 5;
+    model=DRIVE_SOFTIEC;dir_dates=1;ieccalls=0;
+    if(!ultimate_dir(0,255,0)||ieccalls!=1)return 6;
+    return 0;
+}
+`);
+require('./simulator')('build/test-fat-routing.c',{regional:true});
+console.log('PASS native timestamp routing, failure propagation and modern/legacy fallback selection');

@@ -29,7 +29,7 @@ static void outs(const char *s){
 }
 static void print(const char *fmt,...){char text[160];va_list a;va_start(a,fmt);vsnprintf(text,sizeof(text),fmt,a);va_end(a);outs(text);}
 static void reset(void){used=ox=outputcol=0;output[0]=0;}
-${functions('compact_size','timestamp_entry','decimal','allocated','direntry','dirfooter')}
+${functions('compact_size','timestamp_entry','decimal','allocated','volume_allocated','direntry','dirfooter')}
 int main(void){
     unsigned char pass;
     for(pass=0;pass<2;++pass){

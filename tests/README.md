@@ -152,6 +152,28 @@ binary fixtures. The comparison requires byte-exact screen/color/cursor results;
 each run also decodes the copied file from its disposable 1581 image. These
 drive timings depend on VICE's emulated stock drive, not Ultimate/SD2IEC hardware.
 
+`decimal-format` compares the production formatter against host-generated
+uint32 results for boundaries and randomized values, with comma/dot/disabled
+grouping. It also exhausts the 0–9,999 word-arithmetic domain against the
+independent unsigned formatter used by `print`.
+
+For P5 profiling, preserve `MCS-DOS.crt`, `shell.map` and `shell.asm` in a baseline
+directory before rebuilding:
+
+```powershell
+node tests/dir-gates-benchmark.js --artifact=build/baseline --output=build/p5-before.json
+node tests/dir-gates-benchmark.js --compare=build/p5-before.json --output=build/p5-after.json
+```
+
+This uses identical read-only 1581 fixtures for full DIR and DIR-to-NUL timings.
+It separately invokes the actual banked host-row renderer for 64 already-fetched
+RAM records at 512-byte, 1 MiB and 1 GiB sizes; that phase includes live screen
+output but excludes host/IEC enumeration and sorting. `--render-only` skips the
+1581 phase. Screen/color snapshots must match the baseline exactly.
+The final isolated decimal gate/body probes verify their strings and mask IRQs
+and VIC display/sprite DMA for comparable helper cycle counts. The owned VICE
+session is discarded afterward; these probes do not resume the shell.
+
 `overwrite-recovery` injects transfer/publication failures into disk staging,
 including failed rollback, locked destinations and preservation of both recovery
 files. `maintenance-session` exercises real 1581 subpartition VOL/DIR, disk

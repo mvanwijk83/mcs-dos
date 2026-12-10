@@ -64,8 +64,7 @@ function fn(name) {
                      .replace(/\bbank_/g, '')
                      .replace(/\bdirectory_entries\b/g, 'files') +
                  '\n';
-    return name === 'decimal' ? '#pragma optimize(push, 0)\n' + body + '#pragma optimize(pop)\n'
-                              : body;
+    return body;
 }
 module.exports = {
     fn,

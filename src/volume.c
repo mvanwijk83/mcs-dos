@@ -6,6 +6,14 @@
 
 __noinline unsigned char bank_directory_open(char f, char d);
 __noinline unsigned char bank_directory_read(char f, struct DirectoryEntry *e);
+__noinline char *bank_decimal(unsigned long bytes);
+
+/* These presentation helpers share the formatter's bank. Bypass its resident
+ * gate here; callers in other banks still use decimal()/allocated(). */
+static char *volume_allocated(unsigned int blocks)
+{
+    return bank_decimal((unsigned long)blocks * 256);
+}
 
 /* Probe capacity without replacing the directory cache: EDIT owns workspace.
  * Disk staging must coexist with the old file; the cartridge replaces atomically. */
@@ -79,9 +87,9 @@ __noinline void bank_direntry(unsigned int index, const char *shown, unsigned ch
         } else
             print(SYSOUT_DIR_SUBDIR_ENTRY, shown);
     } else {
-        print(SYSOUT_DIR_ENTRY, shown, imagetype(entry->name, entry->type), allocated(entry->blocks));
+        print(SYSOUT_DIR_ENTRY, shown, imagetype(entry->name, entry->type), volume_allocated(entry->blocks));
         if (!soft) {
-            blocks = decimal(entry->blocks);
+            blocks = bank_decimal(entry->blocks);
             print(strlen(blocks) > 3 ? SYSOUT_DIR_BLOCKS_SHORT : SYSOUT_DIR_BLOCKS, blocks);
         }
     }
@@ -95,14 +103,14 @@ __noinline void bank_dirfooter(unsigned int files, unsigned int dirs, unsigned i
     unsigned char model = drivemodel(p1.dev, 0);
     unsigned char directories = dirs || model == DRIVE_1581 || model == DRIVE_CMD_HD ||
         model == DRIVE_CMD_FD || model >= DRIVE_SOFTIEC;
-    print(SYSOUT_DIR_TOTAL, files, allocated(blocks));
+    print(SYSOUT_DIR_TOTAL, files, volume_allocated(blocks));
     newline();
     if (directories)
         print(SYSOUT_DIR_COUNT, dirs);
     else if (!soft)
         outs(SYSOUT_DIR_COUNT_BLANK);
     if (!soft)
-        print(SYSOUT_DIR_FREE, allocated(freeblocks));
+        print(SYSOUT_DIR_FREE, volume_allocated(freeblocks));
     if (redirected ? outputcol : ox)
         newline();
 }

@@ -284,11 +284,10 @@ void colors(void)
 
 #pragma code(volume_code)
 #pragma data(volume_data)
-#pragma optimize(push, 0)
 
-/* Oscar64 needs this routine unoptimized for 32-bit decimal division.
- *
- * Format a byte count with optional thousands separators; the result uses static storage.
+/* Format a byte count with optional thousands separators in static storage.
+ * Subtract decimal place values instead of invoking the generic 32-bit divider
+ * for every digit. This also avoids the old unoptimized-division workaround.
  *
  * bytes: Unsigned count to format. */
 /* Small persistent formatting buffers share the bridge's reserved RAM tail. */
@@ -296,22 +295,45 @@ void colors(void)
 __noinline char *bank_decimal(unsigned long bytes)
 {
     static char number[14];
-    unsigned char pos = 13, group = 0;
-    number[pos] = 0;
-    do {
-        if (group == 3 && !noseparators && locale.thousands) {
-            number[--pos] = locale.thousands;
-            group = 0;
+    static const unsigned long places[] = {
+        1000000000UL, 100000000UL, 10000000UL, 1000000UL, 100000UL,
+        10000UL, 1000UL, 100UL, 10UL, 1UL
+    };
+    unsigned char i, digit, used = 0;
+    unsigned long place;
+    /* Skip leading groups for the small counts common in directory rows. */
+    i = bytes < 10UL ? 9 : bytes < 1000UL ? 7 :
+        bytes < 1000000UL ? 4 : bytes < 1000000000UL ? 1 : 0;
+    for (; i < 10; ++i) {
+        place = places[i];
+        digit = 0;
+        if (i >= 6) {
+            /* Earlier places leave a remainder below 10,000. Starting at
+             * place 7/9 also guarantees this bound; use word arithmetic. */
+            unsigned int remainder = (unsigned int)bytes;
+            unsigned int small = (unsigned int)place;
+            while (remainder >= small) {
+                remainder -= small;
+                ++digit;
+            }
+            bytes = remainder;
+        } else {
+            while (bytes >= place) {
+                bytes -= place;
+                ++digit;
+            }
         }
-        number[--pos] = '0' + bytes % 10;
-        bytes /= 10;
-        ++group;
-    } while (bytes);
-    return number + pos;
+        if (digit || used || i == 9) {
+            if (used && !noseparators && locale.thousands && (i == 1 || i == 4 || i == 7))
+                number[used++] = locale.thousands;
+            number[used++] = '0' + digit;
+        }
+    }
+    number[used] = 0;
+    return number;
 }
 #pragma bss(bss)
 
-#pragma optimize(pop)
 #pragma code(code)
 #pragma data(data)
 

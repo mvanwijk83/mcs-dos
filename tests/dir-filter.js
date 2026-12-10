@@ -57,6 +57,7 @@ static int match(const char *pattern,const char *name) {return !strcmp(pattern,"
 static void uppername(const char *s,char *d) {strcpy(d,s);}
 static const char *typename(unsigned char t) {return "";}
 static const char *allocated(unsigned int n) {return "";}
+static const char *volume_allocated(unsigned int n) {return "";}
 static const char *decimal(unsigned int n) {return "";}
 static int page(void) {return 1;}
 static void outs(const char *s) {ox=outputcol=1;}

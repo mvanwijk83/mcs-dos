@@ -27,17 +27,8 @@ this was made for fun and novelty.
 * Built-in text editor.
 * Run programs and use BASIC, with return to shell (under some conditions).
 * Command help easily accessible from the shell (`/?` and `HELP`).
-* Customizations shell including prompts, colors and custom character sets.
+* Customizable shell including prompts, colors and custom character sets.
 * Environment variables, output redirection, file printing, and more.
-
-Software IEC automatically detects legacy firmware and the partition-based
-protocol used by C64 Ultimate firmware 1.2 and later. With the newer protocol,
-the device root lists configured partitions and automatically adds missing mounted
-storage roots, including SD and USB media. Existing mappings are preserved; the
-automatic entries last for the firmware session and are not saved to its partition
-configuration file. Enter a partition before accessing files.
-Set the firmware's Software IEC drive to **Enabled**; **UCI Only** does not
-provide the IEC bus access used by MCS-DOS.
 
 ## Notable limitations and omissions
 

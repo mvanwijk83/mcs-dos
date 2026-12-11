@@ -449,3 +449,14 @@ existing image without modifying it, run
 before testing. `cmd-hd` likewise builds its own `test-cmd-storage-session.dhd`.
 `path-display` checks name resolution, numeric fallback and the path length limit
 without changing the internal numeric partition identities.
+
+`editor-lines` checks the 38-column, 22-row text viewport, exact-width versus
+clipped lines, marker removal, and incremental/full redraw equivalence for
+both character and color RAM. `editor-status` checks counter updates without
+overwriting the framed status-bar ends.
+`editor-session` compares all 1,000 screen codes with the captured Petmate
+mockup in `editor-frame.json`, checks the frame/text/overflow palette, caret
+placement and marker movement during panning/scrolling, then exercises normal
+save/reload, batch continuation and disk-full/write-failure recovery.
+`node tests/editor-session.js --frame-only` runs just the visual checks with
+its own disposable files and writes `build/editor-frame.png` for inspection.

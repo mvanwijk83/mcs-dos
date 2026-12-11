@@ -14,10 +14,14 @@ static char editbuf[960], line[128];
 static MemoryBlock *editextra;
 static unsigned int editlen, editcap, editpos, editline, editview, editrownum, editviewrow, editleft;
 static unsigned int screenbase;
+#define EDIT_COLUMNS 38
+#define EDIT_ROWS 22
 static struct { unsigned char before[40], text[1000], after[40]; } display;
 #define cells display.text
 static unsigned char snapshot[1002];
+static unsigned char color_snapshot[1000];
 #define POKE(a,v) (*(unsigned char *)(a))=(v)
+#define PEEK(a) (*(unsigned char *)(a))
 ${functions('memory_start','memory_alloc','memory_release','memory_largest','memory_free',
  'editaddress','editread','editwrite','editgrow','editsplice','editend','editprev','editdrawline','renderedit','editscroll','editkey')}
 MemoryBlock *memory_blocks;
@@ -104,9 +108,11 @@ static unsigned char paint(unsigned char mode){
     else if(mode)editdrawline(editline,editend(editline),editrownum-editviewrow+1);
     snapshot[0]=90;snapshot[1001]=165;
     memcpy(snapshot+1,cells,sizeof(cells));
+    memcpy(color_snapshot,(void *)0xd800,1000);
     renderedit();
-    if(snapshot[0]!=90||snapshot[1001]!=165||memcmp(snapshot+1,cells,sizeof(cells)))return 0;
-    for(i=0;i<40;++i)if(cells[i]!=85||cells[960+i]!=85||display.before[i]!=93||display.after[i]!=93)return 0;
+    if(snapshot[0]!=90||snapshot[1001]!=165||memcmp(snapshot+1,cells,sizeof(cells))||
+       memcmp(color_snapshot,(void *)0xd800,1000))return 0;
+    for(i=0;i<40;++i)if(cells[i]!=85||cells[920+i]!=85||cells[960+i]!=85||display.before[i]!=93||display.after[i]!=93)return 0;
     return 1;
 }
 /* Independent contiguous-buffer model for mixed editing/navigation sequences. */
@@ -181,14 +187,28 @@ int main(void){
     /* Hundreds of short lines need no fixed row table or user allocation. */
     if(!load("",0))return 15;
     for(i=0;i<400;++i)editkey(CH_ENTER);
-    if(editextra||editlen!=400||editrownum!=400||editviewrow!=378||editview!=378)return 16;
+    if(editextra||editlen!=400||editrownum!=400||editviewrow!=379||editview!=379)return 16;
     editkey(CH_DEL);
-    if(editrownum!=399||editline!=399||editview!=378)return 17;
+    if(editrownum!=399||editline!=399||editview!=379)return 17;
     /* Screen clipping and PETSCII conversion, including short adjacent lines. */
     if(!load("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA BBBB\\rshort\\r",52))return 18;
     editleft=40;memset(cells,85,sizeof(cells));renderedit();
-    if(cells[40]!=32||cells[41]!=2||cells[80]!=32)return 19;
+    if(cells[40]!=93||cells[41]!=32||cells[42]!=2||cells[80]!=93||cells[81]!=32)return 19;
     for(i=0;i<40;++i)if(cells[i]!=85||cells[960+i]!=85)return 20;
+    /* A 38-byte row fits exactly. The next byte is indicated on screen only;
+     * horizontal panning and shortening restore the ordinary blue rail. */
+    memset(text,'A',39);
+    if(!load(text,38))return 57;
+    renderedit();
+    if(cells[79]!=93||PEEK(0xd84f)!=14||cells[78]!=1)return 58;
+    if(!load(text,39))return 59;
+    renderedit();
+    if(cells[79]!=62||PEEK(0xd84f)!=3||cells[40]!=93)return 60;
+    editleft=8;renderedit();
+    if(cells[79]!=93||PEEK(0xd84f)!=14)return 61;
+    editleft=0;editpos=39;editline=0;
+    editkey(CH_DEL);renderedit();
+    if(editlen!=38||cells[79]!=93||PEEK(0xd84f)!=14||!saved(text,38))return 62;
     /* Cross scratch/overflow in both directions without damaging a batch. */
     batch=memory_alloc(4000,"BATCH",MEMORY_BATCH);free=memory_free();
     memset((void *)memory_start(batch),'X',4000);
@@ -225,12 +245,12 @@ int main(void){
     editkey(CH_HOME);memset(cells,85,sizeof(cells));renderedit();
     for(i=0;i<100;++i){
         key=editkey(CH_CURS_DOWN);
-        if(i>=22&&key!=4)return 46;
+        if(i>=21&&key!=4)return 46;
         if(!paint(key))return 47;
     }
     for(i=0;i<100;++i){
         key=editkey(CH_CURS_UP);
-        if(i>=22&&key!=5)return 48;
+        if(i>=21&&key!=5)return 48;
         if(!paint(key))return 49;
     }
     for(i=0;i<80;++i)if(!paint(editkey(CH_CURS_RIGHT)))return 50;
@@ -249,8 +269,8 @@ int main(void){
         if(!equal(ref,reflen)||editpos!=refpos)return 42;
         row=start=0;
         for(j=0;j<refpos;++j)if(ref[j]==13){++row;start=j+1;}
-        if(editrownum!=row||editline!=start||editviewrow>row||row>=editviewrow+23||
-            editleft>refpos-start||refpos-start>=editleft+40)return 43;
+        if(editrownum!=row||editline!=start||editviewrow>row||row>=editviewrow+22||
+            editleft>refpos-start||refpos-start>=editleft+38)return 43;
         row=0;for(j=0;j<editview;++j)if(ref[j]==13)++row;
         if(row!=editviewrow||(editview&&ref[editview-1]!=13))return 44;
     }

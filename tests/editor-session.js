@@ -5,14 +5,27 @@ const {files} = require('./disk-image');
 const {execFileSync} = require('child_process');
 const {tool} = require('./setup');
 // First screen row from the Petmate export; keep the test independent of local assets.
-const rail = Array(12).fill(100);
-const mockupTitle = [...rail,
+const rail = Array(11).fill(64);
+const mockupTitle = [112, ...rail,
     160, 160, 160, 160, 213, 142, 148, 137, 148, 140, 133, 132, 160, 160, 160, 160,
-    ...rail];
-require('./shell')('editor-session', async session => {
+    ...rail, 110];
+const mockup = require('./editor-frame.json').chars;
+const frameOnly = process.argv.includes('--frame-only');
+// Text assertions exclude frame cells; raw code/color assertions below verify
+// those independently, including while the status bar contains a prompt.
+function editorRows(text) {
+    const rows=text.split('\n');
+    if(rows[0]?.[0]==='p'&&rows[0]?.[39]==='n'&&rows[23]?.[0]==='m'&&rows[23]?.[39]==='}'){
+        for(let y=1;y<=22;++y)rows[y]=rows[y].slice(1,39).trimEnd();
+        const status=rows[24].slice(1,39).trimEnd();
+        rows[24]=(status.startsWith('Ln ')?' ':'')+status;
+    }
+    return rows;
+}
+require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
     const {command, memory} = session;
-    const screen = async () => (await session.screen()).split('\n');
-    const keys = async (text, ms) => (await session.keys(text.replaceAll(' ', '\\x20'), ms)).split('\n');
+    const screen = async () => editorRows(await session.screen());
+    const keys = async (text, ms) => editorRows(await session.keys(text.replaceAll(' ', '\\x20'), ms));
     const shell = await memory(0xd020, 0xd021), vector = await memory(0x314, 0x315),
           mask = await memory(0xd01a);
     const foreground = (await memory(0x286))[0] & 15;
@@ -32,19 +45,73 @@ require('./shell')('editor-session', async session => {
             await keys('\\x11'.repeat(count));
             current += count;
             const coords = ' Ln ' + current + ' Col 1';
-            await session.until(text => text.split('\n')[24]?.startsWith(coords));
+            await session.until(text => editorRows(text)[24]?.startsWith(coords));
         }
     }
+    const base = (await memory(0x288))[0] * 256;
+    async function palette(){
+        const colors=(await memory(0xd800,0xdbe7)).map(v=>v&15);
+        const codes=await memory(base,base+999);
+        for(let x=0;x<40;++x){
+            assert.equal(colors[x],x>=12&&x<28?15:14,'title palette');
+            assert.equal(colors[920+x],14,'bottom rail palette');
+            assert.equal(colors[960+x],3,'status palette');
+        }
+        for(let y=1;y<=22;++y){
+            assert.equal(colors[y*40],14,'left rail palette');
+            assert(colors.slice(y*40+1,y*40+39).every(c=>c===15),'document palette');
+            assert.equal(colors[y*40+39],codes[y*40+39]===62?3:14,'overflow/rail palette');
+        }
+    }
+    // Reconstruct the document behind the mockup, adding one hidden character
+    // wherever Petmate shows a clipped line. Keep the fixture in the test tree:
+    // the author's assets directory is intentionally ignored by Git.
+    const document=mockup.slice(1,23).map(row=>{
+        const chars=row.slice(1,39).map(c=>c<32?c+64:c<64?c:c+32);
+        if(row[39]===62)chars.push(65);
+        else while(chars.at(-1)===32)chars.pop();
+        return Buffer.from(chars);
+    });
+    const mockText=Buffer.concat(document.flatMap(row=>[row,Buffer.from([13])]));
+    fs.writeFileSync('build/editor-mockup.seq',mockText);
+    await command('detach 8');
+    execFileSync(tool('vice','c1541'),['-attach',session.disk,'-write','build/editor-mockup.seq','readme.txt,s'],
+        {stdio:'pipe',windowsHide:true});
+    await command('attach "'+session.disk+'" 8');
+    await keys('edit readme.txt\\x0d',1800);
+    assert.deepEqual(await memory(base,base+999),mockup.flat(),'full screen matches newedit2b screen codes');
+    await palette();
+    assert.equal((await memory(0xd000))[0],32,'caret starts inside the frame');
+    const sprite=(await memory(0xd015))[0];
+    await command('> d015 '+(sprite&254).toString(16));
+    await command('screenshot "'+path.resolve('build/editor-frame.png').replaceAll('\\','/')+'" 2');
+    await command('> d015 '+sprite.toString(16));
+    await keys('\\x11'.repeat(8));
+    assert.equal((await memory(base+9*40+39))[0],62);
+    await keys('\\x1d'.repeat(38));
+    await session.until(s=>editorRows(s)[24]?.startsWith(' Ln 9 Col 39'));
+    assert.equal((await memory(base+9*40+39))[0],93,'panning removes the right overflow marker');
+    await palette();
+    await keys('\\x13');
+    await keys('\\x11'.repeat(20));await keys('\\x11'.repeat(2));
+    await session.until(s=>editorRows(s)[24]?.startsWith(' Ln 23 Col 1'));
+    assert.equal((await memory(base+8*40+39))[0],62,'scroll moves the overflow marker with its line');
+    assert.deepEqual(await memory(base+920,base+959),mockup[23],'scroll preserves the bottom rail');
+    await palette();
+    await keys('\\x13');
+    assert.deepEqual(await memory(base,base+999),mockup.flat(),'HOME restores the complete mockup');
+    await keys('\\x03n');
+    console.log('PASS newedit2b screen codes, frame palette, caret, horizontal overflow and marker scrolling');
+    if(frameOnly)return;
     let initial = await keys('edit\\x0d');
     status(initial[24]);
     title(initial[0], messages.SYSOUT_UNTITLED.trim());
-    const base = (await memory(0x288))[0] * 256;
     assert.deepEqual(await memory(base, base + 39), mockupTitle,
         'title rails and fixed 16-cell reverse area match the Petmate export');
     assert.deepEqual((await memory(0xd020, 0xd021)).map(v => v & 15), [6, 6]);
     assert.deepEqual(await memory(0x314, 0x315), vector);
     assert.deepEqual(await memory(0xd01a), mask);
-    assert((await memory(0xd800, 0xdbbf)).every(v => (v & 15) === 15));
+    await palette();
     assert.deepEqual((await memory(0xdbc0, 0xdbe7)).map(v => v & 15), Array(40).fill(3),
         'cyan status bar matches the Petmate export');
     await keys('abcdefghijklmnopqrstuvwxyz');
@@ -52,8 +119,7 @@ require('./shell')('editor-session', async session => {
     await keys('last row');
     await keys(' '.repeat(31));
     status((await screen())[24], 'Ln 24 Col 40');
-    assert((await memory(0xd828, 0xdbbf)).every(v => (v & 15) === 15),
-        'typing and scrolling retain light-grey document text');
+    await palette();
     await command(
         'screenshot "' + path.resolve('build/editor-status.png').replaceAll('\\', '/') + '" 2');
     await keys('\\x03');
@@ -74,7 +140,9 @@ require('./shell')('editor-session', async session => {
     await keys('wide.seq\\x0d', 2200);
     await session.until(s => s.endsWith('8:\\>'));
     await keys('edit wide.seq\\x0d', 1800);
-    assert.equal((await screen())[1], 'a'.repeat(39));
+    assert.equal((await screen())[1], 'a'.repeat(38));
+    assert.equal((await memory(base+79))[0],62,'long line has a cyan right overflow marker');
+    await palette();
     assert.equal((await screen())[2], 'next');
     assert.equal((await screen())[3], '');
     assert.equal((await screen())[4], ' tail');
@@ -153,10 +221,10 @@ require('./shell')('editor-session', async session => {
     assert.deepEqual((await memory(0xd020, 0xd021)).map(v => v & 15), [6, 6]);
     await moveToRow(160);
     await keys('z');
-    await session.until(text => text.split('\n')[24]?.startsWith(' Ln 160 Col 2'));
+    await session.until(text => editorRows(text)[24]?.startsWith(' Ln 160 Col 2'));
     out = await screen();
     status(out[24], 'Ln 160 Col 2');
-    assert.equal(out[23], 'zow160');
+    assert.equal(out[22], 'zow160');
     await keys('\\x13');
     assert.equal((await screen())[1], 'row001');
     await keys('\\x03y', 1600);
@@ -169,7 +237,7 @@ require('./shell')('editor-session', async session => {
     assert.deepEqual((await memory(0xd020, 0xd021)).map(v => v & 15), [0, 0]);
     await keys('edit long.seq\\x0d', 1800);
     await moveToRow(160);
-    assert.equal((await screen())[23], 'zow160');
+    assert.equal((await screen())[22], 'zow160');
     await keys('\\x03n');
     assert(!(await session.enter('mem /c')).includes('EDIT'), 'editor exit releases RAM');
     await session.enter('mode con color=' + foreground + ',0,0');
@@ -223,13 +291,13 @@ require('./shell')('editor-session', async session => {
         }
         await keys('z'.repeat(40));
     }
-    await session.until(s => s.split('\n')[24]?.startsWith(' Ln 165 Col 41'));
+    await session.until(s => editorRows(s)[24]?.startsWith(' Ln 165 Col 41'));
     await keys('\\x03y', 1800);
     await session.until(s => s.includes('Disk full. Continue editing (Y/N)?'));
     await keys('y');
     status((await screen())[24], 'Ln 165 Col 41');
     assert.equal((await screen())[22], 'z'.repeat(32));
-    assert((await memory(0xd828, 0xdbbf)).every(v => (v & 15) === 15));
+    await palette();
     // Free space, but leave the drive empty for the next save attempt.
     await command('detach 8');
     assert(!files(session.disk).has('NOFIT.SEQ'));

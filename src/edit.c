@@ -129,6 +129,8 @@ invalid:
 /* EDIT has its own bank; CALL needs headroom for source/cache handling. */
 #pragma code(editor_code)
 #pragma data(editor_data)
+#define EDIT_COLUMNS 38
+#define EDIT_ROWS 22
 /* Clear and select the cyan reverse-video editor status line. */
 __noinline void bank_editstatus(void)
 {
@@ -138,6 +140,10 @@ __noinline void bank_editstatus(void)
     textcolor(3);
     screen_reverse(1);
     screen_clear(40);
+    POKE(screenbase + 960, 245);
+    POKE(screenbase + 999, 246);
+    ox = 1;
+    gotoxy(1, 24);
 }
 
 /* Show the saving message in the editor status line. */
@@ -262,7 +268,7 @@ static __noinline unsigned int editprev(unsigned int pos)
 static __noinline void editdrawline(unsigned int start, unsigned int end, unsigned char row)
 {
     static const unsigned char codes[8] = {128, 32, 0, 64, 192, 96, 64, 96};
-    char text[40];
+    char text[EDIT_COLUMNS];
     unsigned int n, address = screenbase + row * 40;
     unsigned char c, ch;
     memset(text, ' ', sizeof(text));
@@ -271,18 +277,24 @@ static __noinline void editdrawline(unsigned int start, unsigned int end, unsign
         if (n > sizeof(text)) n = sizeof(text);
         editread(text, start + editleft, n);
     }
-    for (c = 0; c < 40; ++c) {
+    POKE(address++, 93);
+    POKE(0xd800 + row * 40, 14);
+    memset((void *)(0xd801 + row * 40), 15, EDIT_COLUMNS);
+    for (c = 0; c < EDIT_COLUMNS; ++c) {
         ch = (unsigned char)text[c];
         if (ch == 96) ch = ' ';
         POKE(address++, codes[ch >> 5] + (ch & 31));
     }
+    c = end - start > editleft + EDIT_COLUMNS;
+    POKE(address, c ? 62 : 93);
+    POKE(0xd827 + row * 40, c ? 3 : 14);
 }
 
 __noinline void bank_renderedit(void)
 {
     unsigned int pos = editview, end;
     unsigned char r;
-    for (r = 1; r <= 23; ++r) {
+    for (r = 1; r <= EDIT_ROWS; ++r) {
         end = editend(pos);
         editdrawline(pos, end, r);
         pos = end < editlen ? end + 1 : editlen;
@@ -295,14 +307,18 @@ static __noinline void editscroll(unsigned char down)
 {
     unsigned char r;
     if (down) {
-        for (r = 1; r < 23; ++r)
+        for (r = 1; r < EDIT_ROWS; ++r) {
             ram_read((void *)(screenbase + r * 40),
                      (void *)(screenbase + (r + 1) * 40), 40);
-        editdrawline(editline, editend(editline), 23);
+            POKE(0xd827 + r * 40, PEEK(0xd827 + (r + 1) * 40));
+        }
+        editdrawline(editline, editend(editline), EDIT_ROWS);
     } else {
-        for (r = 23; r > 1; --r)
+        for (r = EDIT_ROWS; r > 1; --r) {
             ram_read((void *)(screenbase + r * 40),
                      (void *)(screenbase + (r - 1) * 40), 40);
+            POKE(0xd827 + r * 40, PEEK(0xd827 + (r - 1) * 40));
+        }
         editdrawline(editview, editend(editview), 1);
     }
 }
@@ -313,7 +329,7 @@ static __noinline void editposition(unsigned int row, unsigned int col)
     char text[24];
     unsigned char i, c, n;
     n = snprintf(text, sizeof(text), SYSOUT_EDIT_POSITION, row, col);
-    for (i = 0; i < 24; ++i) {
+    for (i = 1; i < 24; ++i) {
         c = i < n ? text[i] : ' ';
         /* These labels contain only letters, digits and spaces. */
         if (c >= 64 && c < 96) c -= 64;
@@ -384,7 +400,7 @@ static __noinline unsigned char editkey(unsigned char c)
         }
     }
     if (editrownum < editviewrow) editviewrow = editrownum;
-    if (editrownum >= editviewrow + 23) editviewrow = editrownum - 22;
+    if (editrownum >= editviewrow + EDIT_ROWS) editviewrow = editrownum - (EDIT_ROWS - 1);
     if (redraw == 2 || (oldview != editviewrow &&
         editviewrow != oldview + 1 && oldview != editviewrow + 1)) {
         editview = editline;
@@ -396,7 +412,7 @@ static __noinline unsigned char editkey(unsigned char c)
     }
     col = editpos - editline;
     if (col < editleft) editleft = col / 8 * 8;
-    if (col >= editleft + 40) editleft = (col - 32) / 8 * 8;
+    if (col >= editleft + EDIT_COLUMNS) editleft = (col - (EDIT_COLUMNS - 8)) / 8 * 8;
     if (oldleft != editleft) redraw = 2;
     else if (oldview != editviewrow && redraw != 2)
         redraw = editviewrow == oldview + 1 ? 4 :
@@ -462,9 +478,18 @@ static __noinline void editframe(void)
     clear();
     bank_renderedit();
     screen_reverse(1);
-    /* Petmate screen code 100 rails flank a 16-cell reverse title. */
-    memset((void *)screenbase, 100, 40);
+    /* Petmate frame: light-blue rails, a 16-cell reverse title and a
+     * bottom rail above the cyan status bar. Document rows own side rails. */
+    memset((void *)screenbase, 64, 40);
+    memset((void *)0xd800, 14, 40);
+    POKE(screenbase, 112);
+    POKE(screenbase + 39, 110);
     memset((void *)(screenbase + 12), 160, 16);
+    memset((void *)0xd80c, 15, 16);
+    memset((void *)(screenbase + 920), 64, 40);
+    memset((void *)0xdb98, 14, 40);
+    POKE(screenbase + 920, 109);
+    POKE(screenbase + 959, 125);
     if (p1.name[0])
         uppername(p1.name, statusbuf);
     else
@@ -472,7 +497,6 @@ static __noinline void editframe(void)
     gotoxy((40 - strlen(statusbuf)) / 2, 0);
     screen_puts(statusbuf);
     bank_editstatus();
-    outs(SYSOUT_EDIT_INITIAL_POS);
     ox = 26;
     outs(SYSOUT_RUN_STOP_QUIT);
     POKE(screenbase + 984, 221);
@@ -591,7 +615,7 @@ __noinline void bank_editcmd(void)
     caret_init();
     editframe();
     for (;;) {
-        caret_show(editpos - editline - editleft, editrownum - editviewrow + 1);
+        caret_show(1 + editpos - editline - editleft, editrownum - editviewrow + 1);
         visible = 1;
         blink = clock();
         for (;;) {
@@ -612,7 +636,7 @@ __noinline void bank_editcmd(void)
                 visible = !visible;
                 blink = clock();
                 if (visible)
-                    caret_show(editpos - editline - editleft, editrownum - editviewrow + 1);
+                    caret_show(1 + editpos - editline - editleft, editrownum - editviewrow + 1);
                 else
                     caret_hide();
             }
@@ -632,7 +656,7 @@ __noinline void bank_editcmd(void)
         else if (redraw == 1)
             editdrawline(editline, editend(editline), editrownum - editviewrow + 1);
         else if (redraw == 3) {
-            gotoxy(editpos - editline - editleft - 1, editrownum - editviewrow + 1);
+            gotoxy(editpos - editline - editleft, editrownum - editviewrow + 1);
             displayc(c);
         }
         editposition(editrownum + 1, editpos - editline + 1);

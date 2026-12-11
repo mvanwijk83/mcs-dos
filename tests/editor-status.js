@@ -10,8 +10,9 @@ static unsigned int screenbase;
 ${functions('editposition')}
 static unsigned char matches(const unsigned char *text, unsigned char n) {
     unsigned char i;
-    for (i=0;i<24;++i) if (cells[960+i]!=(i<n?text[i]:160)) return 0;
-    for (i=24;i<40;++i) if (cells[960+i]!=221) return 0;
+    if(cells[960]!=245||cells[999]!=246)return 0;
+    for (i=1;i<24;++i) if (cells[960+i]!=(i<n?text[i]:160)) return 0;
+    for (i=24;i<39;++i) if (cells[960+i]!=221) return 0;
     return 1;
 }
 int main(void) {
@@ -19,6 +20,7 @@ int main(void) {
     static const unsigned char two[]={160,204,142,160,177,178,160,195,143,140,160,178,180};
     static const unsigned char three[]={160,204,142,160,177,178,183,160,195,143,140,160,184};
     memset(cells,221,sizeof(cells));
+    cells[960]=245;cells[999]=246;
     editposition(1,1); if (!matches(one,sizeof(one))) return 1;
     editposition(12,24); if (!matches(two,sizeof(two))) return 2;
     editposition(127,8); if (!matches(three,sizeof(three))) return 3;

@@ -31,7 +31,9 @@ require('./shell')('maintenance', async ({disk, command, memory, enter, keys, un
     let out = await enter('copy source.txt target.txt /p');
     assert(out.includes('1 file(s) copied.'), out);
     out = await contents('target.txt'); assert(out.includes('new contents'), out);
-    out = await enter('dir /b'); assert(!/MCS\d\d\.TMP/i.test(out), out);
+    out = await enter('dir /b');
+    assert.deepEqual(out.toUpperCase().split('\n').map(s=>s.trim()).filter(s=>s.startsWith('TARGET.TX')),
+        ['TARGET.TXT'],'no recognizable spare names remain');
     // Same-device cross-directory COPY goes through append/reopen and staging.
     await enter('copy source.txt 8:\\root.txt /p');
     out = await contents('8:\\root.txt'); assert(out.includes('new contents'), out);

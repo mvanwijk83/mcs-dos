@@ -77,7 +77,7 @@ withShell('maintenance-bench-'+tag, async ({command, memory, enter, until, disk}
     assert(part,'partition was created');
     const files=decode(bytes,40,part.track,part.sector);
     assert.deepEqual(files.get('COPIED')?.data,payload,'cross-directory copy is byte-exact');
-    assert(![...files.keys()].some(n=>/^MCS\d\d\.TMP$/.test(n)),'no staging files remain');
+    assert.deepEqual([...files.keys()],['COPIED'],'no staging files remain');
     const ptr=await memory(address('memory_blocks'),address('memory_blocks')+1);
     assert.deepEqual(ptr,[0,0],'COPY releases temporary arena allocation');
     results.payloadSha256=require('crypto').createHash('sha256').update(payload).digest('hex');

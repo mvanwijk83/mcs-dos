@@ -32,6 +32,7 @@ module.exports = async function withShell(name, test, prepare, options = {}) {
         [
             '-console', '-default', '-sounddev', 'dummy', '-warp', '-cartcrt', crt,
             ...(options.drive ? ['-drive8type', String(options.drive)] : []), '-8', disk,
+            ...(options.viceArgs || []),
             '-remotemonitor', '-remotemonitoraddress', '127.0.0.1:' + port
         ],
         {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});

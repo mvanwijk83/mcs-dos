@@ -4,25 +4,10 @@
 #pragma code(overwrite_code)
 #pragma data(overwrite_data)
 
-static unsigned char spare_name(Path *p, unsigned char shortname)
-{
-    unsigned char i;
-    int found;
-    for (i = 0; i < 100; ++i) {
-        if (shortname) {
-            if (i == 36) break;
-            p->name[0] = i < 10 ? '0' + i : 'a' + i - 10;
-            p->name[1] = 0;
-        } else
-            snprintf(p->name, sizeof(p->name), "mcs%02u.tmp", (unsigned int)i);
-        cachevalid = 0;
-        found = findfile(p);
-        if (found < 0)
-            return found == -1;
-    }
-    error(SYSOUT_COPY_NOT_COMPLETED);
-    return 0;
-}
+/* One replacement at a time, like p1/p2 and the channel writers. Reserve the
+ * backup before opening a writer, using the same fresh directory as approval. */
+static char reserved_backup[17];
+#include "overwrite-name.h"
 
 static unsigned char rename_file(unsigned char dev, const char *from, const char *to)
 {
@@ -32,19 +17,29 @@ static unsigned char rename_file(unsigned char dev, const char *from, const char
 
 __noinline int bank_stagewrite(Path *p, char *original)
 {
+    int approved;
     original[0] = 0;
+    reserved_backup[0] = 0;
     /* CBM R uses '=' as a separator and cannot publish this exact name. */
     if (p->dev && strchr(p->name, '=')) {
         error(SYSOUT_INVALID_DEST);
         return 0;
     }
-    if (!approvewrite(p))
+    approved = approvewrite(p);
+    if (!approved)
         return 0;
     if (!p->dev)
         return 1;
     strcpy(original, p->name);
-    /* Never lengthen a DOS C: request already at its 40-byte limit. */
-    if (spare_name(p, strlen(original) < 9))
+    if (approved == 2) {
+        if (!spare_name(p, original, (const char *)0)) {
+            strcpy(p->name, original);
+            return 0;
+        }
+        strcpy(reserved_backup, p->name);
+    }
+    /* Both spare names are distinct from the final name and each other. */
+    if (spare_name(p, original, reserved_backup))
         return 1;
     strcpy(p->name, original);
     return 0;
@@ -55,8 +50,7 @@ __noinline int bank_stagewrite(Path *p, char *original)
  * A power loss can leave spare files; never delete them merely because they exist. */
 __noinline int bank_finishwrite(Path *p, const char *original, unsigned char ok)
 {
-    char staged[17], backup[17];
-    int found;
+    char staged[17];
     unsigned char result = 0;
     if (!p->dev)
         return ok;
@@ -66,27 +60,23 @@ __noinline int bank_finishwrite(Path *p, const char *original, unsigned char ok)
     if (!ok)
         goto discard;
     strcpy(p->name, original);
-    cachevalid = 0;
-    found = findfile(p);
-    if (found == -2)
-        goto restore_path;
-    if (found == -1) {
+    if (!reserved_backup[0]) {
         result = rename_file(p->dev, staged, original);
         if (!result) goto discard;
         goto restore_path;
     }
-    if (!deletable(p) || !spare_name(p, 0))
+    if (!deletable(p))
         goto discard;
-    strcpy(backup, p->name);
-    if (rename_file(p->dev, original, backup)) {
+    strcpy(p->name, reserved_backup);
+    if (rename_file(p->dev, original, reserved_backup)) {
         if (rename_file(p->dev, staged, original)) {
             /* Report failed cleanup, retaining MOVE's source as well as the
              * published replacement and recoverable original backup. */
             result = scratch(p);
             goto restore_path;
         }
-        if (!rename_file(p->dev, backup, original)) {
-            print(SYSOUT_COPY_CON_RECOVER, backup, staged);
+        if (!rename_file(p->dev, reserved_backup, original)) {
+            print(SYSOUT_COPY_CON_RECOVER, reserved_backup, staged);
             goto restore_path;
         }
     }

@@ -460,3 +460,12 @@ placement and marker movement during panning/scrolling, then exercises normal
 save/reload, batch continuation and disk-full/write-failure recovery.
 `node tests/editor-session.js --frame-only` runs just the visual checks with
 its own disposable files and writes `build/editor-frame.png` for inspection.
+
+`overwrite-recovery` checks filename-based spare selection, one/two-character
+suffixes, short and 16-character names, exhaustion, names claimed after planning,
+rollback and cleanup failures. `overwrite-metadata` checks fresh lock metadata,
+filtered 1541/1541-II lock queries and fallback enumeration on other backends.
+`replacement-session` checks the linked cartridge on a true-drive 1541 with
+occupied lookalikes, numeric and 16-character destinations, exact 40-byte DOS
+concatenation, locks, MOVE source cleanup and independently decoded disk bytes.
+`copy-wildcards` also checks recognizable COPY CON recovery names.

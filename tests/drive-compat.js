@@ -215,6 +215,8 @@ async function run() {
             if (process.argv.includes('--rel')) {
                 await check('copy records same', messages.SYSOUT_ONE_FILE_COPIED.trim(), 3000);
                 await check('copy records 9:across', messages.SYSOUT_ONE_FILE_COPIED.trim(), 3000);
+                await check('copy records same /p', messages.SYSOUT_ONE_FILE_COPIED.trim(), 3000);
+                await check('copy records 9:across /p', messages.SYSOUT_ONE_FILE_COPIED.trim(), 3000);
                 await command('detach 8');
                 await command('detach 9');
                 const original = files(source).get('RECORDS');
@@ -229,7 +231,7 @@ async function run() {
                     assert.equal(copy.recordLength, 100);
                     assert.deepEqual(data, expected);
                 }
-                console.log('PASS binary REL records, same-drive and cross-drive');
+                console.log('PASS binary REL records and staged overwrites, same-drive and cross-drive');
                 continue;
             }
             if (process.argv.includes('--format')) {

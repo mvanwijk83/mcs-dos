@@ -63,6 +63,8 @@ require('./shell')('copy-wildcards', async ({disk, command, enter, keys, until})
         text.endsWith('8:\\>'));
     assert(!created.includes('Type text.'), created);
     await enter('echo keeper >copycon00.tmp');
+    await enter('echo keeper >notes.tx0');
+    await enter('echo keeper >replace.tx0');
     await enter('cls');
     await keys('copy con notes.txt\\x0d');
     await keys('discard\\x0d');
@@ -111,6 +113,11 @@ require('./shell')('copy-wildcards', async ({disk, command, enter, keys, until})
     assert.deepEqual(diskEntries.get('REPLACE.TXT').data,
         Buffer.from(longLines.join('\r').toUpperCase() + '\rREPLACEMENT\r'));
     assert.deepEqual(diskEntries.get('COPYCON00.TMP').data, Buffer.from('KEEPER\r'));
+    for(const prefix of ['NOTES.TX','REPLACE.TX']) {
+        assert.deepEqual(diskEntries.get(prefix+'0').data,Buffer.from('KEEPER\r'));
+        assert.deepEqual([...diskEntries.keys()].filter(name=>name.startsWith(prefix)).sort(),
+            [prefix+'0',prefix+'T'],'recognizable spare names are cleaned up, occupied names retained');
+    }
     assert.deepEqual([...diskEntries.keys()].filter(name => /^COPYCON.*\.TMP$/.test(name)),
         ['COPYCON00.TMP']);
     console.log('PASS VICE COPY CON on disk and cartridge, buffered writes, editing and overwrite refusal');

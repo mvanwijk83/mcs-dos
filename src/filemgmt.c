@@ -250,19 +250,12 @@ __noinline void bank_dircmd(void)
 
 #pragma code(filemgmt_code)
 #pragma data(filemgmt_data)
-/* Pick an unused filename in the destination directory. */
+#include "overwrite-name.h"
+/* COPY CON defers approval until input ends; its existing original and staged
+ * file are excluded by the directory lookup when choosing the recovery name. */
 static unsigned char console_temp(Path *p)
 {
-    int found;
-    unsigned char i;
-    for (i = 0; i < 100; ++i) {
-        snprintf(p->name, sizeof(p->name), "copycon%02u.tmp", (unsigned int)i);
-        found = bank_findfile(p);
-        if (found < 0)
-            return found == -1;
-    }
-    error(SYSOUT_COPY_NOT_COMPLETED);
-    return 0;
+    return spare_name(p, p2.name, (const char *)0);
 }
 
 /* Rename an exact file in the directory already selected by COPY CON. */
@@ -533,10 +526,22 @@ __noinline void bank_copycmd(unsigned char moving)
 __noinline int bank_deletable(const Path *p)
 {
     struct DirectoryEntry ent;
-    unsigned char r;
+    unsigned char r, model;
+    char address[2];
     if (!mount_guard(p) || !location_file(p->dev, p->dir))
         return 0;
-    if (directory_open(2, p->dev) != 0) {
+    /* Stock 1541 DOS can return just the exact entry. Keep wildcard and
+     * other-backend enumeration unchanged, including DOS filter metacharacters. */
+    model = drivemodel(p->dev, 0);
+    if (p->name[0] && !strpbrk(p->name, "*?=:,") &&
+        (model == DRIVE_1541 || model == DRIVE_1541II)) {
+        snprintf(diskcmd, sizeof(diskcmd), "$0:%s", p->name);
+        r = channel_open(2, p->dev, 0, diskcmd);
+        if (!r && channel_read(2, address, 2) != 2)
+            r = 1;
+    } else
+        r = directory_open(2, p->dev);
+    if (r != 0) {
         channel_close(2);
         error(SYSOUT_DRIVE_NOT_READY);
         return 0;
@@ -946,8 +951,12 @@ __noinline int bank_approvewrite(const Path *p)
             return 0;
         if (editprompt)
             editsaving();
-        if (!bank_deletable(p))
+        /* write_target just refreshed this exact entry, including host_find's
+         * single-entry lock bit. Reuse it instead of transferring another DIR. */
+        if (DIR_ACCESS(i) == CBM_A_RO) {
+            error(SYSOUT_FILE_IS_LOCKED);
             return 0;
+        }
     }
     return i >= 0 ? 2 : 1;
 }

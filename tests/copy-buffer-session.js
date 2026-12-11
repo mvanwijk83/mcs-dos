@@ -39,6 +39,6 @@ require('./shell')('copy-buffer',async({disk,command,memory,enter,keys,until})=>
     const bytes=fs.readFileSync(disk),decode=require('./directory-image');
     const root=decode(bytes,40,40),part=root.get('PART'),files=decode(bytes,40,part.track,part.sector);
     assert.deepEqual(files.get('INSIDE').data,payload,'fallback copy is byte-exact');
-    assert(![...files.keys()].some(n=>/^MCS\d\d\.TMP$/.test(n)));
+    assert.deepEqual([...files.keys()],['INSIDE'],'no temporary or backup names remain');
     console.log('PASS cross-directory staged COPY with a full batch arena, scratch fallback, live source preservation and complete cleanup');
 },undefined,{drive:1581}).catch(e=>{console.error(e);process.exitCode=1;});

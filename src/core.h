@@ -266,7 +266,8 @@ int preparewrite(const Path *p);
 /* Approval without deletion: 0=cancel/error, 1=new file, 2=replacement. */
 int approvewrite(const Path *p);
 /* Disk writers use a spare name until close succeeds. Both calls restore the
- * original path on failure; finishwrite must follow every successful stagewrite. */
+ * original path on failure; finishwrite must follow every successful stagewrite.
+ * Only one replacement may be active: stagewrite reserves its publication names. */
 int stagewrite(Path *p, char *original);
 int finishwrite(Path *p, const char *original, unsigned char ok);
 unsigned char openreadtype(const Path *p, unsigned char lfn, unsigned char type);

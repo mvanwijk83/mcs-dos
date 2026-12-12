@@ -4,6 +4,23 @@ See the [2.3 developer guide](../NATIVE.md) for executable layout, API 1.0,
 memory ownership and implementation notes. [status.s](status.s) shows a
 service-free program. [hello.s](hello.s) uses the [API macros](mcsdos.inc).
 
+## C with Oscar64
+
+Set OSCAR64_HOME to the installation containing bin or put Oscar64 on
+PATH. From the project root, build a standalone C example with Node.js.
+
+```text
+node sdk/oscar64/build.js sdk/chello.c
+```
+
+Store `build/native-c/chello.com` as a PRG. Running CHELLO.COM should print
+a greeting and set ERRORLEVEL to 23. See [chello.c](chello.c) for a minimal
+program, [crc16.c](crc16.c) for command-tail processing and [ctest.c](ctest.c)
+for memory and nested API calls. The [C guide](../NATIVE.md#writing-a-c-program-with-oscar64)
+explains the automatic header, stack and heap settings.
+
+## Assembly with ca65
+
 Build the example from the repository root with ca65 and ld65 on PATH.
 The first two bytes are the CBM load address. Linking the file at $7FFE
 puts the first instruction at $8000. The current allocator uses a 25-byte
@@ -21,7 +38,11 @@ STATUS.COM
 ECHO %ERRORLEVEL%
 ```
 
-Expect 42. To build all seven programs and DEMO.BAT, configure VICE_HOME
+Expect 42.
+
+## Example disk
+
+To build all ten programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

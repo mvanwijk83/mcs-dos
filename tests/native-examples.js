@@ -17,8 +17,15 @@ require('./shell')('native-examples', async ({command,enter}) => {
     await check('tail.com','Tail=[]');
     await check('run "tail.com"  "two  words" /x','Tail=["two  words" /x]');
     await check('probe.com test','Probe passed');
+    await check('chello.com','Hello from Oscar64!');
+    await check('crc16.com','CRC16=FFFF');
+    await check('run crc16.com 123456789','CRC16=29B1');
+    await check('ctest.com','Nested calls OK','C runtime passed');
+    await check('echo CSTATUS=%ERRORLEVEL%','CSTATUS=0');
     const demo = await check('demo.bat','STATUS=42','Hello from MCS-DOS!','2.3 MCS-DOS',
-        '1.0 API','Tail=["two words" /X]','Probe passed','PROBE=0','EXIT=37','DEMO-DONE');
+        '1.0 API','Tail=["two words" /X]','Probe passed','PROBE=0','EXIT=37',
+        'Hello from Oscar64!','CHELLO=23','CRC16=29B1','Nested calls OK',
+        'C runtime passed','CEXIT=73','DEMO-DONE');
     const limit = demo.match(/Exclusive limit \$([0-9A-F]{4})/);
     assert(limit && parseInt(limit[1],16) < 0x9fe7,demo);
     await check('limit.com','Exclusive limit $9FE7');

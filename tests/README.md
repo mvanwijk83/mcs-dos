@@ -21,6 +21,9 @@ cc65 installation containing bin or put ca65 and ld65 on PATH. The separate
 `node tests/native-examples.js` test assembles and runs the disk in VICE.
 Add `--publish` to refresh the local `dev/native.d64` only after a pass.
 The `native-session` loader regression requires no extra assembler.
+Run `node tests/native-c.js` with Oscar64 and VICE to check automatic C
+memory sizing, stack and heap overrides, exact-fit execution, rejection
+with one byte too little, and recovery under a live batch.
 
 The home directories contain `bin`. Executables can alternatively be on `PATH`.
 Hardware tests also read VICE's bundled `C64` and `DRIVES` ROM directories. These

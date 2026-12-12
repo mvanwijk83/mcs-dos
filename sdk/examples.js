@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path');
 const {execFileSync} = require('child_process');
 const {setup, tool} = require('../scripts/toolchain');
 const petscii = require('../scripts/petscii');
+const buildC = require('./oscar64/build');
 setup();
 const out = 'build/native-examples';
 fs.mkdirSync(out, {recursive:true});
@@ -21,10 +22,15 @@ for (const name of ['status','hello','versions','tail','limit','leave','probe'])
         '-D','__STACKSIZE__=25',file + '.o','-o',file + '.com']);
     args.push('-write',file + '.com',name + '.com,p');
 }
+for (const name of ['chello','crc16','ctest']) {
+    const {file} = buildC('sdk/' + name + '.c',{out});
+    args.push('-write',file,name + '.com,p');
+}
 fs.writeFileSync(out + '/demo.bat',petscii([
     '@echo off','status.com','echo STATUS=%ERRORLEVEL%','hello.com','versions.com',
     'tail.com "two words" /X','limit.com','probe.com TEST','echo PROBE=%ERRORLEVEL%',
-    'leave.com','echo EXIT=%ERRORLEVEL%','echo DEMO-DONE',''
+    'leave.com','echo EXIT=%ERRORLEVEL%','chello.com','echo CHELLO=%ERRORLEVEL%',
+    'crc16.com 123456789','ctest.com exit','echo CEXIT=%ERRORLEVEL%','echo DEMO-DONE',''
 ].join('\r')));
 args.push('-write',out + '/demo.bat','demo.bat,s');
 run(tool('vice','c1541'),args);

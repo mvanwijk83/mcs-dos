@@ -356,7 +356,8 @@ void caret_hide(void)
 }
 
 /* Create the cursor sprite and select its location for the current screen bank. */
-void caret_init(void)
+#pragma code(editor_code)
+__noinline void bank_caret_init(void)
 {
     memset((void *)0x0340, 0, 64);
     POKE(0x0340 + 21, 255);
@@ -369,6 +370,7 @@ void caret_init(void)
     POKE(0xd01c, PEEK(0xd01c) & 254);
     caret_hide();
 }
+#pragma code(code)
 
 /* Position and show the underscore cursor in the current text color.
  *

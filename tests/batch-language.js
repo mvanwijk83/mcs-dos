@@ -223,6 +223,7 @@ int main(void) {
     text[0]=0;
     for(i=0;i<40;++i)strcat(text,"ECHO YES\\r");
     CHECK(46,strlen(text)>BATCHTEXT&&run(text)&&yields==40);
+    CHECK(102,run("REM a > b\\rREM > empty\\r@REM >> other\\r")&&!strcmp(output,"REM > empty|REM >> other|"));
     CHECK(47,run("IF x==x (\\rFOR %%a IN (1 2) DO ECHO %%a\\rFOR %%b IN (X Y) DO ECHO %%b\\r)\\r")&&!strcmp(output,"ECHO 1|ECHO 2|ECHO X|ECHO Y|"));
     CHECK(48,run("IF EXIST A.TXT ECHO YES\\rIF NOT EXIST MISSING ECHO MISSING\\rIF EXIST MISSING ECHO NO\\r")&&!strcmp(output,"ECHO YES|ECHO MISSING|"));
     CHECK(49,run("IF EXIST \\\"TWO WORDS.TXT\\" (ECHO QUOTED) ELSE (ECHO NO)\\r")&&!strcmp(output,"ECHO QUOTED|"));
@@ -335,8 +336,11 @@ if(withCalls){
     generated=generated.slice(0,start)+generated.slice(stop);
 }
 fs.writeFileSync(fixture,generated);
-require('./simulator')(fixture, {regional:true, subst:true});
-require('./simulator')(fixture, {regional:true, subst:true, petscii:true});
+// Match the cartridge's -Os for the CALL interpreter. Global -Oo in
+// Oscar64 1.32.273 breaks the PETSCII wildcard comparison in test 79.
+const options={regional:true, subst:true, outline:!withCalls};
+require('./simulator')(fixture, options);
+require('./simulator')(fixture, {...options, petscii:true});
 if(withCalls){
     const map=fs.readFileSync(fixture.replace(/\.c$/,'.map'),'utf8');
     const bss=parseInt(map.match(/^([0-9a-f]+) .* : BSSEnd,/m)[1],16);

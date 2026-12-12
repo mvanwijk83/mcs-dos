@@ -22,7 +22,7 @@ for (const name of ['status','hello','versions','tail','limit','leave','probe','
         '-D','__STACKSIZE__=25',file + '.o','-o',file + '.com']);
     args.push('-write',file + '.com',name + '.com,p');
 }
-for (const name of ['chello','crc16','ctest','sysstat']) {
+for (const name of ['chello','crc16','ctest','sysstat','outtest']) {
     const {file} = buildC('sdk/' + name + '.c',{out});
     args.push('-write',file,name + '.com,p');
 }

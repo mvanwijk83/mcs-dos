@@ -1004,6 +1004,9 @@ __noinline int bank_commandid(const char *s)
     return -1;
 }
 
+/* Pending native output is separate from the live stream during loading. */
+unsigned char native_destination, native_append;
+
 /* Commands that transfer control or change media need special ownership.
  * Keep file-mutating operations out of file streams until they can check
  * their operands against the active destination. Help bypasses these checks. */
@@ -1050,7 +1053,7 @@ static void trim_redirect(char *s, char *op)
 __noinline void bank_execute(char *s)
 {
     char *r, *op = 0, *input_op = 0, *target, *end;
-    unsigned char quote = 0, append = 0, helping, kind, modifies = 0;
+    unsigned char quote = 0, append = 0, helping, kind, modifies = 0, native = 0;
     int id, i;
     errorlevel = 0;
     aborted = 0;
@@ -1152,6 +1155,13 @@ __noinline void bank_execute(char *s)
             return;
         }
     }
+    /* Implicit programs own /? themselves. RUN /? remains shell help. */
+    if (id < 0) helping = 0;
+    if (id < 0 || (id == 19 && !helping && argc > 1)) {
+        end = args[id == 19];
+        i = strlen(end);
+        native = i >= 4 && !stricmp(end + i - 4, ".COM");
+    }
     if (!tokenize(target) || argc != 1) {
         error(SYSOUT_INVALID_DEST);
         return;
@@ -1170,7 +1180,7 @@ __noinline void bank_execute(char *s)
         error(SYSOUT_DEVICE_APPEND);
         return;
     }
-    if (!helping && (!can_redirect(id, kind) || (modifies && kind == OUTPUT_FILE))) {
+    if (!native && !helping && (!can_redirect(id, kind) || (modifies && kind == OUTPUT_FILE))) {
         error(SYSOUT_REDIR_NOT_SUPPORTED);
         return;
     }
@@ -1187,7 +1197,13 @@ __noinline void bank_execute(char *s)
             return;
         }
     }
-    if (output_open(kind, append)) {
+    if (native) {
+        /* The loader claims the destination only after closing the PRG. */
+        native_destination = kind;
+        native_append = append;
+        executecommand(s);
+        native_destination = OUTPUT_CONSOLE;
+    } else if (output_open(kind, append)) {
         executecommand(s);
         output_finish();
     }

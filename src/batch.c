@@ -462,7 +462,12 @@ __noinline unsigned char bank_batch_next(void)
         while (end > p && (batchtext[end - 1] == ' ' || batchtext[end - 1] == 9)) --end;
         quiet = batchtext[p] == '@';
         if (quiet) p = spaces(p + 1, end);
-        if (p == end || batchtext[p] == ':' || keyword(p, end, "REM")) continue;
+        if (p == end || batchtext[p] == ':') continue;
+        /* REM > file is an empty producer. A > inside comment text is inert. */
+        if (keyword(p, end, "REM")) {
+            next = spaces(p + 3, end);
+            if (next == end || batchtext[next] != '>') continue;
+        }
         /* Help belongs to ordinary dispatch, including batch-only commands. */
         next = p;
         while (next < end && batchtext[next] != ' ') ++next;

@@ -22,7 +22,8 @@ static MountRecord mounts[3];
 static unsigned char mount_bypass,sd_ready,drive=9,argc,optionalheader,answer=1,prompts,closed,commands,failnew;
 static char mount_hostdir[128],mount_cwd[128],working[24][128],output[1024],last[40],selected[128],statusbuf[64];
 static char io[256];
-static const char *args[4];
+static const char *args[5];
+static unsigned char argquoted[5];
 #define OUTPUT_FILE 1
 static unsigned char outputkind;
 #define redirected outputkind
@@ -104,9 +105,12 @@ int main(void){
     if(mount_select(9,"INNER.D64"))return 7;
     strcpy(working[2],"DOCS");answer=0;n=commands;invoke("NEXT.D81");
     if(commands!=n||strcmp(working[2],"DOCS")||strcmp(mounts[0].name,"GAME.D64"))return 8;
-    answer=1;invoke("NEXT.D81");
+    n=prompts;argc=3;args[1]="/p";args[2]="NEXT.D81";mountcmd(0);
+    if(prompts!=n)return 32;
+    answer=1;
     if(mount_geometry(9)!=3||strcmp(mounts[0].dir,"@1\\\\GAMES")||working[2][0])return 9;
-    failnew=1;invoke("BAD.D64");
+    failnew=1;args[1]="BAD.D64";args[2]="/P";output[0]=0;mountcmd(0);
+    if(prompts!=n)return 33;
     if(strcmp(mounts[0].name,"NEXT.D81")||!strstr(output,"Cannot mount BAD.D64"))return 10;
     p.dev=9;strcpy(p.dir,"@1\\\\GAMES");strcpy(p.name,"NEXT.D81");
     if(!mount_guard(&p))return 11;
@@ -145,6 +149,17 @@ int main(void){
     p.dev=11;strcpy(p.dir,"USB1");strcpy(p.name,"LAST NINJA 2, TH");if(mount_guard(&p))return 26;
     fail_native=1;args[1]="11:\\\\USB1\\\\Last Ninja 2, the [Side C].d64";output[0]=0;n=ultcalls;mountcmd(0);
     if(ultcalls!=n+2||strcmp(mounts[1].dir,"USB1\\\\Last Ninja 2, the [Side B].d64")||!strstr(output,"Cannot mount Last Ninja 2, the [Side C].d64"))return 27;
+    answer=0;n=prompts;argc=4;args[1]="11:\\\\USB1\\\\UTILS\\\\NATIVE.D64";args[2]="8:";args[3]="/P";
+    mountcmd(0);
+    if(prompts!=n||mounts[1].dev!=8||strcmp(mounts[1].name,"NATIVE.D64")||strcmp(mounts[1].dir,"USB1\\\\UTILS"))return 34;
+    n=ultcalls;args[3]="/X";output[0]=0;mountcmd(0);
+    if(ultcalls!=n||!strstr(output,SYSOUT_SYNTAX_MOUNT))return 35;
+    args[3]="/P";argquoted[3]=1;output[0]=0;mountcmd(0);
+    if(ultcalls!=n||!strstr(output,SYSOUT_SYNTAX_MOUNT))return 36;
+    argquoted[3]=0;argc=5;args[4]="/P";output[0]=0;mountcmd(0);
+    if(ultcalls!=n||!strstr(output,SYSOUT_SYNTAX_MOUNT))return 37;
+    argc=2;args[1]="/P";output[0]=0;mountcmd(1);
+    if(ultcalls!=n||!strstr(output,SYSOUT_SYNTAX_UNMOUNT))return 38;
     return 0;
 }
 `);

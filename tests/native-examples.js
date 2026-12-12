@@ -1,7 +1,7 @@
 const fs = require('fs'), assert = require('assert/strict');
 const disk = require('../sdk/examples');
-for (const [name,minor] of [['hello',0],['chello',0],['sysstat',1],['argprobe',1]])
-    assert.equal(fs.readFileSync('build/native-examples/'+name+'.com')[11],minor,name);
+for (const name of ['hello','chello','sysstat','argprobe','outtest'])
+    assert.deepEqual([...fs.readFileSync('build/native-examples/'+name+'.com').subarray(10,12)],[1,0],name);
 require('./shell')('native-examples', async session => {
     const {command,enter} = session;
     await command('detach 8');
@@ -15,8 +15,9 @@ require('./shell')('native-examples', async session => {
     }
     await check('ver','2.3');
     await check('hello.com','Hello from MCS-DOS!');
-    await check('versions.com','2.3 MCS-DOS','1.1 API');
-    await check('sysstat.com','MCS-DOS 2.3  API 1.1','Logical drive: 8','Directory: \\', 'Allocation: 8167 bytes');
+    await check('versions.com','2.3 MCS-DOS','1.0 API');
+    await check('outtest.com','Console: local','Standard output!');
+    await check('sysstat.com','MCS-DOS 2.3  API 1.0','Logical drive: 8','Directory: \\', 'Allocation: 8167 bytes');
     await check('run "sysstat.com" /v "two  words" "" /a/b','Arg 0=[sysstat.com]',
         'Arg 1=[/v]','Arg 2=[two  words]','Arg 3=[]','Arg 4=[/a]','Arg 5=[/b]');
     await enter('set TESTVAR=abc def');
@@ -34,7 +35,7 @@ require('./shell')('native-examples', async session => {
     await check('ctest.com','Nested calls OK','C runtime passed');
     await check('echo CSTATUS=%ERRORLEVEL%','CSTATUS=0');
     const demo = await check('demo.bat','STATUS=42','Hello from MCS-DOS!','2.3 MCS-DOS',
-        '1.1 API','Tail=["two words" /X]','Probe passed','PROBE=0','EXIT=37',
+        '1.0 API','Tail=["two words" /X]','Probe passed','PROBE=0','EXIT=37',
         'Hello from Oscar64!','CHELLO=23','CRC16=29B1','Nested calls OK',
         'C runtime passed','CEXIT=73','argument checks passed','Logical drive: 8','DEMO-DONE');
     const limit = demo.match(/Exclusive limit \$([0-9A-F]{4})/);

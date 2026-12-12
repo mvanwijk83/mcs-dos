@@ -17,6 +17,14 @@
 } while (0)
 #define BANK_POP() bank_leave(__asm { pla; sta accu })
 
+__noinline void bank_caret_init(void);
+__noinline void caret_init(void)
+{
+    BANK_PUSH(BANK_EDITOR);
+    bank_caret_init();
+    BANK_POP();
+}
+
 /* Allocator metadata and payloads are always RAM. Copy the only argument
  * which may point into the caller's ROM before selecting the memory bank. */
 __noinline MemoryBlock *bank_memory_alloc(unsigned int size, const char *name, unsigned char kind);

@@ -93,11 +93,15 @@ function crc(bytes) {
 }
 
 /** Verify bundled resources in the distribution CRT path; return its live-file map. */
-function verifyDistribution(file) {
+function verifyDistribution(file, nativeDev = false) {
     const {files} = readImage(file);
     const names = [
         'AUTOEXEC.SAMPLE', 'CGA.CPI', 'CONFIG.SAMPLE', 'COUNTRY.SYS', 'PET.CPI', 'README.TXT', 'VGA.CPI'
     ];
+    if (nativeDev) {
+        names.unshift('AUTOEXEC.BAT');
+        assert.deepEqual(files.get('AUTOEXEC.BAT').data, Buffer.from('@MOUNT 11:\\USB1\\UTILS\\NATIVE.D64 8: /P\r'));
+    }
     assert.equal(files.size, names.length);
     assert.deepEqual([...files.keys()], names, 'bundled files in alphabetical order');
     assert.deepEqual(files.get('CONFIG.SAMPLE').data, Buffer.from('LDAUTOEX=1\rBOOTDRV=0\rCOUNTRY=INT'),
@@ -108,8 +112,11 @@ function verifyDistribution(file) {
         require('../scripts/petscii')(fs.readFileSync('disk-content/readme.txt', 'utf8')),
         'bundled readme in PETSCII');
     for (const name of names) {
-        assert.deepEqual(files.get(name).data, fs.readFileSync('build/' + name), name);
         assert.equal(files.get(name).readonly, 0);
+        // The boot-info fixture reuses this generated filename. Check its
+        // cartridge contents against the literal command above instead.
+        if (nativeDev && name === 'AUTOEXEC.BAT') continue;
+        assert.deepEqual(files.get(name).data, fs.readFileSync('build/' + name), name);
         const dt = fs.statSync('build/' + name).mtime;
         assert.deepEqual(files.get(name).modified,
             [dt.getFullYear() & 255, dt.getFullYear() >> 8, dt.getMonth()+1, dt.getDate(),
@@ -124,4 +131,5 @@ module.exports = {
     crc
 };
 if (require.main === module)
-    verifyDistribution(process.argv[2] || 'build/easyflash/MCS-DOS.crt');
+    verifyDistribution(process.argv[2] || 'build/easyflash/MCS-DOS.crt',
+        !process.argv[2] && require('../build/easyflash/layout.json').nativeDev);

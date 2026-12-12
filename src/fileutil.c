@@ -443,8 +443,25 @@ __noinline void bank_findcmd(void)
 
 #include "native.h"
 
+/* Compare resolved paths, including suspended callers in a CALL chain. */
+static unsigned char native_conflict(void)
+{
+    MemoryBlock *owner;
+    BatchImage *image;
+    if (sameplace(&p1, &outputpath) && !strcmp(p1.name, outputpath.name)) return 1;
+    for (owner = memory_blocks; owner; owner = owner->next) {
+        if (owner->kind != MEMORY_BATCH) continue;
+        image = (BatchImage *)memory_start(owner);
+        if (image->refs && image->dev == outputpath.dev &&
+            !strcmp(owner->name, outputpath.name) &&
+            !strcmp((char *)(image + 1), outputpath.dir)) return 1;
+    }
+    return 0;
+}
+
 static void native_run(char *command, unsigned char implicit)
 {
+    unsigned char color, status;
     unsigned char header[18], *base = (unsigned char *)WORKSPACE_START;
     unsigned int entry, image, minimum, limit, capacity;
     MemoryBlock *block;
@@ -500,6 +517,15 @@ static void native_run(char *command, unsigned char implicit)
         return;
     }
     block->bytes = image;
+    if (native_destination == OUTPUT_FILE && native_conflict()) {
+        memory_release(block);
+        error(SYSOUT_INVALID_DEST);
+        return;
+    }
+    if (native_destination && !output_open(native_destination, native_append)) {
+        memory_release(block);
+        return;
+    }
     memset(base + image, 0, minimum - image);
     /* Skip RUN (if explicit) and the possibly quoted executable name.
      * The tokenizer strips quotes and splits switches in its separate copy. */
@@ -515,8 +541,16 @@ static void native_run(char *command, unsigned char implicit)
     while (*command == ' ') ++command;
     NATIVE_TAIL = command;
     NATIVE_FIRST = implicit ? 0 : 1;
+    color = PEEK(646);
     native_enter((unsigned int)block);
+    POKE(646, color);
     memory_release(block);
+    if (redirected) {
+        status = errorlevel;
+        output_finish();
+        if (status) errorlevel = status;
+        else if (outputfailed) errorlevel = 1;
+    }
 }
 
 /* Validate explicit RUN or an implicit PRG/batch name, then reuse the existing launch path.

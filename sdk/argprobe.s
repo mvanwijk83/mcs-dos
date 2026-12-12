@@ -1,6 +1,6 @@
-; API 1.1 request validation. Invoke with exactly one argument, TEST.
+; API 1.0 request validation. Invoke with exactly one argument, TEST.
         .include "mcsdos.inc"
-        native start, 0, 1
+        native start, 0
 start:  lda #MCS_GETARGC
         jsr MCSAPI
         cpx #2

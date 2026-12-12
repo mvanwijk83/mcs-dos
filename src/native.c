@@ -119,9 +119,32 @@ static __noinline void native_dispatch(void)
     case 7: /* ABORTCHECK */
         poll_abort();
         break;
+    case 0x10: /* PUTCHAR */
+        outc(NATIVE_X);
+        break;
     case 0x11: /* WRITE */
+    case 0x14: /* CONWRITE */
         if (!terminated(address)) NATIVE_A = 1;
+        else if (service == 0x14) consoleout((char *)address);
         else outs((char *)address);
+        break;
+    case 0x12: { /* WRITEBUF: two little-endian words, source and count */
+        unsigned int count;
+        if (!owned(address, 4)) {
+            NATIVE_A = 1;
+            break;
+        }
+        count = *(unsigned int *)(address + 2);
+        address = *(unsigned int *)address;
+        if (!owned(address, count)) NATIVE_A = 1;
+        else while (count--) outc(*(unsigned char *)address++);
+        break;
+    }
+    case 0x13: /* NEWLINE */
+        newline();
+        break;
+    case 0x15: /* ISREDIRECTED */
+        NATIVE_X = redirected;
         break;
     case 0x23: /* GETDRIVE */
         NATIVE_X = drive;
@@ -130,6 +153,8 @@ static __noinline void native_dispatch(void)
     default:
         NATIVE_A = 0xff;
     }
+    if (service >= 0x10 && service <= 0x13 && !NATIVE_A && redirected && outputfailed)
+        NATIVE_A = 3;
 }
 /* Keep the original shell ZP snapshot intact across repeated API calls.
  * The application sees no ROML or ROMH. Only the resident bridge changes

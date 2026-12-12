@@ -103,7 +103,9 @@ async function main(){
         out=await run('type note');assert(out.includes('disk'),out);
         out=await replace('next.d81','y');assert(out.includes('NEXT.D81 mounted to drive 8'),out);
         out=await run('chkdsk');assert(out.includes('809,')||out.includes('blocks on disk'),out);
-        out=await replace('bad.d64','y');assert(out.includes('Cannot mount BAD.D64'),out);
+        out=await run('mount /p game.d64');assert(out.includes('GAME.D64 mounted to drive 8')&&!out.includes(messages.SYSOUT_REPLACE_MOUNT),out);
+        out=await run('mount next.d81 /p');assert(out.includes('NEXT.D81 mounted to drive 8')&&!out.includes(messages.SYSOUT_REPLACE_MOUNT),out);
+        out=await run('mount bad.d64 /p');assert(out.includes('Cannot mount BAD.D64')&&!out.includes(messages.SYSOUT_REPLACE_MOUNT),out);
         out=await run('dir');assert(out.includes('1581'),out);
         await s.command('bank ram');
         const owned=await monitor.memory(s.command,mounts,mounts+446),host=label('mount_hostdir');

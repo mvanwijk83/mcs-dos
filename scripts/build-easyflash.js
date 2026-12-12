@@ -159,6 +159,12 @@ exec(process.execPath,['scripts/make-country.js'],{stdio:'inherit',windowsHide:t
 for(const [source,output] of [['readme.txt','README.TXT'],['AUTOEXEC.SAMPLE','AUTOEXEC.SAMPLE'],['CONFIG.SAMPLE','CONFIG.SAMPLE']])
  sourceTime('disk-content/'+source,'build/'+output);
 const names=['AUTOEXEC.SAMPLE','CGA.CPI','CONFIG.SAMPLE','COUNTRY.SYS','PET.CPI','README.TXT','VGA.CPI'];
+// Only the hardware development build may replace drive 8 media on boot.
+const nativeDev=process.argv.includes('--native-dev');
+if(nativeDev){
+ fs.writeFileSync('build/AUTOEXEC.BAT',require('./petscii')('@mount 11:\\usb1\\utils\\native.d64 8: /p\r'));
+ names.unshift('AUTOEXEC.BAT');
+}
 const {image,used,fileBytes,available}=require('./journal-image')(names);
 for(let i=0;i<8;i++)insert(56+i,0,image.subarray(i*8192,(i+1)*8192));
 const header=Buffer.alloc(64);header.write('C64 CARTRIDGE   ');header.writeUInt32BE(64,16);header.writeUInt16BE(0x100,20);header.writeUInt16BE(32,22);header[24]=1;header.write('MCS-DOS '+fs.readFileSync('src/core.h','utf8').match(/^#define VERSION "([^"]+)"/m)[1],32);
@@ -181,7 +187,7 @@ const stack={start:parseInt(dynamicStack[1],16),end:parseInt(dynamicStack[2],16)
 for(const [name,free] of [['resident RAM',workspaceStart-bssEnd],['dynamic C stack',stack.end-stack.start],
  ...commandBanks.map(b=>['bank '+b.name,b.free])])
  if(free<256)console.warn(`Low headroom: ${name}: ${free} bytes`);
-const layout={buildNumber,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
+const layout={buildNumber,nativeDev,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
  executableBytes,commandBanks,residentBytes,bssEnd,workspace:{start:workspaceStart,end:workspaceEnd},
  hiddenState,commandScratch,hiddenStateBytes,driverZp,stack,flashCache,rawScratch:region('raw_scratch'),romWindow:{start:0xa000,end:0xc000},
  wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,

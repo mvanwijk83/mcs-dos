@@ -151,4 +151,4 @@ for (let bank = 48; bank <= 55; bank++)
     }
 console.log('PASS linked command banks, resident payload, internal help and RAM accounting');
 
-require('./easyflash-image').verifyDistribution(base + 'MCS-DOS.crt');
+require('./easyflash-image').verifyDistribution(base + 'MCS-DOS.crt',layout.nativeDev);

@@ -505,7 +505,7 @@ __noinline void bank_output_finish(void)
         if (outputpath.dev) {
             /* Opening an empty writer before the first chunk adds a spurious CR on IEC. */
             if (!outputstarted && !outputfailed && !bank_output_append()) {
-                aborted = 1;
+                outputfailed = aborted = 1;
                 error(SYSOUT_WRITE_FAULT_ERR);
             }
         } else if (outputfailed)
@@ -513,7 +513,7 @@ __noinline void bank_output_finish(void)
         else {
             channel_close(OUTPUT_CHANNEL);
             if (diskstatus(0, 1) >= 20)
-                aborted = 1;
+                outputfailed = aborted = 1;
         }
         cachevalid = 0;
     } else if (outputkind != OUTPUT_NUL)

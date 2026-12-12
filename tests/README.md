@@ -21,6 +21,11 @@ cc65 installation containing bin or put ca65 and ld65 on PATH. The separate
 `node tests/native-examples.js` test assembles and runs the disk in VICE.
 Add `--publish` to refresh the local `dev/native.d64` only after a pass.
 The `native-session` loader regression requires no extra assembler.
+Run `node tests/native-output.js` for colour restoration, console separation,
+empty files, append and source protection. `node tests/native-errors.js`
+checks final and in-program write failures on a full disposable D64.
+Run `node tests/native-call.js` for suspended batch protection through SUBST.
+Use `node tests/native-boot.js` to check the development AUTOEXEC and MOUNT help.
 Run `node tests/native-c.js` with Oscar64 and VICE to check automatic C
 memory sizing, stack and heap overrides, exact-fit execution, rejection
 with one byte too little, and recovery under a live batch. The suite also
@@ -29,7 +34,7 @@ GETCWD programs to catch missing code at the end of the image.
 
 Run `node tests/native-context.js` for current directories on an emulated
 1581, a SUBST alias in DOS drive mode and RUN/STOP with queued input.
-The example disk test checks API 1.1 header selection, parsed arguments,
+The example disk test checks API 1.0 headers, parsed arguments,
 environment queries and invalid request buffers in C and ca65.
 
 The disk test also starts NIBBLES.COM, pauses it and checks the restored

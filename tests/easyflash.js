@@ -98,7 +98,8 @@ function diskFile(file, name) {
 }
 
 (async () => {
-    const bundled = require('./easyflash-image').verifyDistribution('build/easyflash/MCS-DOS.crt');
+    const bundled = require('./easyflash-image').verifyDistribution(
+        'build/easyflash/MCS-DOS.crt',require('../build/easyflash/layout.json').nativeDev);
     const crt = root + '/build/easyflash/test.crt';
     fs.copyFileSync('build/easyflash/MCS-DOS.crt', crt);
     if (process.argv.includes('--ultimate-report')) {

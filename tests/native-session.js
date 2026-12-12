@@ -30,7 +30,7 @@ require('./shell')('native', async ({disk,command,enter}) => {
     version[10] = 2;
     const future = program(256), invalidMinor = program(256);
     future[10] = 1;
-    future[11] = 2;
+    future[11] = 1;
     invalidMinor[11] = 1;
     const batch = '@echo off\rok.com\recho SMALL=%ERRORLEVEL%\rfull.com\recho LARGE=%ERRORLEVEL%\recho STILL-HERE\r';
     const fixtures = {

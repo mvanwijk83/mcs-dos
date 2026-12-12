@@ -438,16 +438,27 @@ __noinline void bank_mountcmd(unsigned char unmount)
      * C64 software stack while path and IEC services make nested bank calls. */
     static MountRecord next;
     char shown[17];
-    const char *label = shown, *leaf;
+    const char *label = shown, *leaf, *image = 0, *target = 0;
+    unsigned char i, suppress = 0;
     unsigned char dev = drive, model, slot, kind, had_previous, ok = 0, oldquiet = optionalheader, ambiguous = 0;
-    if (argc < (unmount ? 1 : 2) || argc > (unmount ? 2 : 3)) goto syntax;
+    for (i = 1; i < argc; ++i) {
+        if (!argquoted[i] && args[i][0] == '/') {
+            if (unmount || suppress || stricmp(args[i], "/P")) goto syntax;
+            suppress = 1;
+        } else if (!unmount && !image)
+            image = args[i];
+        else if (!target)
+            target = args[i];
+        else goto syntax;
+    }
     if (!unmount) {
-        const char *leaf = strrchr(args[1], 0x5c);
-        if (!leaf) leaf = strchr(args[1], ':');
-        strncpy(shown, leaf ? leaf + 1 : args[1], 16); shown[16] = 0;
+        if (!image || !*image) goto syntax;
+        leaf = strrchr(image, 0x5c);
+        if (!leaf) leaf = strchr(image, ':');
+        strncpy(shown, leaf ? leaf + 1 : image, 16); shown[16] = 0;
         uppername(shown, shown);
     }
-    if (argc == (unmount ? 2 : 3) && !target_device(args[argc - 1], &dev)) goto syntax;
+    if (target && !target_device(target, &dev)) goto syntax;
     if (subst_check(dev)) {
         error(unmount ? SYSOUT_SUBST_UNMOUNT : SYSOUT_SUBST_MOUNT);
         return;
@@ -482,15 +493,15 @@ __noinline void bank_mountcmd(unsigned char unmount)
         ram_string(working[location_index(dev)], mount_hostdir); mount_bypass = 1;
     }
     optionalheader = 1;
-    ok = mount_source(args[1], &p1, &next, model != DRIVE_SD2IEC);
+    ok = mount_source(image, &p1, &next, model != DRIVE_SD2IEC);
     mount_bypass = 0;
     ram_string(working[location_index(dev)], mount_cwd);
     optionalheader = oldquiet;
     if (ok) { strcpy(shown, p1.name); uppername(shown, shown); }
     if (ok && (next.type & MOUNT_NATIVE)) {
-        leaf = strrchr(args[1], 0x5c);
-        if (!leaf) leaf = strchr(args[1], ':');
-        label = leaf ? leaf + 1 : args[1];
+        leaf = strrchr(image, 0x5c);
+        if (!leaf) leaf = strchr(image, ':');
+        label = leaf ? leaf + 1 : image;
     }
     if (!ok || !p1.name[0] || strpbrk(p1.name, "*?")) goto failed;
     kind = imagekind(p1.name);
@@ -503,7 +514,7 @@ __noinline void bank_mountcmd(unsigned char unmount)
     }
     /* Ultimate's legacy interface cannot report existing media: confirmation
      * also covers mounts made through its menu before entering the shell. */
-    if ((had_previous || model != DRIVE_SD2IEC) && !mount_confirm()) return;
+    if (!suppress && (had_previous || model != DRIVE_SD2IEC) && !mount_confirm()) return;
     optionalheader = 1;
     close_media();
     ok = model == DRIVE_SD2IEC ? sd_insert(&next) : ultimate_insert(&next);

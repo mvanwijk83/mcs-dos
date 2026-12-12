@@ -1,6 +1,6 @@
 # Native application quick start
 
-See the [2.3 developer guide](../NATIVE.md) for executable layout, API 1.1,
+See the [2.3 developer guide](../NATIVE.md) for executable layout, API 1.0,
 memory ownership and implementation notes. [status.s](status.s) shows a
 service-free program. [hello.s](hello.s) uses the [API macros](mcsdos.inc).
 
@@ -19,10 +19,15 @@ program, [crc16.c](crc16.c) for command-tail processing and [ctest.c](ctest.c)
 for memory and nested API calls. The [C guide](../NATIVE.md#writing-a-c-program-with-oscar64)
 explains the automatic header, stack and heap settings.
 
-The builder automatically requests API 1.1 for programs using the new
-wrappers. [SYSSTAT](sysstat.c) shows how to retrieve the logical working
+The builder requests API 1.0 for all wrappers. [SYSSTAT](sysstat.c)
+shows how to retrieve the logical working
 directory, arguments, SET variables and cancellation status. Try
 `SYSSTAT.COM /V "two words" /X` or `SYSSTAT.COM /E PAGE` with PAGE set.
+
+[OUTTEST](outtest.c) demonstrates coloured console text and redirectable
+output. Try `OUTTEST.COM > REPORT.TXT` followed by `TYPE REPORT.TXT`.
+Write 0x0D to $0286 for light green. Use `mcs_conwrite` for prompts and
+`mcs_write` for results. DOS restores the launch colour on return or EXIT.
 
 ## Assembly with ca65
 
@@ -43,13 +48,13 @@ STATUS.COM
 ECHO %ERRORLEVEL%
 ```
 
-Expect 42. For new calls use `native start, 0, 1` to request API 1.1.
+Expect 42. The `native start, 0` macro requests API 1.0.
 [ARGPROBE](argprobe.s) shows the request bytes for GETARG and checks
 the carry flag before using the result.
 
 ## Example disk
 
-To build all thirteen programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all fourteen programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

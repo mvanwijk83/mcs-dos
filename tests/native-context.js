@@ -17,6 +17,15 @@ require('./shell')('native-context', async ({disk,command,enter,keys,until}) => 
     assert(sub.includes('Directory: \\dir1'),sub);
     console.log('PASS 1581 current directory when launching from another path');
     await enter('subst 9: 8:\\dir1');
+    await enter('copy 8:\\sysstat.com 9:stat.com');
+    await enter('cls');
+    const self = await enter('9:stat.com >8:\\dir1\\stat.com');
+    assert(self.includes(require('./output').SYSOUT_INVALID_DEST),self);
+    const redirected = await enter('9:stat.com >9:info');
+    assert(!redirected.includes('Logical drive:'),redirected);
+    const report = await enter('type 9:info');
+    assert(report.includes('Logical drive: 8') && report.includes('Directory: \\dir1'),report);
+    console.log('PASS SUBST source protection and redirected 1581 output');
     assert((await enter('9:')).endsWith('9:\\>'));
     await enter('mode drv ids=dos');
     await enter('cls');

@@ -56,6 +56,60 @@ unsigned char mcs_write(const char *text)
     };
 }
 
+__noinline unsigned char mcs_putchar(unsigned char c)
+{
+    return __asm {
+        ldx c
+        lda #$10
+        jsr MCSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char mcs_writebuf(const char *text, unsigned int count)
+{
+    unsigned int request[2];
+    request[0] = (unsigned int)text;
+    request[1] = count;
+    unsigned int *ptr = request;
+    return __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #$12
+        jsr MCSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char mcs_newline(void)
+{
+    return __asm {
+        lda #$13
+        jsr MCSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char mcs_conwrite(const char *text)
+{
+    return __asm {
+        ldx text
+        ldy text+1
+        lda #$14
+        jsr MCSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char mcs_isredirected(void)
+{
+    return __asm {
+        lda #$15
+        jsr MCSAPI
+        stx accu
+    };
+}
+
 __noinline unsigned char mcs_getargc(void)
 {
     return __asm {

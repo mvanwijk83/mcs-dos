@@ -8,7 +8,7 @@
 #define SYSOUT_UNMOUNTED "Drive %s unmounted\n"
 #define SYSOUT_MOUNT_IN_USE "Disk image is mounted"
 #define SYSOUT_MOUNT_RESTORE_FAILED "Unable to restore mounted image"
-#define SYSOUT_SYNTAX_MOUNT "Syntax: MOUNT image [drive:]"
+#define SYSOUT_SYNTAX_MOUNT "Syntax: MOUNT image [drive:] [/P]"
 #define SYSOUT_SYNTAX_UNMOUNT "Syntax: UNMOUNT [drive:]"
 #define SYSOUT_SYNTAX_MAKEDISK "Syntax: MAKEDISK filename [/V:label] [/I:id]"
 #define SYSOUT_MAKEDISK_INVALID_FORMAT "Invalid format"

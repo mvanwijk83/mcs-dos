@@ -24,6 +24,7 @@ module.exports = function simulate(source, options = {}) {
     if (!options.subst) fixture = fixture.replaceAll('.logical', '.dev').replaceAll('->logical', '->dev');
     fs.writeFileSync(input, helpers + mounts + regional + subst + '\nstatic unsigned char directory_locks[' + Math.ceil(constant('MAXFILES') / 8) + '];\n#define CBM_A_RO 1\n#define CBM_A_RW 3\n#include "../src/dir-filter.h"\n' + fixture);
     execFileSync(tool('oscar64', 'oscar64'),
-        ['-n', '-Os', '-Oo', ...(options.petscii ? ['-psci'] : []), '-e', '-o=' + source.replace(/\.c$/, '.prg'), input],
+        ['-n', '-Os', ...(options.outline === false ? [] : ['-Oo']),
+         ...(options.petscii ? ['-psci'] : []), '-e', '-o=' + source.replace(/\.c$/, '.prg'), input],
         {stdio: 'inherit', windowsHide: true, timeout: 120000});
 };

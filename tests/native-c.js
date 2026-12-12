@@ -17,12 +17,14 @@ const small = build('sdk/chello.c',{out});
 // Each wrapper must work as the only service linked. A larger application
 // can mask a truncated final helper or a missing minimum API declaration.
 for (const call of ['getarg(0, b, 129)', 'getcwd(b, 129)', 'getenv("x", b, 129)',
-                    'getargc()', 'getdrive()', 'abortcheck()', 'getcmdline(b)']) {
+                    'getargc()', 'getdrive()', 'abortcheck()', 'getcmdline(b)',
+                    'write(b)', 'writebuf(b, 5)', 'conwrite(b)', 'newline()', 'putchar(33)',
+                    'isredirected()']) {
     const name = call.split('(')[0], source = out+'/'+name+'.c';
     fs.writeFileSync(source,'#include <mcsdos.h>\nstatic char b[129];\n'+
         'int main(void) { return mcs_'+call+'; }\n');
     const binary = fs.readFileSync(build(source,{out}).file);
-    assert.equal(binary[11],name==='getcmdline'?0:1,call);
+    assert.deepEqual([...binary.subarray(10,12)],[1,0],call);
     assert(binary.subarray(18).includes(Buffer.from([0x20,0xfc,0x09])),call);
 }
 const custom = build('sdk/chello.c',{out:out+'/custom',heap:128,stack:512});

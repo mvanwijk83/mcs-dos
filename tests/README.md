@@ -23,7 +23,14 @@ Add `--publish` to refresh the local `dev/native.d64` only after a pass.
 The `native-session` loader regression requires no extra assembler.
 Run `node tests/native-c.js` with Oscar64 and VICE to check automatic C
 memory sizing, stack and heap overrides, exact-fit execution, rejection
-with one byte too little, and recovery under a live batch.
+with one byte too little, and recovery under a live batch. The suite also
+links each new C wrapper in isolation and runs the minimal GETARG and
+GETCWD programs to catch missing code at the end of the image.
+
+Run `node tests/native-context.js` for current directories on an emulated
+1581, a SUBST alias in DOS drive mode and RUN/STOP with queued input.
+The example disk test checks API 1.1 header selection, parsed arguments,
+environment queries and invalid request buffers in C and ca65.
 
 The disk test also starts NIBBLES.COM, pauses it and checks the restored
 display and memory limit on exit. For game-specific coverage run

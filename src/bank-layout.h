@@ -91,3 +91,7 @@
 #pragma section(memory_code, 0)
 #pragma section(memory_data, 0)
 #pragma region(memory_bank, 0xa000, 0xc000, , 32, {memory_code, memory_data})
+
+#pragma section(services_code, 0)
+#pragma section(services_data, 0)
+#pragma region(services_bank, 0xa000, 0xc000, , 33, {services_code, services_data})

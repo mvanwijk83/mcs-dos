@@ -56,6 +56,67 @@ unsigned char mcs_write(const char *text)
     };
 }
 
+__noinline unsigned char mcs_getargc(void)
+{
+    return __asm {
+        lda #4
+        jsr MCSAPI
+        stx accu
+    };
+}
+
+__noinline unsigned char mcs_getdrive(void)
+{
+    return __asm {
+        lda #$23
+        jsr MCSAPI
+        stx accu
+    };
+}
+
+__noinline unsigned char mcs_abortcheck(void)
+{
+    return __asm {
+        lda #7
+        jsr MCSAPI
+        stx accu
+    };
+}
+
+/* Keep the request and JSR inside the linked wrapper. Oscar64 1.32.273
+ * can omit a trailing shared helper from a minimal binary after tail merging. */
+static __forceinline unsigned char query(unsigned char service, unsigned int selector,
+                           char *buffer, unsigned char capacity)
+{
+    unsigned char request[5];
+    *(char **)request = buffer;
+    request[2] = capacity;
+    *(unsigned int *)(request + 3) = selector;
+    unsigned char *ptr = request;
+    return __asm {
+        ldx ptr
+        ldy ptr+1
+        lda service
+        jsr MCSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char mcs_getarg(unsigned char index, char *buffer, unsigned char capacity)
+{
+    return query(5, index, buffer, capacity);
+}
+
+__noinline unsigned char mcs_getenv(const char *name, char *buffer, unsigned char capacity)
+{
+    return query(0x20, (unsigned int)name, buffer, capacity);
+}
+
+__noinline unsigned char mcs_getcwd(char *buffer, unsigned char capacity)
+{
+    return query(0x24, 0, buffer, capacity);
+}
+
 void mcs_exit(unsigned char status)
 {
     __asm {

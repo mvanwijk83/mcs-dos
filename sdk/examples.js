@@ -15,14 +15,14 @@ function run(cmd, params) {
 function cc65(name) {
     return process.env.CC65_HOME ? path.join(process.env.CC65_HOME,'bin',name) : name;
 }
-for (const name of ['status','hello','versions','tail','limit','leave','probe']) {
+for (const name of ['status','hello','versions','tail','limit','leave','probe','argprobe']) {
     const file = out + '/' + name;
     run(cc65('ca65'), ['sdk/' + name + '.s','-o',file + '.o']);
     run(cc65('ld65'), ['-t','none','--start-addr','32766','-D','__STACKSTART__=40960',
         '-D','__STACKSIZE__=25',file + '.o','-o',file + '.com']);
     args.push('-write',file + '.com',name + '.com,p');
 }
-for (const name of ['chello','crc16','ctest']) {
+for (const name of ['chello','crc16','ctest','sysstat']) {
     const {file} = buildC('sdk/' + name + '.c',{out});
     args.push('-write',file,name + '.com,p');
 }
@@ -32,7 +32,8 @@ fs.writeFileSync(out + '/demo.bat',petscii([
     '@echo off','status.com','echo STATUS=%ERRORLEVEL%','hello.com','versions.com',
     'tail.com "two words" /X','limit.com','probe.com TEST','echo PROBE=%ERRORLEVEL%',
     'leave.com','echo EXIT=%ERRORLEVEL%','chello.com','echo CHELLO=%ERRORLEVEL%',
-    'crc16.com 123456789','ctest.com exit','echo CEXIT=%ERRORLEVEL%','echo DEMO-DONE',''
+    'crc16.com 123456789','ctest.com exit','echo CEXIT=%ERRORLEVEL%',
+    'argprobe.com TEST','sysstat.com','echo DEMO-DONE',''
 ].join('\r')));
 args.push('-write',out + '/demo.bat','demo.bat,s');
 run(tool('vice','c1541'),args);

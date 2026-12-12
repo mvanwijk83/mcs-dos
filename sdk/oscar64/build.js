@@ -62,9 +62,17 @@ function build(source, {out = 'build/native-c', heap, stack = 256} = {}) {
     if (zpEnd !== zpStart) throw Error('Application zero-page globals are unsupported');
     const binary = fs.readFileSync(prefix+'.bin');
     const image = 16 + binary.length;
+    // Check individual code objects. A tail-merged helper may fall outside
+    // the reported code section and be omitted from the emitted binary.
+    for (const [,end,name] of map.matchAll(/^[0-9a-f]+ - ([0-9a-f]+) : (.+), (?:NATIVE_CODE|DATA):code$/gm))
+        if (parseInt(end,16) > base + image)
+            throw Error('Oscar64 truncated linked code at '+name);
     if (base + image > heapStart || !/^8010 - 8021 : startup, NATIVE_CODE:startup$/m.test(map))
         throw Error('Unexpected image or startup layout');
     const header = Buffer.from([0,128,0x4c,16,128,77,67,83,68,1,1,0,0,0,0,0,0,0]);
+    // Only linked wrappers raise the minimum. Older applications stay on 1.0.
+    if (/ : mcs_(getargc|getarg|getenv|getdrive|getcwd|abortcheck), NATIVE_CODE:/m.test(map))
+        header[11] = 1;
     header.writeUInt16LE(image,13);
     header.writeUInt16LE(minimum,15);
     const file = prefix+'.com';

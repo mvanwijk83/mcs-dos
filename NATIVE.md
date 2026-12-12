@@ -1,6 +1,6 @@
 # Native programs in MCS-DOS 2.3
 
-**Development reference · Phase 3 · executable format 1 · API 1.0**
+**Development reference · Phase 4A · executable format 1 · API 1.1**
 
 This is the working specification for the 2.3 branch. Update the examples,
 service table, limitations and verification notes together when behaviour
@@ -23,6 +23,10 @@ HELLO.COM
 RUN TAIL.COM "two words" /X
 STATUS.COM
 ECHO %ERRORLEVEL%
+SYSSTAT.COM /V "two words" /X
+SET SAMPLE=Hello
+SYSSTAT.COM /E SAMPLE
+ARGPROBE.COM TEST
 DEMO.BAT
 NIBBLES.COM
 ```
@@ -31,7 +35,7 @@ NIBBLES.COM
 |---|---|
 | [STATUS.COM](sdk/status.s) | Returns 42 without printing. Check the exit code immediately. |
 | [HELLO.COM](sdk/hello.s) | Prints a greeting through standard output. |
-| [VERSIONS.COM](sdk/versions.s) | Queries and displays shell 2.3 and API 1.0 independently. |
+| [VERSIONS.COM](sdk/versions.s) | Queries and displays shell 2.3 and API 1.1 independently. |
 | [TAIL.COM](sdk/tail.s) | Shows the command tail in brackets, including quotes and interior spaces. |
 | [LIMIT.COM](sdk/limit.s) | Checks the entry registers against GETMEM and displays the first byte outside the allocation. |
 | [PROBE.COM](sdk/probe.s) | Run `PROBE.COM TEST` to check bounds, unknown calls and zero-page preservation. With no argument it prints usage. |
@@ -39,7 +43,9 @@ NIBBLES.COM
 | [CHELLO.COM](sdk/chello.c) | Prints a greeting from C and returns 23 from main. |
 | [CRC16.COM](sdk/crc16.c) | Computes CRC-16/CCITT-FALSE over the PETSCII tail. Try `CRC16.COM 123456789` for `CRC16=29B1`. |
 | [CTEST.COM](sdk/ctest.c) | Exercises the C runtime. Returns zero on success, or 73 via nested EXIT with the lowercase argument `exit`. |
-| DEMO.BAT | Runs the ten noninteractive programs, displays exit codes and resumes after EXIT. |
+| [SYSSTAT.COM](sdk/sysstat.c) | Shows versions, logical drive, current directory and total allocation. /V lists arguments. /E name reads a SET variable. |
+| [ARGPROBE.COM](sdk/argprobe.s) | With TEST, checks exact fit, short buffers, invalid addresses and missing argument handling from ca65. |
+| DEMO.BAT | Runs the twelve noninteractive programs, displays exit codes and resumes after EXIT. |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
 Use the full filename. Both implicit execution and explicit `RUN` work
@@ -50,6 +56,19 @@ shell help and the C64 `/A address` form is rejected for COM programs.
 Ordinary output redirection for native commands is still disabled.
 
 ### If a program does not start
+
+If `CD \USB1` reports “Subdirectories not supported” on a C64 Ultimate,
+check the CRT before investigating the disk. MCS-DOS sets the EasyFlash
+subtype at file offset `$1A` to 1 to keep the Command Interface available.
+VICE 3.10 EasyFlash write-back resets this byte to 0. On firmware 1.1.0
+this can hide the interface even when the settings still show Enabled.
+The shell then cannot identify SoftIEC or probe its legacy protocol.
+
+Use the original build for hardware. Compare it with `SHA256SUMS.txt`
+before copying. Run VICE with `+easyflashcrtwrite` to disable write-back,
+or use a separate writable copy if you need to save cartridge changes.
+For an already running session, reapply Enabled and run `SYSINFO`.
+This restored legacy drive 11 and access to `\USB1\UTILS` without a reset.
 
 | Message | Meaning and remedy |
 |---|---|
@@ -88,7 +107,7 @@ software stack and minimum heap required by your runtime.
 
 ### Writing a C program with Oscar64
 
-The Phase 3 target is native C with Oscar64 1.32.273.0. Include
+The tested compiler is Oscar64 1.32.273.0. Include
 [mcsdos.h](sdk/oscar64/mcsdos.h) and define `int main(void)`. The SDK
 supplies the startup and links the wrappers used by your program.
 
@@ -121,16 +140,42 @@ also contains the binary, map and assembly listing for inspection.
 | Wrapper | Return value or effect |
 |---|---|
 | `mcs_getversion()` | Shell version as a 16-bit word, currently $0203 |
-| `mcs_getapi()` | API version as a 16-bit word, currently $0100 |
+| `mcs_getapi()` | API version as a 16-bit word, currently $0101 |
+| `mcs_getargc()` | Argument count including the program name |
+| `mcs_getarg(index, buffer, capacity)` | Copy one argument. Supply 128 bytes for any index. |
+| `mcs_getenv(name, buffer, capacity)` | Copy a stored environment value. Supply 33 bytes for any value. |
+| `mcs_getdrive()` | Numeric logical drive, including a SUBST alias |
+| `mcs_getcwd(buffer, capacity)` | Logical path from the root, up to 129 bytes including NUL |
+| `mcs_abortcheck()` | Nonzero after RUN/STOP |
 | `mcs_getmem()` | 16-bit exclusive limit address, not a byte count |
 | `mcs_getcmdline(char *buffer)` | Zero on success, otherwise a DOS error. Supply 128 writable bytes. |
 | `mcs_write(const char *text)` | Zero on success, otherwise a DOS error. Output uses the shell's PETSCII text path. |
 | `mcs_exit(unsigned char status)` | Ends the application even from a nested function. |
 
-Use the raw tail until parsed arguments are available. The compiler's
+The three string queries return zero on success or an error code. Pass
+the actual capacity in bytes, including space for NUL. The compiler's
 `-psci` option maps string literals to PETSCII. The wrappers do not redirect
 standard C streams. Use `mcs_write` for DOS output. Return from main or use
 `mcs_exit`. The stock C64 exit and abort paths assume a different startup.
+
+This example prints each argument on its own line. Starting at 1 skips
+the program name. Cancellation returns 3 to the calling batch.
+
+```c
+#include <mcsdos.h>
+
+int main(void)
+{
+    char arg[128];
+    unsigned char count = mcs_getargc();
+    for (unsigned char i = 1; i < count; ++i) {
+        if (mcs_abortcheck()) return 3;
+        if (mcs_getarg(i, arg, sizeof(arg))) return 1;
+        if (mcs_write(arg) || mcs_write("\n")) return 1;
+    }
+    return 0;
+}
+```
 
 #### Stack, heap and automatic sizing
 
@@ -214,7 +259,10 @@ little-endian. The loader removes the two-byte CBM prefix. The following
 | $12 | $8010 | variable | Code and initialized data |
 
 The only accepted API requirements today are 0.0 (service-free Phase 1
-programs such as STATUS) and 1.0. Format, shell and service versions are
+programs such as STATUS), 1.0 and 1.1. The Oscar64 builder selects 1.1
+when the linker retains a new wrapper. In ca65 use `native start, 0, 1`
+to require 1.1. Omitting the third operand requests 1.0. Handwritten
+gateway calls must declare their own minimum. Format, shell and service versions are
 independent. The intended compatibility rule for future APIs is the same
 major version with a supported minimum minor version.
 
@@ -253,7 +301,7 @@ device state, and close only channels you own. The shell maintains open
 channels of its own. Avoid CLALL. Applications can use KERNAL services
 directly but must respect the shell's memory and channel ownership.
 
-## API 1.0
+## API 1.1
 
 Load A with the service number and call `JSR $09FC`. For pointers and words,
 X is low and Y high. For versions, X is major and Y minor in binary.
@@ -265,13 +313,46 @@ other flags and unspecified registers as volatile.
 |---|---|---|---|
 | $00 | EXIT | X = status | Does not return. Discards application stack frames. |
 | $01 | GETVERSION | — | X/Y = shell version, currently 2 and 3 |
-| $02 | GETAPI | — | X/Y = API version, currently 1 and 0 |
+| $02 | GETAPI | — | X/Y = API version, currently 1 and 1 |
 | $03 | GETCMDLINE | X/Y = destination | Copies the expanded command tail, terminated by zero |
+| $04 | GETARGC | — | X = argument count including the program |
+| $05 | GETARG | X/Y = request | Copy argument by zero-based index |
 | $06 | GETMEM | — | X/Y = exclusive limit, identical to the entry value |
+| $07 | ABORTCHECK | — | X = cancellation flag |
 | $11 | WRITE | X/Y = source | Writes a zero-terminated PETSCII string through shell standard output |
+| $20 | GETENV | X/Y = request | Copy a stored variable by name |
+| $23 | GETDRIVE | — | X = logical device number, Y = DOS drive-letter mode flag |
+| $24 | GETCWD | X/Y = request | Copy the current logical directory without a drive prefix |
+
+### String requests added in 1.1
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 2 | Destination address, low byte first |
+| 2 | 1 | Writable capacity including NUL, 1–255 |
+| 3 | 0, 1 or 2 | GETCWD ends before this field. GETARG adds a byte index. GETENV adds a little-endian pointer to a NUL-terminated name. |
+
+On success X/Y returns the string length excluding NUL. The request,
+the entire declared destination and any name must fit below the exclusive
+limit in application memory. A failed query leaves the destination intact.
+GETENV may use the same buffer for name and value.
+
+GETARG uses the shell tokens. Argument zero is the invoked spelling,
+including any path and excluding RUN. Quotes are removed, empty quoted
+arguments survive and adjacent unquoted switches split. GETENV looks up
+case-insensitive SET names of 1–8 characters. Computed substitutions like
+%CD% are separate. GETCWD returns a leading backslash and the stored
+logical path relative to the SUBST root. The stored spelling can differ
+from the uppercase prompt. Partition components keep their
+canonical @number form to avoid disk access during a query.
+
+ABORTCHECK removes a queued RUN/STOP, preserves other typeahead and
+latches cancellation for the command. The application decides when to
+exit and what status to return. A batch retains its normal stop prompt.
 
 **Errors** — $01 means an invalid pointer, insufficient space before the
-limit or a missing terminator. $FF means an unknown service. Both string
+limit or a missing terminator. $02 means a missing argument or invalid
+or absent environment name. $FF means an unknown service. String
 operations validate the complete range before copying or printing.
 Validation covers the application allocation, not individual objects
 inside it. Choose a destination with at least 128 bytes for GETCMDLINE.
@@ -299,13 +380,13 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    then reserves the entire prefix as MEMORY_NATIVE. It reads only the
    declared body and probes for one excess byte. Both short and long images
    release the reservation. The input channel closes before execution.
-3. [native_enter](src/fileutil.c) runs in resident RAM. It hides the
+3. [native_enter](src/native.c) runs in resident RAM. It hides the
    cartridge, saves flags, records the hardware stack pointer, installs a
    service vector and saves the shell's zero page before calling $8000.
 4. The [fixed gateway](src/memory.h) at $09FC is a JMP indirect through
    $C390. Only the public address is stable. EXIT resets the stack pointer
    and joins the RTS cleanup path. Other calls save the application's
-   registers and zero page, restore shell zero page and select bank 6.
+   registers and zero page, restore shell zero page and select bank 33.
    The dispatcher runs with RAM at $8000 and cartridge ROM at $A000.
    The bridge hides the cartridge and restores application zero page before
    returning status and results. The original shell snapshot survives
@@ -324,13 +405,15 @@ these live bytes, including any nested file or console helpers they call.
 | $C392 | Saved hardware SP |
 | $C393–$C395 | Service number or status, X and Y |
 | $C396–$C397 | Command tail pointer |
+| $C398 | First application token in the shell argument list |
 | $C3A2–$C42F | Application $02–$8F |
 
 The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-linked Phase 2 build leaves 82 bytes below $8000 and 1,206 bytes in bank 6.
+linked Phase 4A build leaves 82 bytes below $8000 and 1,527 bytes in bank 6.
+The new services bank uses 821 bytes and has 7,371 free.
 Recheck the generated report after every change to resident code.
 
 The filesystem bridge can temporarily hide RAM at $8000 with cartridge
@@ -349,13 +432,14 @@ node scripts/build-easyflash.js
 node tests/run.js unit image
 node tests/native-session.js
 node tests/native-c.js
+node tests/native-context.js
 node tests/nibbles.js
 node tests/nibbles.js --ntsc
 node tests/native-examples.js --publish
 ```
 
 The example test uses [sdk/examples.js](sdk/examples.js) to assemble the
-seven assembly examples, compile four C programs, generate the PETSCII
+eight assembly examples, compile five C programs, generate the PETSCII
 batch and create a fresh candidate disk in
 `build/native-examples`. It boots a disposable copy of the development
 cartridge in VICE and attaches that disk. Only a passing run with
@@ -370,10 +454,11 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 | Phase 1 | STATUS returned 42. Loader tests covered disk and cartridge, BSS clearing, invalid files, exact fit, a live batch surviving insufficient memory, and cleanup. |
 | Phase 2 | All 77 unit suites and the linked image suite passed. On VICE, VER and VERSIONS reported 2.3. All seven disk programs ran. The quoted tail retained two interior spaces. PROBE returned zero. Nested EXIT returned 37 and DEMO continued. LIMIT showed $9FE7 before the demo, $9F0A inside and $9FE7 afterwards. |
 | Phase 3 | VICE ran ten examples. CHELLO returned 23. CRC16 returned FFFF for an empty tail and 29B1 for 123456789. CTEST returned zero at the prompt and 73 via nested EXIT in DEMO. LIMIT showed $9EAB inside the expanded demo and $9FE7 after it. |
+| Phase 4A | SYSSTAT and ARGPROBE exercised API 1.1 at the prompt and in DEMO.BAT. LIMIT showed $9E8D in the batch and $9FE7 after it. The 1581 test covered an executable outside the current directory, a SUBST root in DOS drive mode and a queued RUN/STOP between the letters of VER. The loader rejected requirements 0.1, 1.2 and 2.0. |
 | Nibbles | VICE exercised WASD, pause, reversal prevention, a 45-point first level, loss of five lives, replay and return to DOS. Every empty cell was reachable from the start on all ten full-character layouts. Eight steps at skill 80 took 36 jiffies on NTSC. The monitor positioned pickups for progression tests and drove CIA1 port A for joystick tests. The font and display settings matched their pre-launch values on return. |
 
 [The boundary test](tests/native-c.js) runs CTEST under a padded batch.
-With Oscar64 1.32.273.0 its 2,103-byte image used 265 bytes of BSS and
+With Oscar64 1.32.273.0 its 2,099-byte image used 269 bytes of BSS and
 padding, a 256-byte heap, 152 bytes of fixed frames and padding, and a
 256-byte minimum software stack. With exactly 3,032 bytes available,
 initialized data, BSS clearing, 32-bit arithmetic, four recursive frames,
@@ -381,25 +466,32 @@ nested DOS calls, heap exhaustion and reuse all passed. With 3,031 bytes availab
 loader returned ERRORLEVEL 1 and the batch continued. Repeating the
 exact-fit case passed. The test derives the boundary from each new build.
 
-These are emulator results. The in-batch limit changes as the script changes.
+The developer also confirmed native launch and gameplay with NIBBLES.COM
+on a physical C64 Ultimate running firmware 1.1.0, using the restored
+2.3 cartridge. The automated checks above ran in VICE.
+The in-batch limit changes as the script changes.
 The C runtime tests cover the supported Oscar64 configuration in VICE.
 Test a new compiler version against the linked layout and examples before
 relying on it.
 
 ## Roadmap and open decisions
 
-The following items describe future work. **Only the six services above
-are callable today.** Proposed numbers below may change before release.
+### Remaining phase 4 work
 
-### Phase 4 — Shell integration
+* **4B** — Separate standard output from console messages. Support
+  safe output redirection, including failures during final flush.
+* **4C** — Add extensionless lookup once explicit launches and redirection
+  share the same resolution and validation rules.
+
+Defer resident extensions and conversion of built-in commands. The table
+below also includes longer-term ideas beyond this milestone.
 
 Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications.
 
 | Range | Proposed additions |
 |---|---|
-| $00–$0F | GETARGC ($04), GETARG ($05), ABORTCHECK ($07) |
 | $10–$1F | PUTCHAR, WRITEBUF, NEWLINE, direct CONWRITE, GETKEY, READLINE, ISREDIRECTED |
-| $20–$2F | GETENV, SETENV, GETCONFIG, GETDRIVE, GETCWD, RESOLVEPATH, GETDATETIME, GETCOUNTRY |
+| $20–$2F | SETENV, GETCONFIG, RESOLVEPATH, GETDATETIME, GETCOUNTRY |
 | $30–$3F | Memory and resident program management |
 | $40–$4F | File handles, directory search and backend-independent I/O |
 | $50–$5F | CHAIN and possibly EXEC |
@@ -410,6 +502,32 @@ Keep the KERNAL available for ordinary I/O. DOS services should add shell
 semantics such as logical drives, SUBST, current paths and cartridge access.
 Copy results to caller-owned buffers rather than exposing internal structures.
 Define logical file ownership before supporting concurrent shell and app I/O.
+
+### File access proposal for a later phase
+
+Phase 4 should define which KERNAL logical files and secondary addresses
+are available during a native call, including calls with redirected output.
+The shell keeps status channels on logical files 14 and 15. Closing a
+1541 command channel can also close its data files. Avoid CLALL and leave
+shell-owned channels alone. Audit storage routines that reuse command
+scratch before calling them from a service with a live native frame.
+
+Start with a utility that reads a named file and sends its result to
+standard output, for example a file checksum. Let DOS resolve the path
+against the caller's logical drive, current directory and SUBST mappings,
+including cartridge files. A resolved string alone cannot provide access
+to the cartridge filesystem.
+
+Consider FOPEN, FREAD, FWRITE and FCLOSE with opaque handles,
+caller-owned buffers and explicit byte counts. Keep the existing WRITE
+string service compatible. Start with one sequential reader alongside
+standard output. Add a writer once channel and device conflicts are
+handled. Preserve binary data, distinguish EOF from a failed read, report
+short writes and final close errors, and release application handles on
+both RTS and EXIT. Test with redirected output on the same drive and on
+another drive. Reject unsupported combinations before modifying files.
+
+### Redirection and lookup
 
 WRITE already calls `outs`. Before allowing `>` and `>>`, update the
 [redirection checks](src/edit.c) to distinguish native launches, validate

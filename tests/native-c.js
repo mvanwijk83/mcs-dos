@@ -14,6 +14,17 @@ assert.equal(bytes.readUInt16LE(15),app.fixedEnd-0x8000+app.stack);
 assert.equal(app.heap,256);
 assert(app.frames >= 128);
 const small = build('sdk/chello.c',{out});
+// Each wrapper must work as the only service linked. A larger application
+// can mask a truncated final helper or a missing minimum API declaration.
+for (const call of ['getarg(0, b, 129)', 'getcwd(b, 129)', 'getenv("x", b, 129)',
+                    'getargc()', 'getdrive()', 'abortcheck()', 'getcmdline(b)']) {
+    const name = call.split('(')[0], source = out+'/'+name+'.c';
+    fs.writeFileSync(source,'#include <mcsdos.h>\nstatic char b[129];\n'+
+        'int main(void) { return mcs_'+call+'; }\n');
+    const binary = fs.readFileSync(build(source,{out}).file);
+    assert.equal(binary[11],name==='getcmdline'?0:1,call);
+    assert(binary.subarray(18).includes(Buffer.from([0x20,0xfc,0x09])),call);
+}
 const custom = build('sdk/chello.c',{out:out+'/custom',heap:128,stack:512});
 assert.equal(custom.minimum,small.minimum+128+256);
 assert.throws(() => build('sdk/ctest.c',{out:out+'/reject',heap:0}), /require a heap/);
@@ -21,7 +32,8 @@ assert.throws(() => build('sdk/ctest.c',{out:out+'/reject',stack:8192}), /maximu
 
 require('./shell')('native-c-boundary', async ({disk,command,enter}) => {
     await command('detach 8');
-    const args = ['-attach',disk,'-write',app.file,'ctest.com,p'];
+    const args = ['-attach',disk,'-write',app.file,'ctest.com,p',
+        '-write',out+'/getcwd.com','getcwd.com,p','-write',out+'/getarg.com','getarg.com,p'];
     const body = '@echo off\rctest.com\recho CODE=%ERRORLEVEL%\recho BATCH-INTACT\rexit /b 0\r';
     const padding = 8192 - 25 - app.minimum - 31 - body.length;
     for (const [name,n] of [['fit',padding],['short',padding+1]]) {
@@ -31,6 +43,13 @@ require('./shell')('native-c-boundary', async ({disk,command,enter}) => {
     }
     execFileSync(tool('vice','c1541'),args,{windowsHide:true,stdio:'pipe'});
     await command(`attach "${disk}" 8`);
+    for (const name of ['getcwd','getarg']) {
+        await enter('cls');
+        await enter(name+'.com');
+        const status = await enter('echo MINIMAL=%ERRORLEVEL%');
+        assert(status.includes('MINIMAL=0'),status);
+    }
+    console.log('PASS standalone C wrappers and minimum API declarations');
     for (const name of ['fit','short','fit']) {
         await enter('cls');
         const text = await enter(name+'.bat');

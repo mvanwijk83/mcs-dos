@@ -19,7 +19,7 @@ static __noinline unsigned char recurse(unsigned char depth, unsigned int parent
         unsigned char result = recurse(depth - 1, sp);
         if (result) return result;
     } else {
-        if (mcs_getapi() != 0x0100 || mcs_getversion() != 0x0203) return 7;
+        if ((mcs_getapi() >> 8) != 1 || mcs_getversion() != 0x0203) return 7;
         if (mcs_write("Nested calls OK\n")) return 8;
     }
     if (STACK_POINTER != sp || mcs_getmem() != limit) return 9;

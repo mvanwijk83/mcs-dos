@@ -441,141 +441,7 @@ __noinline void bank_findcmd(void)
         print(SYSOUT_FIND_COUNT, decimal(total));
 }
 
-/* Native frame in idle command scratch. Bytes 2..143 are the suspended
- * shell's ZP, 144..145 the API vector, 146 the entry SP, 147..149 A/X/Y,
- * 150..151 the tail pointer and 162..303 the application's saved ZP. */
-#define NATIVE_LIMIT (*(unsigned int *)workspace)
-#define NATIVE_A workspace[147]
-#define NATIVE_X workspace[148]
-#define NATIVE_Y workspace[149]
-#define NATIVE_XY (*(unsigned int *)(workspace + 148))
-#define NATIVE_TAIL (*(char **)(workspace + 150))
-
-/* Bank 6 sees the entire program. Never pass an unchecked pointer to outs
- * or allow a command-tail copy to cross the allocation descriptor. */
-static __noinline void native_dispatch(void)
-{
-    unsigned char service = NATIVE_A;
-    unsigned int address = NATIVE_XY, length;
-    char *p;
-    NATIVE_A = 0;
-    switch (service) {
-    case 1: /* GETVERSION */
-        NATIVE_X = atoi(VERSION);
-        NATIVE_Y = atoi(strchr(VERSION, '.') + 1);
-        break;
-    case 2: /* GETAPI */
-        NATIVE_X = 1;
-        NATIVE_Y = 0;
-        break;
-    case 6: /* GETMEM */
-        NATIVE_XY = NATIVE_LIMIT;
-        break;
-    case 3: /* GETCMDLINE */
-    case 0x11: /* WRITE */
-        if (address < WORKSPACE_START || address >= NATIVE_LIMIT) {
-            NATIVE_A = 1;
-            break;
-        }
-        if (service == 3) {
-            length = strlen(NATIVE_TAIL) + 1;
-            if (length > NATIVE_LIMIT - address) NATIVE_A = 1;
-            else memcpy((void *)address, NATIVE_TAIL, length);
-        } else {
-            p = (char *)address;
-            while ((unsigned int)p < NATIVE_LIMIT && *p) ++p;
-            if ((unsigned int)p == NATIVE_LIMIT) NATIVE_A = 1;
-            else outs((char *)address);
-        }
-        break;
-    default:
-        NATIVE_A = 0xff;
-    }
-}
-
-/* Keep the original shell ZP snapshot intact across repeated API calls.
- * The application sees no ROML or ROMH. Only the resident bridge changes
- * mappings. EXIT abandons all application frames, including its API JSR. */
-#pragma code(code)
-#pragma optimize(push)
-#pragma optimize(noasm)
-static __noinline void native_enter(unsigned int limit)
-{
-    NATIVE_LIMIT = limit;
-    bank_leave(BANK_NONE);
-    __asm {
-        php
-        tsx
-        stx workspace+146
-        lda #<service
-        sta workspace+144
-        lda #>service
-        sta workspace+145
-        ldx #2
-    save_native_zp:
-        lda 0,x
-        sta workspace,x
-        inx
-        cpx #0x90
-        bne save_native_zp
-        ldx workspace
-        ldy workspace+1
-        lda #0
-        jsr 0x8000
-        jmp finish
-    service:
-        cmp #0
-        bne dispatch
-        txa
-        ldx workspace+146
-        txs
-        jmp finish
-    dispatch:
-        cld
-        sta workspace+147
-        stx workspace+148
-        sty workspace+149
-        ldx #2
-    save_app:
-        lda 0,x
-        sta workspace+160,x
-        lda workspace,x
-        sta 0,x
-        inx
-        cpx #0x90
-        bne save_app
-        lda #BANK_FILEUTIL
-        jsr bank_leave
-        jsr native_dispatch
-        lda #BANK_NONE
-        jsr bank_leave
-        ldx #2
-    restore_app:
-        lda workspace+160,x
-        sta 0,x
-        inx
-        cpx #0x90
-        bne restore_app
-        ldx workspace+148
-        ldy workspace+149
-        lda workspace+147
-        cmp #1
-        rts
-    finish:
-        sta errorlevel
-        ldx #2
-    restore_native_zp:
-        lda workspace,x
-        sta 0,x
-        inx
-        cpx #0x90
-        bne restore_native_zp
-        plp
-    }
-    bank_leave(BANK_FILEUTIL);
-}
-#pragma optimize(pop)
-#pragma code(fileutil_code)
+#include "native.h"
 
 static void native_run(char *command, unsigned char implicit)
 {
@@ -601,7 +467,7 @@ static void native_run(char *command, unsigned char implicit)
         return;
     }
     /* 0.0 is the original service-free format. 1.0 is the first API. */
-    if (header[9] != 1 || header[10] > 1 || header[11] || header[12] || header[17]) {
+    if (header[9] != 1 || header[10] > 1 || header[11] > (header[10] ? NATIVE_MINOR : 0) || header[12] || header[17]) {
         channel_close(2);
         error(SYSOUT_COM_VERSION);
         return;
@@ -648,6 +514,7 @@ static void native_run(char *command, unsigned char implicit)
     }
     while (*command == ' ') ++command;
     NATIVE_TAIL = command;
+    NATIVE_FIRST = implicit ? 0 : 1;
     native_enter((unsigned int)block);
     memory_release(block);
 }

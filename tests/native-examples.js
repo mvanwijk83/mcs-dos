@@ -1,6 +1,7 @@
 const fs = require('fs'), assert = require('assert/strict');
 const disk = require('../sdk/examples');
-require('./shell')('native-examples', async ({command,enter}) => {
+require('./shell')('native-examples', async session => {
+    const {command,enter} = session;
     await command('detach 8');
     await command(`attach "${disk}" 8`);
     async function check(cmd,...expected) {
@@ -28,6 +29,8 @@ require('./shell')('native-examples', async ({command,enter}) => {
         'C runtime passed','CEXIT=73','DEMO-DONE');
     const limit = demo.match(/Exclusive limit \$([0-9A-F]{4})/);
     assert(limit && parseInt(limit[1],16) < 0x9fe7,demo);
+    await check('limit.com','Exclusive limit $9FE7');
+    await require('./nibbles')(session,false);
     await check('limit.com','Exclusive limit $9FE7');
 }).then(() => {
     if (process.argv.includes('--publish')) {

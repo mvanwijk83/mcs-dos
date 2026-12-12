@@ -26,6 +26,8 @@ for (const name of ['chello','crc16','ctest']) {
     const {file} = buildC('sdk/' + name + '.c',{out});
     args.push('-write',file,name + '.com,p');
 }
+// Interactive programs live on the disk but do not interrupt DEMO.BAT.
+args.push('-write',require('../apps/nibbles64/build'),'nibbles.com,p');
 fs.writeFileSync(out + '/demo.bat',petscii([
     '@echo off','status.com','echo STATUS=%ERRORLEVEL%','hello.com','versions.com',
     'tail.com "two words" /X','limit.com','probe.com TEST','echo PROBE=%ERRORLEVEL%',

@@ -42,8 +42,9 @@ Expect 42.
 
 ## Example disk
 
-To build all ten programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all eleven programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to
-`dev/native.d64`. The ABI remains provisional until release.
+`dev/native.d64`. Run [NIBBLES.COM](../apps/nibbles64/README.md) separately
+from the batch tour. The ABI remains provisional until release.

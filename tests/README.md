@@ -25,6 +25,16 @@ Run `node tests/native-c.js` with Oscar64 and VICE to check automatic C
 memory sizing, stack and heap overrides, exact-fit execution, rejection
 with one byte too little, and recovery under a live batch.
 
+The disk test also starts NIBBLES.COM, pauses it and checks the restored
+display and memory limit on exit. For game-specific coverage run
+`node tests/nibbles.js` or `node tests/nibbles.js --ntsc`. These tests use
+the release game binary. VICE breakpoints let the test place the next
+digit in front of Sammy, check growth and flood-fill each layout from
+the starting position to verify pickup reachability, sample SID registers
+and simulate active-low joystick input on CIA1. Screenshots are written to
+`build/nibbles64`. Run the disk tests sequentially because they rebuild
+and attach the same candidate D64.
+
 The home directories contain `bin`. Executables can alternatively be on `PATH`.
 Hardware tests also read VICE's bundled `C64` and `DRIVES` ROM directories. These
 are found beside `bin`, or under `VICE_DATA_HOME` for a separate data installation.

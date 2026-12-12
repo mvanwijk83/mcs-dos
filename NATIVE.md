@@ -24,6 +24,7 @@ RUN TAIL.COM "two words" /X
 STATUS.COM
 ECHO %ERRORLEVEL%
 DEMO.BAT
+NIBBLES.COM
 ```
 
 | File | What to look for |
@@ -38,7 +39,8 @@ DEMO.BAT
 | [CHELLO.COM](sdk/chello.c) | Prints a greeting from C and returns 23 from main. |
 | [CRC16.COM](sdk/crc16.c) | Computes CRC-16/CCITT-FALSE over the PETSCII tail. Try `CRC16.COM 123456789` for `CRC16=29B1`. |
 | [CTEST.COM](sdk/ctest.c) | Exercises the C runtime. Returns zero on success, or 73 via nested EXIT with the lowercase argument `exit`. |
-| DEMO.BAT | Runs all ten examples, displays exit codes and resumes after EXIT. |
+| DEMO.BAT | Runs the ten noninteractive programs, displays exit codes and resumes after EXIT. |
+| [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
 Use the full filename. Both implicit execution and explicit `RUN` work
 with a drive prefix or quoted filename. Built-in commands retain precedence.
@@ -176,6 +178,20 @@ frames. The actual downward-growing stack starts at the runtime limit.
 Neither compiler analysis nor the loader guarantees that recursive calls
 fit the reserved stack. Budget for worst-case recursion and test with
 less free memory. The hardware return stack on page one is also finite.
+
+### Full-screen C example
+
+[Nibbles](apps/nibbles64/nibbles.c) exercises a real-time application
+using the existing display, KERNAL keyboard input, joystick port 2 and
+SID. It calls only EXIT. With Oscar64 1.32.273.0 the image occupies
+5,060 bytes. BSS and alignment add 1,796 bytes, compiler frames and
+padding 56, and minimum stack 256. The resulting 7,168-byte minimum
+leaves 999 bytes at an otherwise empty prompt. Each step moves one
+8×8 character across the 38×22 interior. The game uses standard text
+mode and per-cell color RAM for walls, digits and Sammy.
+This illustrates why a larger game can fit at the prompt yet fail to
+launch inside a large batch. See the [port notes](apps/nibbles64/README.md)
+for details on preserving shell resources.
 
 ### File layout
 
@@ -333,11 +349,13 @@ node scripts/build-easyflash.js
 node tests/run.js unit image
 node tests/native-session.js
 node tests/native-c.js
+node tests/nibbles.js
+node tests/nibbles.js --ntsc
 node tests/native-examples.js --publish
 ```
 
 The example test uses [sdk/examples.js](sdk/examples.js) to assemble the
-seven assembly examples, compile three C programs, generate the PETSCII
+seven assembly examples, compile four C programs, generate the PETSCII
 batch and create a fresh candidate disk in
 `build/native-examples`. It boots a disposable copy of the development
 cartridge in VICE and attaches that disk. Only a passing run with
@@ -352,6 +370,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 | Phase 1 | STATUS returned 42. Loader tests covered disk and cartridge, BSS clearing, invalid files, exact fit, a live batch surviving insufficient memory, and cleanup. |
 | Phase 2 | All 77 unit suites and the linked image suite passed. On VICE, VER and VERSIONS reported 2.3. All seven disk programs ran. The quoted tail retained two interior spaces. PROBE returned zero. Nested EXIT returned 37 and DEMO continued. LIMIT showed $9FE7 before the demo, $9F0A inside and $9FE7 afterwards. |
 | Phase 3 | VICE ran ten examples. CHELLO returned 23. CRC16 returned FFFF for an empty tail and 29B1 for 123456789. CTEST returned zero at the prompt and 73 via nested EXIT in DEMO. LIMIT showed $9EAB inside the expanded demo and $9FE7 after it. |
+| Nibbles | VICE exercised WASD, pause, reversal prevention, a 45-point first level, loss of five lives, replay and return to DOS. Every empty cell was reachable from the start on all ten full-character layouts. Eight steps at skill 80 took 36 jiffies on NTSC. The monitor positioned pickups for progression tests and drove CIA1 port A for joystick tests. The font and display settings matched their pre-launch values on return. |
 
 [The boundary test](tests/native-c.js) runs CTEST under a padded batch.
 With Oscar64 1.32.273.0 its 2,103-byte image used 265 bytes of BSS and

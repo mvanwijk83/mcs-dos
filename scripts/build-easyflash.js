@@ -93,6 +93,8 @@ const commandBanks=['edit','fileutil','filemgmt','disk','boot','storage','nav','
  return {name,bank:i>=5?i+7:i+5,used,free:8192-used};
 });
 const prg=fs.readFileSync(`${out}/shell.prg`),payload=prg.subarray(2);
+if(workspaceStart!==0x8000 || !payload.subarray(0x9fc-0x801,0xa00-0x801).equals(Buffer.from([0xa9,0xff,0x38,0x60])))
+ throw Error('Native entry or API gateway changed');
 const entry=Number(prg.subarray(6,32).toString('latin1').match(/\x9e(\d+)\x00/)[1]);
 if(prg.readUInt16LE(0)!==0x0801||payload.length>3*16384) throw Error('Shell payload overlaps driver bank');
 binary('loader','src/easyflash/loader.c',[`-dPAYLOAD_PAGES=${Math.ceil(payload.length/256)}`,`-dPAYLOAD_ENTRY=${entry}`,`-dBRIDGE_LENGTH=${bridge.length}`]);

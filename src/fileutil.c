@@ -441,6 +441,102 @@ __noinline void bank_findcmd(void)
         print(SYSOUT_FIND_COUNT, decimal(total));
 }
 
+/* Switch out ROM from resident code. Borrow idle command scratch for the
+ * entry limit and compiler registers until the application returns. */
+#pragma code(code)
+static __noinline void native_enter(unsigned int limit)
+{
+    *(unsigned int *)workspace = limit;
+    bank_leave(BANK_NONE);
+    __asm {
+        php
+        ldx #2
+    save_native_zp:
+        lda 0,x
+        sta workspace,x
+        inx
+        cpx #0x90
+        bne save_native_zp
+        ldx workspace
+        ldy workspace+1
+        lda #0
+        jsr 0x8000
+        sta errorlevel
+        ldx #2
+    restore_native_zp:
+        lda workspace,x
+        sta 0,x
+        inx
+        cpx #0x90
+        bne restore_native_zp
+        plp
+    }
+    bank_leave(BANK_FILEUTIL);
+}
+#pragma code(fileutil_code)
+
+static void native_run(void)
+{
+    unsigned char header[18], *base = (unsigned char *)WORKSPACE_START;
+    unsigned int entry, image, minimum, limit, capacity;
+    MemoryBlock *block;
+    int n, extra;
+    n = findfile(&p1);
+    if (n < 0) {
+        if (n == -1) error(SYSOUT_FILE_NOT_FOUND);
+        return;
+    }
+    if (directory_entries[n].type != CBM_T_PRG) {
+        error(SYSOUT_BAD_COM);
+        return;
+    }
+    if (!openreadtype(&p1, 2, CBM_T_PRG)) return;
+    if (readio(2, header, sizeof(header)) != sizeof(header) ||
+        *(unsigned int *)header != WORKSPACE_START || header[2] != 0x4c ||
+        header[5] != 0x4d || header[6] != 0x43 || header[7] != 0x53 || header[8] != 0x44) {
+        channel_close(2);
+        error(SYSOUT_BAD_COM);
+        return;
+    }
+    /* Until API 1.0 is implemented, accept only programs requiring no services. */
+    if (header[9] != 1 || header[10] || header[11] || header[12] || header[17]) {
+        channel_close(2);
+        error(SYSOUT_COM_VERSION);
+        return;
+    }
+    entry = *(unsigned int *)(header + 3);
+    image = *(unsigned int *)(header + 13);
+    minimum = *(unsigned int *)(header + 15);
+    if (image <= 16 || minimum < image || entry < WORKSPACE_START + 16 ||
+        entry - WORKSPACE_START >= image) {
+        channel_close(2);
+        error(SYSOUT_BAD_COM);
+        return;
+    }
+    /* Only the gap below the first owner is usable. Never evict or move it. */
+    limit = memory_blocks ? memory_start(memory_blocks) : WORKSPACE_END;
+    if (limit <= WORKSPACE_START + sizeof(MemoryBlock) ||
+        (capacity = limit - WORKSPACE_START - sizeof(MemoryBlock)) < minimum ||
+        !(block = memory_alloc(capacity, p1.name, MEMORY_NATIVE))) {
+        channel_close(2);
+        error(SYSOUT_OUT_OF_MEMORY);
+        return;
+    }
+    memcpy(base, header + 2, 16);
+    n = readio(2, base + 16, image - 16);
+    extra = readio(2, io, 1);
+    channel_close(2);
+    if (n != image - 16 || extra) {
+        memory_release(block);
+        error(SYSOUT_BAD_COM);
+        return;
+    }
+    block->bytes = image;
+    memset(base + image, 0, minimum - image);
+    native_enter((unsigned int)block);
+    memory_release(block);
+}
+
 /* Validate explicit RUN or an implicit PRG/batch name, then reuse the existing launch path.
  *
  * implicit: Nonzero selects a filename-only command after built-in lookup fails. */
@@ -464,6 +560,14 @@ __noinline void bank_runcmd(unsigned char implicit)
             return;
         }
         if (runbatch()) batch_parameters(implicit);
+        return;
+    }
+    if (n >= 4 && !stricmp(p1.name + n - 4, ".COM")) {
+        if (argc != (implicit ? 1 : 2)) {
+            error(SYSOUT_SYNTAX_RUN);
+            return;
+        }
+        native_run();
         return;
     }
     if ((implicit && argc != 1) || (!implicit && argc != 2 && argc != 4)) {

@@ -342,5 +342,7 @@
 #define SYSOUT_KEY_FULL "KEY: buffer is full."
 
 #define SYSOUT_OUT_OF_MEMORY "Out of memory"
+#define SYSOUT_BAD_COM "Invalid COM executable"
+#define SYSOUT_COM_VERSION "Unsupported COM version"
 
 #define SYSOUT_CALL_STATE "Call state"

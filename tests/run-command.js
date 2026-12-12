@@ -68,7 +68,8 @@ static int commandid(const char *s) {return !stricmp(s,"CLS")?2:!stricmp(s,"RUN"
 #define tapecopycmd() ((void)0)
 #define attribcmd() ((void)0)
 #define bootsplash(n) ((void)0)
-static int launched, saved, batches, cleared, probes, fault;
+static int launched, saved, batches, cleared, probes, fault, native;
+static void native_run(void) {++native;}
 static char launchname[17];
 static unsigned char launchabsolute,launchlength,launchdevice;
 static unsigned int launchaddress;
@@ -89,7 +90,7 @@ static void launch(void) {++launched;}
 ${functions('tokenize','runcmd','executecommand')}
 
 static void run(const char *s) {
-    strcpy(line,s);output[0]=0;launched=saved=batches=cleared=probes=fault=parameters=0;
+    strcpy(line,s);output[0]=0;launched=saved=batches=cleared=probes=fault=parameters=native=0;
     cachevalid=1;launchabsolute=1;launchname[0]=0;
     executecommand(line);
 }
@@ -142,6 +143,12 @@ int main(void) {
     if(batches!=1 || parameters!=1 || output[0])return 23;
     batchfail=1;run("test.bat");
     if(batches!=1 || parameters)return 24;
+    run("8:test.com");
+    if(native!=1 || saved || launched)return 25;
+    run("RUN TEST.COM");
+    if(native!=1 || saved || launched)return 26;
+    run("RUN test.com /A 8192");
+    if(native || saved || launched || !output[0])return 27;
     return 0;
 }
 `;

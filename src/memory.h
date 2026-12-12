@@ -45,7 +45,13 @@ void working_clear(unsigned char dev);
 /* The bridge copy is at most 255 bytes from $0880; reserve its unused tail
  * explicitly for the directory lock bitmap and small formatting buffers. */
 #pragma section(dir_cache, 0, , , bss)
-#pragma region(dir_cache, 0x0980, 0x0a00, , , {dir_cache})
+#pragma region(dir_cache, 0x0980, 0x09fc, , , {dir_cache})
+#pragma section(native_api, 0)
+#pragma region(native_api, 0x09fc, 0x0a00, , , {native_api})
+#pragma data(native_api)
+/* JSR $09FC. Replace with JMP dispatcher when services are available. */
+__export const unsigned char native_api_stub[] = {0xa9, 0xff, 0x38, 0x60};
+#pragma data(data)
 /* Only named command banks are consumed from the compiler's CRT output. Its
  * automatic bank-zero boot image otherwise compresses the whole resident shell
  * into one bank. Give that unused image a one-byte main region; the real loader

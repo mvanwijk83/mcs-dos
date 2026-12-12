@@ -11,7 +11,9 @@ function gate(name) {
 const macros = gates.slice(gates.indexOf('#define BANK_PUSH'), gates.indexOf('\n__noinline'));
 const memory = fs.readFileSync('src/memory.c', 'utf8');
 const access = memory.slice(memory.indexOf('__noinline void ram_read'), memory.indexOf('void working_get'));
-const mapping = fs.readFileSync('src/banking.c', 'utf8').replace('#include "banking.h"', '');
+// The simulator links the same routines into its single code section.
+const mapping = fs.readFileSync('src/banking.c', 'utf8').replace('#include "banking.h"', '')
+    .replace('#pragma code(bank_switch)', '');
 fs.writeFileSync('build/test-banking.c', `
 #include "../src/banking.h"
 #include "../src/memory.h"

@@ -9,7 +9,7 @@
 __noinline void bank_typecmd(unsigned char printer);
 __noinline int bank_findbyte(unsigned char reader, unsigned int *pos, unsigned int *len);
 __noinline void bank_findcmd(void);
-__noinline void bank_runcmd(unsigned char implicit);
+__noinline void bank_runcmd(unsigned char implicit, char *command);
 __noinline unsigned char bank_diskhelp(unsigned char topic);
 __noinline void bank_help(int id);
 
@@ -441,15 +441,76 @@ __noinline void bank_findcmd(void)
         print(SYSOUT_FIND_COUNT, decimal(total));
 }
 
-/* Switch out ROM from resident code. Borrow idle command scratch for the
- * entry limit and compiler registers until the application returns. */
+/* Native frame in idle command scratch. Bytes 2..143 are the suspended
+ * shell's ZP, 144..145 the API vector, 146 the entry SP, 147..149 A/X/Y,
+ * 150..151 the tail pointer and 162..303 the application's saved ZP. */
+#define NATIVE_LIMIT (*(unsigned int *)workspace)
+#define NATIVE_A workspace[147]
+#define NATIVE_X workspace[148]
+#define NATIVE_Y workspace[149]
+#define NATIVE_XY (*(unsigned int *)(workspace + 148))
+#define NATIVE_TAIL (*(char **)(workspace + 150))
+
+/* Bank 6 sees the entire program. Never pass an unchecked pointer to outs
+ * or allow a command-tail copy to cross the allocation descriptor. */
+static __noinline void native_dispatch(void)
+{
+    unsigned char service = NATIVE_A;
+    unsigned int address = NATIVE_XY, length;
+    char *p;
+    NATIVE_A = 0;
+    switch (service) {
+    case 1: /* GETVERSION */
+        NATIVE_X = atoi(VERSION);
+        NATIVE_Y = atoi(strchr(VERSION, '.') + 1);
+        break;
+    case 2: /* GETAPI */
+        NATIVE_X = 1;
+        NATIVE_Y = 0;
+        break;
+    case 6: /* GETMEM */
+        NATIVE_XY = NATIVE_LIMIT;
+        break;
+    case 3: /* GETCMDLINE */
+    case 0x11: /* WRITE */
+        if (address < WORKSPACE_START || address >= NATIVE_LIMIT) {
+            NATIVE_A = 1;
+            break;
+        }
+        if (service == 3) {
+            length = strlen(NATIVE_TAIL) + 1;
+            if (length > NATIVE_LIMIT - address) NATIVE_A = 1;
+            else memcpy((void *)address, NATIVE_TAIL, length);
+        } else {
+            p = (char *)address;
+            while ((unsigned int)p < NATIVE_LIMIT && *p) ++p;
+            if ((unsigned int)p == NATIVE_LIMIT) NATIVE_A = 1;
+            else outs((char *)address);
+        }
+        break;
+    default:
+        NATIVE_A = 0xff;
+    }
+}
+
+/* Keep the original shell ZP snapshot intact across repeated API calls.
+ * The application sees no ROML or ROMH. Only the resident bridge changes
+ * mappings. EXIT abandons all application frames, including its API JSR. */
 #pragma code(code)
+#pragma optimize(push)
+#pragma optimize(noasm)
 static __noinline void native_enter(unsigned int limit)
 {
-    *(unsigned int *)workspace = limit;
+    NATIVE_LIMIT = limit;
     bank_leave(BANK_NONE);
     __asm {
         php
+        tsx
+        stx workspace+146
+        lda #<service
+        sta workspace+144
+        lda #>service
+        sta workspace+145
         ldx #2
     save_native_zp:
         lda 0,x
@@ -461,6 +522,46 @@ static __noinline void native_enter(unsigned int limit)
         ldy workspace+1
         lda #0
         jsr 0x8000
+        jmp finish
+    service:
+        cmp #0
+        bne dispatch
+        txa
+        ldx workspace+146
+        txs
+        jmp finish
+    dispatch:
+        cld
+        sta workspace+147
+        stx workspace+148
+        sty workspace+149
+        ldx #2
+    save_app:
+        lda 0,x
+        sta workspace+160,x
+        lda workspace,x
+        sta 0,x
+        inx
+        cpx #0x90
+        bne save_app
+        lda #BANK_FILEUTIL
+        jsr bank_leave
+        jsr native_dispatch
+        lda #BANK_NONE
+        jsr bank_leave
+        ldx #2
+    restore_app:
+        lda workspace+160,x
+        sta 0,x
+        inx
+        cpx #0x90
+        bne restore_app
+        ldx workspace+148
+        ldy workspace+149
+        lda workspace+147
+        cmp #1
+        rts
+    finish:
         sta errorlevel
         ldx #2
     restore_native_zp:
@@ -473,9 +574,10 @@ static __noinline void native_enter(unsigned int limit)
     }
     bank_leave(BANK_FILEUTIL);
 }
+#pragma optimize(pop)
 #pragma code(fileutil_code)
 
-static void native_run(void)
+static void native_run(char *command, unsigned char implicit)
 {
     unsigned char header[18], *base = (unsigned char *)WORKSPACE_START;
     unsigned int entry, image, minimum, limit, capacity;
@@ -498,8 +600,8 @@ static void native_run(void)
         error(SYSOUT_BAD_COM);
         return;
     }
-    /* Until API 1.0 is implemented, accept only programs requiring no services. */
-    if (header[9] != 1 || header[10] || header[11] || header[12] || header[17]) {
+    /* 0.0 is the original service-free format. 1.0 is the first API. */
+    if (header[9] != 1 || header[10] > 1 || header[11] || header[12] || header[17]) {
         channel_close(2);
         error(SYSOUT_COM_VERSION);
         return;
@@ -533,6 +635,19 @@ static void native_run(void)
     }
     block->bytes = image;
     memset(base + image, 0, minimum - image);
+    /* Skip RUN (if explicit) and the possibly quoted executable name.
+     * The tokenizer strips quotes and splits switches in its separate copy. */
+    n = implicit ? 1 : 2;
+    while (n--) {
+        extra = 0;
+        while (*command == ' ') ++command;
+        while (*command && (extra || (*command != ' ' && *command != '/'))) {
+            if (*command == '"') extra = !extra;
+            ++command;
+        }
+    }
+    while (*command == ' ') ++command;
+    NATIVE_TAIL = command;
     native_enter((unsigned int)block);
     memory_release(block);
 }
@@ -540,7 +655,7 @@ static void native_run(void)
 /* Validate explicit RUN or an implicit PRG/batch name, then reuse the existing launch path.
  *
  * implicit: Nonzero selects a filename-only command after built-in lookup fails. */
-__noinline void bank_runcmd(unsigned char implicit)
+__noinline void bank_runcmd(unsigned char implicit, char *command)
 {
     char *end;
     unsigned long address;
@@ -563,11 +678,11 @@ __noinline void bank_runcmd(unsigned char implicit)
         return;
     }
     if (n >= 4 && !stricmp(p1.name + n - 4, ".COM")) {
-        if (argc != (implicit ? 1 : 2)) {
+        if (!implicit && argc == 4 && !stricmp(args[2], "/A")) {
             error(SYSOUT_SYNTAX_RUN);
             return;
         }
-        native_run();
+        native_run(command, implicit);
         return;
     }
     if ((implicit && argc != 1) || (!implicit && argc != 2 && argc != 4)) {

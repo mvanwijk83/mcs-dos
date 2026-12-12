@@ -26,6 +26,7 @@ this was made for fun and novelty.
 * Date/time support via CMD, SD2IEC and/or Ultimate clocks.
 * Built-in text editor.
 * Run programs and use BASIC, with return to shell (under some conditions).
+* Run [native MCS-DOS programs](NATIVE.md) and return directly to the shell (2.3 development branch).
 * Command help easily accessible from the shell (`/?` and `HELP`).
 * Customizable shell including prompts, colors and custom character sets.
 * Environment variables, output redirection, file printing, and more.
@@ -33,7 +34,7 @@ this was made for fun and novelty.
 ## Notable limitations and omissions
 
 * No fastload or other disk access optimization routines are implemented; use KERNAL replacements such as JiffyDOS or DolphinDOS for improved speed.
-* No native apps built for MCS-DOS.
+* Native applications share an 8 KiB workspace with batch files and require explicit `.COM` filenames.
 * No piping (`|` syntax) or input redirection (`<`).
 * Disk duplication is only supported between the same drive models.
 * Due to the shell's mixed-case mode, half of PETSCII's graphics characters do not display correctly.

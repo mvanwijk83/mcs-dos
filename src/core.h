@@ -39,7 +39,7 @@ extern unsigned char batchstop;
 #define ENVSIZE 256
 #define KEYBUFSIZE 256
 #define FUNCTIONKEYS 7
-#define VERSION "2.21"
+#define VERSION "2.3"
 #include "sysout.h"
 
 #define MAXFILES 296
@@ -82,7 +82,7 @@ typedef struct Entry {
 
 extern Entry directory_entries[MAXFILES];
 /* The bridge starts at $0880 and is limited to 255 bytes by the build.
- * Its reserved tail at $0980-$09FF holds the 37-byte directory lock bitmap.
+ * The bridge tail at $0980-$09BF includes the 37-byte directory lock bitmap.
  * Every published cache fills its bits; no startup initialization is needed. */
 extern unsigned char directory_locks[(MAXFILES + 7) / 8];
 typedef char DirectoryLocksFit[(MAXFILES + 7) / 8 <= 128 ? 1 : -1];
@@ -103,6 +103,7 @@ extern unsigned char transfer_errors;
  *                      retain no pointer across another status/display call.
  * workspace == editbuf EDIT/COPY CON own live text until completion; DIR/FIND,
  *                      sorting and REL transfers may borrow it only when idle.
+ *                      Native execution owns bytes 0..303 across API calls.
  *                      EDIT capacity/metadata helpers must not borrow this RAM.
  * line[LINE]           Current input or sub-prompt (FORMAT, COPY CON, save-as).
  *                      execute copies tokens into parsebuf before sub-prompts.
@@ -283,7 +284,7 @@ void editcmd(void);
 /* 1: fits, 0: insufficient space, -1: capacity unknown. */
 int editspace(const Path *p, unsigned int bytes);
 int runbatch(void);
-void runcmd(unsigned char implicit);
+void runcmd(unsigned char implicit, char *command);
 void keycmd(const char *s);
 unsigned char blockio(unsigned char dev, unsigned char track, unsigned char sector,
                       unsigned char writing);

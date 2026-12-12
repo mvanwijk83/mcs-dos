@@ -1,4 +1,8 @@
-# Native application prototype
+# Native application quick start
+
+See the [2.3 developer guide](../NATIVE.md) for executable layout, API 1.0,
+memory ownership and implementation notes. [status.s](status.s) shows a
+service-free program. [hello.s](hello.s) uses the [API macros](mcsdos.inc).
 
 Build the example from the repository root with ca65 and ld65 on PATH.
 The first two bytes are the CBM load address. Linking the file at $7FFE
@@ -17,38 +21,8 @@ STATUS.COM
 ECHO %ERRORLEVEL%
 ```
 
-Expect 42. The prototype also accepts RUN STATUS.COM. Give the exact filename
-without arguments or redirection. The ABI is provisional.
-
-## Format 1
-
-All words are little-endian. Offsets below count from the start of the file.
-
-| Offset | Bytes | Contents |
-|---|---:|---|
-| $00 | 2 | $8000 |
-| $02 | 3 | JMP absolute into the image after the header |
-| $05 | 4 | $4D $43 $53 $44 |
-| $09 | 1 | Format 1 |
-| $0A | 2 | Required API major and minor, both zero for this prototype |
-| $0C | 1 | Flags, zero |
-| $0D | 2 | Image bytes including the 16-byte header, excluding the load address |
-| $0F | 2 | Minimum allocation including image, BSS and runtime reservations |
-| $11 | 1 | Reserved, zero |
-| $12 | variable | Code and initialized data |
-
-Use label differences or linker output for the two sizes. The loader zeroes
-bytes from the image end to the minimum. Additional space is uninitialized.
-
-## Entry and return
-
-MCS-DOS calls $8000 with A zero and X/Y holding the low/high bytes of the
-exclusive limit. The limit can change on each invocation. Only the range
-from $8000 up to that limit belongs to the program. The loader never evicts
-an existing allocation. There is no hardware protection against a stray store.
-
-The cartridge is hidden with $01=$36. Keep the hardware stack balanced,
-restore any changed mapping, interrupt vectors and devices, and close only
-your own channels. The entry code saves $02–$8F in shell scratch. Leave
-the shell's other memory alone. Return with RTS and the exit code in A.
-JSR $09FC currently returns carry set and A=$FF for every service.
+Expect 42. To build all seven programs and DEMO.BAT, configure VICE_HOME
+and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
+With the development cartridge built, `node tests/native-examples.js --publish`
+rebuilds the image, tests it in VICE and copies the verified disk to
+`dev/native.d64`. The ABI remains provisional until release.

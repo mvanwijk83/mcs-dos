@@ -27,7 +27,7 @@ require('./shell')('native', async ({disk,command,enter}) => {
     const ok = program(256), bad = program(256), version = program(256), invalid = program(256);
     invalid.writeUInt16LE(0x8000 + invalid.length - 2,3);
     bad[5] = 0;
-    version[10] = 1;
+    version[10] = 2;
     const batch = '@echo off\rok.com\recho SMALL=%ERRORLEVEL%\rfull.com\recho LARGE=%ERRORLEVEL%\recho STILL-HERE\r';
     const fixtures = {
         'ok.com': ok, 'full.com': program(8192 - 25), 'bad.com': bad,

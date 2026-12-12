@@ -993,7 +993,7 @@ __noinline void bank_executecommand(char *s)
     }
     id = commandid(args[0]);
     if (id < 0) {
-        runcmd(1);
+        runcmd(1, s);
         return;
     }
     for (i = 1; i < argc; ++i)
@@ -1127,7 +1127,7 @@ __noinline void bank_executecommand(char *s)
         renamecmd();
         break;
     case 19:
-        runcmd(0);
+        runcmd(0, s);
         break;
     case 20:
         typecmd(0);

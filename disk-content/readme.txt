@@ -1,12 +1,12 @@
 
-         MCS-DOS Version 2.21
+         MCS-DOS Version 2.3
    A DOS shell for the Commodore 64
 
      Copyright (C) 2026 MCS Labs
 
 --------------------------------------
 
-Welcome to MCS-DOS 2.21, a command
+Welcome to MCS-DOS 2.3, a command
 shell and operating environment
 inspired by MS-DOS, built for the C64.
 No hardware expansions are required.

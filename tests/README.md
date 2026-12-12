@@ -16,6 +16,12 @@ node tests/run.js unit
 node tests/run.js smoke
 ```
 
+For the [native application examples](../NATIVE.md), set CC65_HOME to the
+cc65 installation containing bin or put ca65 and ld65 on PATH. The separate
+`node tests/native-examples.js` test assembles and runs the disk in VICE.
+Add `--publish` to refresh the local `dev/native.d64` only after a pass.
+The `native-session` loader regression requires no extra assembler.
+
 The home directories contain `bin`. Executables can alternatively be on `PATH`.
 Hardware tests also read VICE's bundled `C64` and `DRIVES` ROM directories. These
 are found beside `bin`, or under `VICE_DATA_HOME` for a separate data installation.

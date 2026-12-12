@@ -590,14 +590,14 @@ __noinline void findcmd(void)
     BANK_POP();
 }
 
-__noinline void bank_runcmd(unsigned char implicit);
+__noinline void bank_runcmd(unsigned char implicit, char *command);
 
 /* Validate explicit RUN or an implicit PRG/batch name, then reuse the existing launch path.
  * Resident gate: restore the previous bank after the service returns. */
-__noinline void runcmd(unsigned char implicit)
+__noinline void runcmd(unsigned char implicit, char *command)
 {
     BANK_PUSH(BANK_FILEUTIL);
-    bank_runcmd(implicit);
+    bank_runcmd(implicit, command);
     BANK_POP();
 }
 

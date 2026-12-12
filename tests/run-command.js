@@ -69,7 +69,7 @@ static int commandid(const char *s) {return !stricmp(s,"CLS")?2:!stricmp(s,"RUN"
 #define attribcmd() ((void)0)
 #define bootsplash(n) ((void)0)
 static int launched, saved, batches, cleared, probes, fault, native;
-static void native_run(void) {++native;}
+static void native_run(char *command, unsigned char implicit) {++native;}
 static char launchname[17];
 static unsigned char launchabsolute,launchlength,launchdevice;
 static unsigned int launchaddress;

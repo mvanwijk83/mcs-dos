@@ -1,4 +1,5 @@
 #include "banking.h"
+#pragma code(bank_switch)
 
 /* The switch and all return gates execute in resident RAM. Only the mapping
  * change is atomic; KERNAL interrupts remain available to banked commands.
@@ -31,3 +32,4 @@ __noinline unsigned char bank_enter(unsigned char bank)
     bank_leave(bank);
     return previous;
 }
+#pragma code(code)

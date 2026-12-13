@@ -47,6 +47,18 @@ DOSFSTAT        = $44
 DOSFABORT       = $45
 DOSGETFILEERROR = $46
 DOSPRINTFILEERROR = $47
+DOSFTELL        = $48
+DOSFSEEK        = $49
+DOSFINDFIRST    = $4a
+DOSFINDNEXT     = $4b
+DOSFINDCLOSE    = $4c
+; TELL/SEEK handle byte + absolute offset dword (out/in).
+; FIRST pattern word, result word. NEXT X/Y=result. FINDCLOSE no args.
+DOSFINDLEN      = 21
+DOSFINDNAME     = 0
+DOSFINDTYPE     = 17
+DOSFINDFLAGS    = 18
+DOSFINDBLOCKS   = 19
 ; OPEN path word, mode, type. READ/WRITE handle, buffer word, count word.
 ; STAT path word, record word. CLOSE/ABORT X=handle.
 DOSREAD          = 0
@@ -81,6 +93,8 @@ DOSFULL          = 11
 DOSREADERR       = 12
 DOSWRITEERR      = 13
 DOSPUBLISH       = 14
+DOSEND           = 15
+DOSRANGE         = 16
 DOSSTATTYPE      = 0
 DOSSTATFLAGS     = 1
 DOSSTATBLOCKS    = 2

@@ -45,6 +45,13 @@ Use [INFO](info.c) for metadata, [HASH](hash.c) for a binary reader and
 [FILETEST](filetest.c) for a writer. Each call returns a DOS error code.
 Check the close result. Only a successful explicit close publishes a writer.
 
+[IOTEST](iotest.c) shows how to rewind a reader with `dosfseek(handle, 0)`
+while a writer stays open. Use `unsigned long` for `dosftell` positions.
+Run `FILETEST P6DATA` and then `IOTEST P6DATA P6OUT P6D?TA` with fresh
+names. Expect one match. A `DosFind` result holds a copied name, type,
+flags and block count. Iterate with `dosfindfirst` and `dosfindnext`
+until DOSEND, or release the cursor early with `dosfindclose()`.
+
 ```c
 unsigned char handle, error;
 unsigned int done;

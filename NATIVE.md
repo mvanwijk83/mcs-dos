@@ -1,6 +1,6 @@
 # Native programs in MCS-DOS 2.3
 
-**Development reference · Phase 5 · executable format 1 · API 1.0**
+**Development reference · Phase 6 · executable format 1 · API 1.0**
 
 This is the working specification for the 2.3 branch. Update the examples,
 service table, limitations and verification notes together when behaviour
@@ -61,6 +61,7 @@ NIBBLES
 | [INFO.COM](sdk/info.c) | Show type, blocks, exact bytes when available and lock state. |
 | [HASH.COM](sdk/hash.c) | Compute CRC-16/CCITT-FALSE of a file. The FILETEST pattern gives D433. |
 | [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
+| [IOTEST.COM](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
 ### Finding programs and batch files
@@ -456,7 +457,7 @@ other flags and unspecified registers as volatile.
 | $20 | GETENV | X/Y = request | Copy a stored variable by name |
 | $23 | GETDRIVE | — | X = logical device number, Y = DOS drive-letter mode flag |
 | $24 | GETCWD | X/Y = request | Copy the current logical directory without a drive prefix |
-| $40–$47 | File services | See [requests and results](#native-file-services) | Open, read, write, close, stat, abort and diagnostics |
+| $40–$4C | File services | See [requests and results](#native-file-services) | Streams, metadata, diagnostics, reader positioning and directory search |
 
 ### Native file services
 
@@ -476,6 +477,11 @@ needs no buffer. No file function prompts for confirmation.
 | $45 | `dosfabort(handle)` | X = writer. Abandon unpublished output. |
 | $46 | `dosgetfileerror(&detail)` | X/Y → five-byte error record. |
 | $47 | `dosprintfileerror()` | Display a short description on CON. |
+| $48 | `dosftell(handle, &offset)` | X/Y → handle at 0, receives unsigned 32-bit position at 1. |
+| $49 | `dosfseek(handle, offset)` | X/Y → handle at 0, unsigned 32-bit absolute byte offset at 1. |
+| $4A | `dosfindfirst(pattern, &entry)` | X/Y → pattern pointer at 0, result pointer at 2. |
+| $4B | `dosfindnext(&entry)` | X/Y → 21-byte result. |
+| $4C | `dosfindclose()` | No arguments. Safe after exhaustion. |
 
 The SDKs are [Oscar64](sdk/oscar64/mcsdos.h) and [ca65](sdk/mcsdos.inc).
 C functions return the error code. Assembly returns the code in A with
@@ -512,6 +518,34 @@ Handles expire at close or abort. This implementation issues at most
 No call waits for a lock. A different directory on an already active
 device, a second cartridge writer or unavailable channels can return
 DOSBUSY. The underlying device can impose additional limits.
+
+#### Reader positions and directory searches
+
+The position is the offset of the next byte, starting at zero. PRG load
+bytes count. Both position calls reject writers with DOSDENIED. Seeking
+to EOF succeeds. Seeking beyond EOF returns DOSRANGE and leaves the
+reader at EOF. FTELL reports the actual offset. Rewind with FSEEK to zero.
+The cartridge driver positions the open reader directly. IEC skips forward
+in chunks of up to 120 bytes. Moving backwards reopens the same resolved
+name and type on the same channel, retaining the handle and reservation.
+If reopening fails, close the failed handle. Keep the medium unchanged.
+
+FINDFIRST resolves the parent once and accepts shell wildcards in the
+last component. It returns the first match. FINDNEXT resumes in PETSCII
+byte order after the last returned name. Each DosFind contains a terminated
+name at 0–16, type at 17, DOSREADONLY and DOSDIRECTORY flags at 18 and
+blocks at 19–20. Use FSTAT for optional exact size or time. Join the name
+to the original parent when opening it. Filter file types in the application.
+
+One cursor is independent of both streams. DOS copies the pattern and
+last name. It holds no caller pointer or directory channel between calls.
+An active cursor rejects another FINDFIRST with DOSBUSY. DOSEND includes
+an empty search and releases the cursor. FINDNEXT without a cursor returns
+DOSBADHANDLE. On a transient FINDNEXT failure, retry or call FINDCLOSE.
+The search reuses a valid regular directory cache or scans again, including
+a fresh scan on streamed hosts. Large host searches can therefore be slow.
+This is a live view. A new name after the cursor may appear. Active writer
+and redirected output targets, stages and backups are omitted.
 
 #### Stat and errors
 
@@ -560,6 +594,8 @@ file error leaves the application in control of ERRORLEVEL.
 | 12 | DOSREADERR | Read failed |
 | 13 | DOSWRITEERR | Write or close failed |
 | 14 | DOSPUBLISH | Publication or cleanup failed |
+| 15 | DOSEND | No more matching directory entries |
+| 16 | DOSRANGE | Requested reader position exceeds EOF |
 
 #### Publication and recovery
 
@@ -703,14 +739,14 @@ these live bytes, including any nested file or console helpers they call.
 | $C396–$C397 | Command tail pointer |
 | $C398 | First application token in the shell argument list |
 | $C3A2–$C42F | Application $02–$8F |
-| $C430 onward | Two streams, redirection reservation, error and lookup state. A compile-time check enforces the $C6C0 boundary. |
+| $C430 onward | Two streams, search cursor, redirection reservation, error and lookup state. A compile-time check in [native-state.h](src/native-state.h) enforces the $C6C0 boundary. |
 
 The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26347.4 leaves 102 bytes below $8000. Bank 33 uses
-1,046 bytes and bank 34 uses 6,415 bytes. Recheck the generated report
+development build 26347.7 leaves 91 bytes below $8000. Bank 33 uses
+2,162 bytes and bank 34 uses 7,265 bytes. Recheck the generated report
 after every change to resident code.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
@@ -734,6 +770,8 @@ node tests/native-boot.js
 node tests/native-lookup.js
 node tests/native-lookup-benchmark.js
 node tests/native-files.js
+node tests/native-io.js
+node tests/native-search.js
 node tests/native-guards.js
 node tests/native-recovery.js
 node tests/native-output.js
@@ -748,10 +786,10 @@ node tests/native-examples.js --publish
 ```
 
 The example test uses [sdk/examples.js](sdk/examples.js) to assemble the
-eight assembly examples, compile nine C programs, generate the PETSCII
+eight assembly examples, compile ten C programs including Nibbles, generate the PETSCII
 batch and create a fresh candidate disk in
 `build/native-examples`. It boots a disposable copy of the development
-cartridge in VICE and attaches that disk. The three file examples use a disposable cartridge for their test data. Only a passing run with
+cartridge in VICE and attaches that disk. The four file examples use a disposable cartridge for their test data. Only a passing run with
 `--publish` replaces `dev/native.d64`. The latter is a local, ignored
 development artifact. Run without the flag to test without replacing it.
 See the [SDK quick start](sdk/README.md) to assemble a single file.
@@ -760,6 +798,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Phase 6A–B | VICE covered cartridge and 1541 seeks, EOF, a 32-bit out-of-range offset, rewind with a live writer, wildcard ordering and independent readback. The 1581 SUBST test blocked a directory switch, preserved the reader and resumed the search. A cartridge test kept one writer open through 254 two-pass reads, checked the next open returned DOSBUSY and continued using the writer. The host simulator tested private names, metadata and retry after a scan failure. Physical SoftIEC qualification remains open. |
 | Phase 5 | Build 26347.3 passed 79 unit and linked-image suites. VICE tested 513-byte binary transfers on the cartridge and 1541, independent readers, staged APPEND and abort, output alongside FILETEST, full and locked media, stale handles, invalid ranges, normal and EXIT cleanup, flushed output conflicts, suspended CALL protection through SUBST, exact zero-length cartridge metadata and SUBST aliases on a 1581. The simulator injected failed close, rename, rollback and backup cleanup. |
 | Phase 4C | VICE covered built-in precedence, exact-name shadows, COM before BAT, local BAT before cartridge COM, both cartridge fallback types, explicit paths, quotes, status propagation, batch replacement and redirection. The 1581 test used a drive letter and a SUBST alias. The disk tour and Nibbles both ran without their suffixes. |
 | Phase 4B | VICE verified colour RAM and $0286 after RTS and EXIT, console-only messages, NUL, cartridge files, 364 bytes of exact IEC output across append and flushes, and identical silent output from REM and a COM program. A full D64 exercised failures during WRITE and after return. A 1581 checked SUBST self-redirection and relative output. |
@@ -856,7 +895,7 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 |---|---|
 | $20–$2F | SETENV, GETCONFIG, RESOLVEPATH, GETDATETIME, GETCOUNTRY |
 | $30–$3F | Memory and resident program management |
-| $48–$4F | Directory search and additional file operations |
+| $4D–$4F | Additional file operations |
 | $50–$5F | CHAIN and possibly EXEC |
 | $60–$6F | Device and hardware information |
 | $70–$7F | Cooperative events |
@@ -864,6 +903,42 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 Keep the KERNAL available for ordinary I/O. DOS services should add shell
 semantics such as logical drives, SUBST, current paths and cartridge access.
 Copy results to caller-owned buffers rather than exposing internal structures.
+
+### Phase 6 and the MARC open budget
+
+MARC will create and extract flat LHA archives (.LHA by default, .LZH
+also accepted) for SEQ, PRG and USR. Allow stored data and one interoperable
+LZSS method. Verify against independent tools when implementing MARC.
+The interface and layout are deferred until the file services are ready.
+
+Limit MARC to **254 members**. One archive plus 254 successful member
+opens uses all 255 nonzero IDs. Do preflight checks with FSTAT and FIND.
+Keep each input open across the two compression passes and rewind it
+with FSEEK after measuring size and CRC. This lets the writer emit the
+header before the compressed data. Extraction likewise opens each output
+once. Any extra successful FOPEN reduces the available member count.
+Reject overflow explicitly and abort unpublished output on failure.
+Never silently truncate a wildcard expansion. Exclude the archive from
+input, including any old version seen before opening the writer.
+
+**Cross-directory policy (Option B).** Keep the same-directory guard
+until the specific backend and firmware have passed channel tests.
+Allow switches only for verified combinations. Test same-volume directory
+changes separately from partition, mount and volume changes. No hidden
+close and replay of other live streams. On unsupported combinations
+return DOSBUSY without disturbing another owner. A rejected FINDNEXT
+can resume after the conflicting handle closes.
+
+**Hardware check.** Use fresh names in one writable directory. Run
+`FILETEST P6DATA` then `IOTEST P6DATA P6OUT P6D?TA`. Expect one match
+and a four-byte SEQ containing FF 00 00 01. Repeat on the cartridge
+using `0:` on all three paths and in a SoftIEC scratch directory using
+the drive prefix on the programs if needed. Repeating IOTEST with the
+same output must fail at step 5 and leave the file intact. This checks
+the guarded API. Qualifying a backend to relax the guard requires a
+separate test with disposable directories, two live readers, then a
+reader and a writer, verifying both contents and positions after each
+directory change, rewind, error and close.
 
 ### Sharing rules for future TSRs
 

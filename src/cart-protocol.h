@@ -43,7 +43,8 @@ enum CartOperation {
     CART_SESSION_READ = 18,
     CART_HELP = 19,
     CART_COMPACT = 20,
-    CART_TIME = 21 /* Set the unpublished writer modification time; seven wire bytes. */
+    CART_TIME = 21, /* Set the unpublished writer modification time; seven wire bytes. */
+    CART_SEEK = 22 /* CART_TEXT word in/out, clamped to reader length. */
 };
 
 #endif

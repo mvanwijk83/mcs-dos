@@ -1,5 +1,6 @@
 #include "core.h"
 #include "native.h"
+#include "native-state.h"
 #pragma code(services_code)
 #pragma data(services_data)
 
@@ -82,6 +83,96 @@ static void poll_abort(void)
     NATIVE_X = aborted;
 }
 
+/* No channel or cache index survives a call. Resume by name even if
+ * a file operation has replaced the entire directory buffer. */
+typedef struct SearchResult {
+    char name[17];
+    Byte type, flags;
+    Word blocks;
+} SearchResult;
+
+static Byte private_name(const char *name, const Path *stage, const char *target,
+                         const char *backup)
+{
+    return stage->dev == p2.dev && !stricmp(stage->dir,p2.dir) &&
+        (!stricmp(name,stage->name) || !stricmp(name,target) || !stricmp(name,backup));
+}
+
+static void candidate(SearchResult *best, const char *name, Byte type, Byte access, Word blocks)
+{
+    Byte i;
+    Stream *s;
+    if (type == CBM_T_DEL || strcmp(name,FS->after) <= 0 ||
+        (best->name[0] && strcmp(name,best->name) >= 0) || !match(FS->search.name,name)) return;
+    if (outputkind == OUTPUT_FILE && private_name(name,&outputpath,FS->target,FS->backup)) return;
+    for (i=0;i<2;++i) {
+        s = FS->slot+i;
+        if (s->id && s->writing && private_name(name,&s->path,s->target,s->backup)) return;
+    }
+    strcpy(best->name,name);
+    best->type = type;
+    best->flags = access == CBM_A_RO;
+    if (type == CBM_T_DIR || type == CBM_T_CBM) best->flags |= 8;
+    best->blocks = blocks;
+}
+
+static Byte scan(Word dst)
+{
+    HostCursor cursor;
+    struct DirectoryEntry entry;
+    SearchResult best;
+    Word i;
+    Byte r;
+    p2 = FS->search;
+    strcpy(p2.name,"*");
+    FS->diagnostic[1] = p2.dev;
+    r = native_files(FILE_SCAN);
+    if (r) return r;
+    if (!statuschannel(p2.dev)) return NODEVICE;
+    memset(&best,0,sizeof(best));
+    if (host_device(p2.dev)) {
+        if (!host_open(&p2,&cursor,6,1)) return BADPATH;
+        while (!(r = host_next(&cursor,&entry)))
+            candidate(&best,entry.name,entry.type,entry.access,entry.size);
+        if (r != 2) return READERR;
+    } else {
+        if ((!cachevalid || cachedev != p2.dev || strcmp(cachedir,p2.dir)) &&
+            !location_list(p2.dev,p2.dir)) return BADPATH;
+        for (i=0;i<count;++i)
+            candidate(&best,directory_entries[i].name,directory_entries[i].type,
+                      DIR_ACCESS(i),directory_entries[i].blocks);
+    }
+    if (!best.name[0]) {
+        FS->searching = 0;
+        return ENDSEARCH;
+    }
+    strcpy(FS->after,best.name);
+    memcpy((void *)dst,&best,sizeof(best));
+    return OK;
+}
+
+static Byte search(Byte op, Word addr)
+{
+    Word pattern;
+    if (op == 0x4c) { FS->searching = 0; return OK; }
+    if (op == 0x4a) {
+        if (FS->searching) return BUSY;
+        if (!owned(addr,4)) return INVALID;
+        pattern = *(Word *)addr;
+        addr = *(Word *)(addr+2);
+        if (!terminated(pattern) || strlen((char *)pattern) >= LINE ||
+            strpbrk((char *)pattern,"=,\r")) return INVALID;
+        if (!path((char *)pattern,&p2)) return BADPATH;
+        if (!p2.name[0] || !owned(addr,sizeof(SearchResult))) return INVALID;
+        FS->search = p2;
+        FS->after[0] = 0;
+    } else if (!FS->searching) return BADHANDLE;
+    else if (!owned(addr,sizeof(SearchResult))) return INVALID;
+    Byte result = scan(addr);
+    if (op == 0x4a) FS->searching = result == OK;
+    return result;
+}
+
 /* Bank 33 exposes the entire application at $8000 and above. */
 static __noinline void native_dispatch(void)
 {
@@ -145,7 +236,14 @@ static __noinline void native_dispatch(void)
         NATIVE_X = drive;
         NATIVE_Y = dosdrives();
         break;
+    case 0x4a: case 0x4b: case 0x4c:
+        optionalheader = 1;
+        memset(FS->diagnostic,0,5);
+        NATIVE_A = FS->diagnostic[0] = search(service,address);
+        optionalheader = 0;
+        break;
     case 0x40: case 0x41: case 0x42: case 0x43:
+    case 0x48: case 0x49:
     case 0x44: case 0x45: case 0x46: case 0x47:
         NATIVE_A = native_files(service);
         break;

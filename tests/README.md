@@ -32,6 +32,10 @@ the first location_list call, `scan` covers the interval after that call
 until openreadtype, and `after` begins when the first findfile returns.
 The `total` field runs until the next shell input call. Each launch must
 return 42. A fallback includes reading the second directory in `scan`.
+Run `node tests/native-io.js` for direct cartridge positioning, 1541
+rewind with a live writer, search order, staged-file exclusion, readback
+and the 254-member boundary. `node tests/native-context.js` also tests
+a blocked 1581 directory switch and retry with SUBST.
 Run `node tests/native-files.js` for binary transfers, metadata, handle
 ownership, bounds, staged writes, abandonment and redirection conflicts.
 `node tests/native-guards.js` uses a full 1541 image and a locked file.

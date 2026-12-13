@@ -185,6 +185,15 @@ void dosexit(unsigned char status)
 static volatile unsigned int transferred;
 static volatile unsigned char opened;
 
+/* Oscar64 cannot see the gateway's indirect writes. Make the mutation
+ * visible to callers so a second read can change a previously tested byte.
+ * Only touch successful, nonempty output in writable application RAM. */
+static __noinline void changed(void *buffer)
+{
+    volatile unsigned char *p = buffer;
+    *p = *p;
+}
+
 __noinline unsigned char dosfopen(const char *path, unsigned char mode, unsigned char type, unsigned char *handle)
 {
     unsigned char request[4], *ptr = request;
@@ -225,7 +234,9 @@ static __forceinline unsigned char fileio(unsigned char op, unsigned char handle
 
 __noinline unsigned char dosfread(unsigned char handle, void *data, unsigned int size, unsigned int *done)
 {
-    return fileio(0x41,handle,data,size,done);
+    unsigned char result = fileio(0x41,handle,data,size,done);
+    if (*done) changed(data);
+    return result;
 }
 
 __noinline unsigned char dosfwrite(unsigned char handle, const void *data, unsigned int size, unsigned int *done)
@@ -238,13 +249,15 @@ __noinline unsigned char dosfstat(const char *path, DosStat *info)
     unsigned int request[2], *ptr = request;
     request[0] = (unsigned int)path;
     request[1] = (unsigned int)info;
-    return __asm {
+    unsigned char result = __asm {
         ldx ptr
         ldy ptr+1
         lda #$44
         jsr DOSAPI
         sta accu
     };
+    if (!result) changed(info);
+    return result;
 }
 
 __noinline unsigned char dosfclose(unsigned char handle)
@@ -282,6 +295,72 @@ __noinline unsigned char dosprintfileerror(void)
 {
     return __asm {
         lda #$47
+        jsr DOSAPI
+        sta accu
+    };
+}
+__noinline unsigned char dosftell(unsigned char handle, unsigned long *offset)
+{
+    unsigned char request[5], *ptr = request;
+    request[0] = handle;
+    unsigned char result = __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #$48
+        jsr DOSAPI
+        sta accu
+    };
+    if (!result) *offset = *(volatile unsigned long *)(request+1);
+    return result;
+}
+
+__noinline unsigned char dosfseek(unsigned char handle, unsigned long offset)
+{
+    unsigned char request[5], *ptr = request;
+    request[0] = handle;
+    *(unsigned long *)(request+1) = offset;
+    return __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #$49
+        jsr DOSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char dosfindfirst(const char *pattern, DosFind *entry)
+{
+    unsigned int request[2], *ptr = request;
+    request[0] = (unsigned int)pattern;
+    request[1] = (unsigned int)entry;
+    unsigned char result = __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #$4a
+        jsr DOSAPI
+        sta accu
+    };
+    if (!result) changed(entry);
+    return result;
+}
+
+__noinline unsigned char dosfindnext(DosFind *entry)
+{
+    unsigned char result = __asm {
+        ldx entry
+        ldy entry+1
+        lda #$4b
+        jsr DOSAPI
+        sta accu
+    };
+    if (!result) changed(entry);
+    return result;
+}
+
+__noinline unsigned char dosfindclose(void)
+{
+    return __asm {
+        lda #$4c
         jsr DOSAPI
         sta accu
     };

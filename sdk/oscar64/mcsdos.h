@@ -55,6 +55,15 @@ void dosexit(unsigned char status);
 #define DOSREADERR 12
 #define DOSWRITEERR 13
 #define DOSPUBLISH 14
+#define DOSEND 15
+#define DOSRANGE 16
+#define DOSFINDLEN 21
+
+typedef struct DosFind {
+    char name[17];
+    unsigned char type, flags;
+    unsigned int blocks;
+} DosFind;
 
 typedef struct DosStat {
     unsigned char type, flags; /* 0,1 */
@@ -74,6 +83,12 @@ unsigned char dosfwrite(unsigned char handle, const void *data, unsigned int siz
 unsigned char dosfclose(unsigned char handle);
 unsigned char dosfabort(unsigned char handle);
 unsigned char dosfstat(const char *path, DosStat *info);
+/* Absolute byte positions on readers. One separate search per invocation. */
+unsigned char dosftell(unsigned char handle, unsigned long *offset);
+unsigned char dosfseek(unsigned char handle, unsigned long offset);
+unsigned char dosfindfirst(const char *pattern, DosFind *entry);
+unsigned char dosfindnext(DosFind *entry);
+unsigned char dosfindclose(void);
 unsigned char dosgetfileerror(DosError *info);
 unsigned char dosprintfileerror(void);
 

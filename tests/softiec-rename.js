@@ -141,7 +141,7 @@ static void reset(unsigned char m){
 }
 // Real FSTAT lookup and record layout over a one-entry IEC listing.
 ${fs.readFileSync('tests/native-stat.h','utf8').replace('/* FILE STATE */',
-    fs.readFileSync('src/native-files.c','utf8').match(/typedef unsigned char Byte;[^]*?#define FS .*/)[0])
+    fs.readFileSync('src/native-state.h','utf8').match(/typedef unsigned char Byte;[^]*?#define FS .*/)[0])
     .replace('/* FILE LOOKUP */',fs.readFileSync('src/native-files.c','utf8')
     .match(/static int lookup\([^]*?(?=static Byte open_file)/)[0])}
 int main(void){

@@ -12,7 +12,8 @@ __noinline void native_enter(unsigned int limit);
 #define NATIVE_X workspace[148]
 #define NATIVE_Y workspace[149]
 #define NATIVE_XY (*(unsigned int *)(workspace + 148))
-#define FILE_BEGIN 0x48
-#define FILE_END 0x49
+#define FILE_BEGIN 0xf0
+#define FILE_END 0xf1
+#define FILE_SCAN 0xf2
 __noinline unsigned char native_files(unsigned char op);
 #endif

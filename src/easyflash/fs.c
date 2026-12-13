@@ -579,7 +579,14 @@ void dispatch(void)
                 number(0, count);
         } else if (f < CART_CHANNEL_COUNT) {
             c = channels + f;
-            if (op == CART_READ) {
+            if (op == CART_SEEK) {
+                if (c->kind != 1) error = 61;
+                else {
+                    c->pos = *(unsigned int *)CART_TEXT;
+                    if (c->pos > c->len) c->pos = c->len;
+                    *(unsigned int *)CART_TEXT = c->pos;
+                }
+            } else if (op == CART_READ) {
                 if (c->kind != 1) {
                     error = 61;
                     n = 0;

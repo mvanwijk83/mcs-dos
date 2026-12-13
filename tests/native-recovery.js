@@ -1,7 +1,7 @@
 // Inject device failures into the production CLOSE and publication paths.
 require('./setup');
 const fs = require('fs');
-const src = fs.readFileSync('src/native-files.c','utf8');
+const src = fs.readFileSync('src/native-state.h','utf8') + fs.readFileSync('src/native-files.c','utf8');
 function section(first,last) {
     const start = src.indexOf(first), end = src.indexOf(last,start);
     if (start<0 || end<0) throw Error(first);

@@ -1,4 +1,4 @@
-/* File services are synchronous. Only this bank owns the file table.
+/* File services are synchronous. This bank owns both open streams.
  * p1 remains the executable identity. p2 is transient path scratch. */
 #include "core.h"
 #include "native.h"
@@ -6,23 +6,7 @@
 #pragma data(files_data)
 #include "overwrite-name.h"
 
-typedef unsigned char Byte;
-typedef unsigned int Word;
-enum { OK, INVALID, BADHANDLE, MISSING, BADPATH, EXISTS, BADTYPE, DENIED,
-       BUSY, UNSUPPORTED, NODEVICE, FULL, READERR, WRITEERR, PUBLISH };
-enum { READING, CREATE, REPLACE, APPEND };
-typedef struct Stream {
-    Path path;
-    Byte id, channel, writing, failed;
-    char target[17], backup[17];
-} Stream;
-typedef struct FileState {
-    Stream slot[2];
-    char target[17], backup[17]; /* stdout uses outputpath for the stage */
-    Byte next, diagnostic[5], copied, remainder, softiec;
-} FileState;
-typedef char FileStateFits[sizeof(FileState) <= sizeof(workspace)-304 ? 1 : -1];
-#define FS ((FileState *)(workspace + 304))
+#include "native-state.h"
 
 static Byte valid(Word p, Word n)
 {
@@ -34,6 +18,8 @@ static void describe(void)
     const char *s;
     switch (FS->diagnostic[0]) {
     case OK: return;
+    case ENDSEARCH: s = "No more files"; break;
+    case RANGE: s = "Seek past end of file"; break;
     case INVALID: s = "Invalid file request"; break;
     case BADHANDLE: s = "Invalid file handle"; break;
     case MISSING: s = SYSOUT_FILE_NOT_FOUND; break;
@@ -246,7 +232,7 @@ static Byte close_file(Stream *s, Byte commit)
     Byte err = s->failed, dev = s->path.dev, late;
     s->id = 0;
     if (!s->writing) {
-        channel_close(s->channel);
+        if (s->channel) channel_close(s->channel);
         return OK;
     }
     cachevalid = 0;
@@ -384,6 +370,8 @@ static Byte open_file(Byte *request, Byte stat)
     }
     if (type < CBM_T_SEQ || type > CBM_T_USR) return BADTYPE;
     if (!location_file(p2.dev,p2.dir)) return BADPATH;
+    s->position = 0;
+    s->type = type;
     s->path = p2;
     s->writing = mode ? 1 : 0;
     s->failed = s->backup[0] = 0;
@@ -419,7 +407,10 @@ static Byte transfer(Stream *s, Byte *request, Byte writing)
         chunk = n-done > 120 ? 120 : n-done;
         got = writing ? channel_write(s->channel,(void *)(p+done),chunk) :
                         getbytes(s->channel,(void *)(p+done),chunk);
-        if (got > 0) done += got;
+        if (got > 0) {
+            done += got;
+            if (!writing) s->position += got;
+        }
         NATIVE_XY = done;
         if (got < 0 || (writing && got != chunk)) {
             err = device_error(s->path.dev,writing ? WRITEERR : READERR);
@@ -431,13 +422,58 @@ static Byte transfer(Stream *s, Byte *request, Byte writing)
     return OK;
 }
 
+/* Reopening an IEC reader keeps its slot, lock and public handle. */
+static Byte position(Stream *s, unsigned long *offset, Byte seek)
+{
+    unsigned long target, left;
+    int n;
+    Byte f = s->channel;
+    if (s->writing) return DENIED;
+    if (!seek) { *offset = s->position; return OK; }
+    if (s->failed) return s->failed;
+    target = *offset;
+    if (target == s->position) return OK;
+    if (!s->path.dev) {
+        CART_MAILBOX[0] = CART_SEEK;
+        CART_MAILBOX[1] = f;
+        *(volatile Word *)CART_TEXT = target > 65535UL ? 65535U : (Word)target;
+        __asm { jsr 0x0880 }
+        if (CART_MAILBOX[4]) return READERR;
+        eof[f] = 0;
+        s->position = *(volatile Word *)CART_TEXT;
+        return s->position == target ? OK : RANGE;
+    }
+    if (target < s->position) {
+        if (!location_file(s->path.dev,s->path.dir)) return BADPATH;
+        channel_close(f);
+        s->failed = start(&s->path,f,READING,s->type);
+        if (s->failed) {
+            s->channel = 0;
+            return s->failed;
+        }
+        s->position = 0;
+    }
+    while (s->position < target) {
+        left = target - s->position;
+        n = getbytes(f,io,left > 120 ? 120 : (Word)left);
+        if (n < 0) {
+            s->failed = device_error(s->path.dev,READERR);
+            if (!s->failed) s->failed = READERR;
+            return s->failed;
+        }
+        if (!n) return RANGE;
+        s->position += n;
+    }
+    return OK;
+}
+
 static Byte perform(Byte op, Word addr)
 {
     Byte id = addr, i, err;
     Stream *s;
     NATIVE_XY = 0;
     if (op == 0x40 || op == 0x44) return open_file((Byte *)addr,op == 0x44);
-    if (op == 0x41 || op == 0x42) {
+    if (op == 0x41 || op == 0x42 || op == 0x48 || op == 0x49) {
         if (!valid(addr,5)) return INVALID;
         id = *(Byte *)addr;
     }
@@ -447,6 +483,8 @@ static Byte perform(Byte op, Word addr)
         FS->diagnostic[1] = s->path.dev;
         if (op == 0x43) return close_file(s,1);
         if (op == 0x45) return s->writing ? close_file(s,0) : DENIED;
+        if (op == 0x48 || op == 0x49)
+            return position(s,(unsigned long *)(addr+1),op == 0x49);
         err = transfer(s,(Byte *)addr,op == 0x42);
         if (err && op == 0x42 && s->writing) s->failed = err;
         return err;
@@ -536,6 +574,7 @@ static __noinline Byte files_dispatch(Byte op)
 {
     Byte err;
     Word addr = NATIVE_XY;
+    if (op == FILE_SCAN) return reserve(&p2,0,1);
     if (op == FILE_BEGIN) return begin();
     if (op == FILE_END) { finish(); return OK; }
     if (op == 0x46) {

@@ -52,6 +52,13 @@ names. Expect one match. A `DosFind` result holds a copied name, type,
 flags and block count. Iterate with `dosfindfirst` and `dosfindnext`
 until DOSEND, or release the cursor early with `dosfindclose()`.
 
+[XDIR MIX](xdir.c) demonstrates a search and two passes per input
+while one writer stays open. Follow the [setup instructions](../NATIVE.md#phase-6c-cross-directory-qualification)
+on disposable media. On one device, live directory changes require
+unmounted SoftIEC and the same resolved storage root or partition.
+Handle DOSBUSY on other switches and on a second reader of the same
+1581 file. Close the conflicting handle before retrying.
+
 ```c
 unsigned char handle, error;
 unsigned int done;

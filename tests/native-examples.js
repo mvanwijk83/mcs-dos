@@ -21,7 +21,7 @@ require('./shell')('native-examples', async session => {
     await check('hash 0:pattern','CRC16=D433');
     await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 19');
     await check('xdir','XDIR SETUP  BASE  READ  WRITE  CHECK');
-    await check('xdir read','Probe unavailable 9');
+    await check('xdir read','Failed step 10');
     await check('versions.com','2.3 MCS-DOS','1.0 API');
     await check('outtest.com','Console: local','Standard output!');
     await check('sysstat.com','MCS-DOS 2.3  API 1.0','Logical drive: 8','Directory: \\', 'Allocation: 8167 bytes');

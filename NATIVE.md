@@ -62,7 +62,7 @@ NIBBLES
 | [HASH.COM](sdk/hash.c) | Compute CRC-16/CCITT-FALSE of a file. The FILETEST pattern gives D433. |
 | [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
 | [IOTEST.COM](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
-| [XDIR.COM](sdk/xdir.c) | Development-only cross-directory check. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
+| [XDIR.COM](sdk/xdir.c) | Cross-directory transfers and two-pass processing with the public API. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
 ### Finding programs and batch files
@@ -512,13 +512,15 @@ The final short read includes the EOI byte. A transfer error can return
 partial progress. A writer that fails a transfer cannot commit.
 
 Two opaque handles belong to the running application. Up to two readers
-can have independent positions, including on the same file. Only one
+can have independent positions, including on the same file except on
+the 1581, where a second open of that file returns DOSBUSY. Only one
 application writer may be open. It excludes other opens on that file.
 Handles expire at close or abort. This implementation issues at most
 255 successful opens per invocation to avoid recycling stale byte values.
-No call waits for a lock. A different directory on an already active
-device, a second cartridge writer or unavailable channels can return
-DOSBUSY. The underlying device can impose additional limits.
+No call waits for a lock. Switching directories on a device with an open
+stream requires unmounted SoftIEC storage on the same resolved volume.
+Other switches, a second cartridge writer or unavailable channels can
+return DOSBUSY. The underlying device can impose additional limits.
 
 #### Reader positions and directory searches
 
@@ -746,8 +748,8 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26347.10 leaves 69 bytes below $8000. Bank 33 uses
-2,405 bytes and bank 34 uses 7,607 bytes. Recheck the generated report
+development build 26347.11 leaves 103 bytes below $8000. Bank 33 uses
+2,197 bytes and bank 34 uses 7,414 bytes. Recheck the generated report
 after every change to resident code.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
@@ -925,13 +927,19 @@ Reject overflow explicitly and abort unpublished output on failure.
 Never silently truncate a wildcard expansion. Exclude the archive from
 input, including any old version seen before opening the writer.
 
-**Cross-directory policy (Option B).** Keep the same-directory guard
-until the specific backend and firmware have passed channel tests.
-Allow switches only for verified combinations. Test same-volume directory
-changes separately from partition, mount and volume changes. No hidden
-close and replay of other live streams. On unsupported combinations
-return DOSBUSY without disturbing another owner. A rejected FINDNEXT
-can resume after the conflicting handle closes.
+**Cross-directory policy (Option B).** After SUBST resolution, reserve()
+uses the physical drive model cached by navigation. It does no extra IEC
+probe. With live streams on the same device, allow directory changes on
+unmounted SoftIEC when the first nonempty path component matches in full.
+Legacy SoftIEC uses the storage root (USB1 differs from USB10). Partitioned
+SoftIEC uses the resolved partition number (@1 differs from @10). The
+virtual root has no volume. Selection depends on protocol, without a
+firmware version check. Tests on hardware covered sibling directories.
+
+Other backends, mounted images and volume changes retain the guard.
+The separate restriction on switching directories under redirected
+output still applies. DOSBUSY leaves existing streams open and positions
+intact. Retry a rejected FINDNEXT after closing the conflicting handle.
 
 **Hardware check.** Use fresh names in one writable directory. Run
 `FILETEST P6DATA` then `IOTEST P6DATA P6OUT P6D?TA`. Expect one match
@@ -946,15 +954,9 @@ directory change, rewind, error and close.
 
 ### Phase 6C cross-directory qualification
 
-The development cartridge includes a private diagnostic request ($EF)
-for XDIR.COM. It is absent from standard builds and the public API.
-It checks the executable name, rejects redirection and mounted images,
-and identifies the current physical device before the first open. Its
-permission lives in the invocation's file table. Only P6A and P6B with
-the same resolved parent on that device may be switched. SoftIEC needs
-a parent below the virtual root. The 1581 experiment only allows live
-readers. XDIR uses the ordinary file services for all data transfers.
-No result changes the policy for subsequent programs.
+Build 26347.11 retired the private $EF diagnostic used to qualify the
+P6A and P6B sibling pair. XDIR now uses only public API 1.0 calls.
+Update both the cartridge and the example disk for this test.
 
 On each Ultimate, use a fresh, disposable parent on USB1. Keep the
 example disk on drive 8. Run each line separately and stop on failure.
@@ -970,6 +972,7 @@ MD P6B
 8:XDIR BASE
 8:XDIR READ
 8:XDIR WRITE
+8:XDIR MIX
 8:XDIR CHECK
 DIR P6A\*
 DIR P6B\*
@@ -983,9 +986,10 @@ FSTAT, FIND and a missing file. WRITE repeats READ before creating
 P6B\RESULT. It keeps the writer open during a switch and rewind, closes
 it while the reader is live, then verifies the output and both originals.
 CHECK independently rereads both samples. No command removes the files.
-Expect only SAMPLE in P6A and SAMPLE plus RESULT in P6B. All are 513 bytes.
+Expect SAMPLE and JOINED in P6A and SAMPLE plus RESULT in P6B.
+JOINED is 1,026 bytes. The other three files are 513 bytes each.
 
-Record the firmware, displayed backend, command, failed step, DOS code
+Record the firmware, device, command, failed step, DOS code
 and drive status. After a failure, CHECK can independently test the
 originals. Inspect both directories before trying another fresh pair.
 
@@ -998,6 +1002,9 @@ originals. Inspect both directories before trying another fresh pair.
 | 18–22 | Reverse direction, metadata, enumeration and missing file |
 | 30–34 | Staged write across a directory switch, rewind and close |
 | 35–37 | Published data, originals and output location |
+| 40–43 | Create JOINED, check member order, metadata and open |
+| 44–49 | Rewind, two passes, write, EOF, close and end of enumeration |
+| 50–53 | Publish, reopen and verify JOINED through EOF |
 
 Build 26347.9 passed the control run using cartridge and 1541 paths.
 The host independently verified all 513 output bytes. On a VICE 1581,
@@ -1034,8 +1041,31 @@ On the same machine, SETUP, WRITE (including its complete READ pass)
 and a separate CHECK passed in a fresh pair of sibling directories.
 WRITE verified the published 513-byte RESULT in P6B, both original
 samples and the absence of RESULT in P6A. The original crash did not
-recur. This qualifies the tested legacy SoftIEC scenario only. The
-development guard remains in place pending tests on 1.2.1.
+recur. The developer also reported the full qualification sequence
+passed on 1.2.1.
+
+### Phase 6D combined file operations
+
+XDIR MIX keeps a staged P6A\JOINED open while searching P6B for
+six-character names. It checks RESULT then SAMPLE, calls FSTAT and
+opens each input once. After a verification pass through EOF it rewinds
+the reader and copies the second pass. It closes the writer explicitly
+and verifies every byte with different read boundaries. There are no
+archive headers or compression in this test.
+
+To reuse a successful Phase 6C pair, start in its parent directory and
+run READ, MIX and CHECK. MIX requires RESULT and refuses to replace
+JOINED. A second MIX should fail at step 40. An early return before
+publication leaves cleanup to the native program exit handler.
+
+On 26347.11 the [VICE control](tests/native-cross-control.js) used
+the cartridge for P6A and a 1541 for P6B. MIX failed at step 41 before
+RESULT existed, succeeded after WRITE and refused a repeat at step 40.
+The host compared all 513 RESULT bytes and all 1,026 JOINED bytes after
+copying JOINED to the disk. The [1581 regression](tests/native-cross.js)
+returned DOSBUSY at step 6 for BASE and step 11 for READ and WRITE.
+CHECK verified both originals. These runs exercise independent devices
+and blocked switches. The same-volume MIX case still needs SoftIEC hardware.
 
 ### Sharing rules for future TSRs
 

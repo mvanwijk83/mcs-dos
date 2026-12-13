@@ -36,11 +36,12 @@ Run `node tests/native-io.js` for direct cartridge positioning, 1541
 rewind with a live writer, search order, staged-file exclusion, readback
 and the 254-member boundary. `node tests/native-context.js` also tests
 a blocked 1581 directory switch and retry with SUBST.
-Run `node tests/native-switch.js` for the standard and development
-permission checks. With a native development CRT, `node tests/native-cross.js`
-uses two disposable 1581 partitions. `node tests/native-cross-control.js`
-substitutes independent cartridge and 1541 paths for the diagnostic's
-two directories and verifies the published output outside the emulator.
+Run `node tests/native-switch.js` for SoftIEC volume boundaries, mounts
+and locks. `node tests/native-cross.js` checks DOSBUSY for a duplicate
+1581 reader and switches between two disposable 1581 partitions.
+`node tests/native-cross-control.js` substitutes independent cartridge
+and 1541 paths, exercises MIX cleanup and checks both outputs byte for
+byte outside the emulator.
 Run `node tests/native-files.js` for binary transfers, metadata, handle
 ownership, bounds, staged writes, abandonment and redirection conflicts.
 `node tests/native-guards.js` uses a full 1541 image and a locked file.

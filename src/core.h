@@ -130,6 +130,7 @@ extern unsigned char transfer_errors;
  * allocations, never a borrowed scratch buffer. Resident gates copy ROM string
  * arguments before changing banks when the callee needs their contents.
  */
+extern unsigned char location_models[LOCATIONCOUNT]; /* zero until path resolution */
 extern char working[LOCATIONCOUNT][PATHSIZE], cachedir[PATHSIZE];
 extern unsigned int freeblocks;
 extern char volume[17], diskid[3];

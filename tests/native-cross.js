@@ -18,13 +18,10 @@ require('./shell')('native-cross', async ({disk,command,enter})=>{
     await check('md p6a /size:400');
     await check('md p6b /size:400');
     await check('xdir setup','XDIR passed');
-    await check('xdir write','Probe unavailable 9');
-    // Characterize this VICE model. Re-evaluate the guard if either
-    // negative control ever succeeds on an updated emulator or ROM.
-    await check('xdir base','Failed step 7 DOS 0 drive 0');
-    // VICE 1581 invalidates the first channel when changing partitions.
-    await check('xdir read','Failed step 13 DOS 12');
+    await check('xdir base','Failed step 6 DOS 8');
+    await check('xdir read','Failed step 11 DOS 8');
+    await check('xdir write','Failed step 11 DOS 8');
     await check('xdir check','XDIR passed');
     await check('xdir setup','Failed step 1');
-    console.log('PASS reproduced 1581 read failure, verified originals and guarded writers');
+    console.log('PASS 1581 duplicate reader and partition guards, verified originals');
 },undefined,{drive:1581}).catch(e=>{ console.error(e); process.exitCode=1; });

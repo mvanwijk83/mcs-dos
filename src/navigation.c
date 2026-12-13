@@ -5,7 +5,8 @@
 #pragma code(nav_code)
 #pragma data(nav_data)
 
-static unsigned char models[LOCATIONCOUNT], touched[LOCATIONCOUNT];
+unsigned char location_models[LOCATIONCOUNT];
+static unsigned char touched[LOCATIONCOUNT];
 static unsigned char physicaldev, filesystem, firsttrack, lasttrack, directorytrack;
 #pragma bss(hidden_state)
 static char selecteddir[2][PATHSIZE];
@@ -23,9 +24,9 @@ static char component[17];
 static unsigned char modelof(unsigned char dev)
 {
     unsigned char slot = location_index(dev);
-    if (dev && !models[slot])
-        models[slot] = drivemodel(dev, 0);
-    return models[slot];
+    if (dev && !location_models[slot])
+        location_models[slot] = drivemodel(dev, 0);
+    return location_models[slot];
 }
 
 /* Resolve CMD partition names to stable numeric components. Both names and
@@ -706,7 +707,7 @@ __noinline void bank_nav_finish(void)
     }
     /* Re-establish physical context on the next command, including disk swaps. */
     physicaldev = 255;
-    memset(models, 0, sizeof(models));
+    memset(location_models, 0, sizeof(location_models));
     cachevalid = 0;
 }
 
@@ -731,7 +732,7 @@ void nav_invalidate(void)
     mount_invalidate();
     physicaldev = 255;
     cachevalid = 0;
-    memset(models, 0, sizeof(models));
+    memset(location_models, 0, sizeof(location_models));
     memset(touched, 0, sizeof(touched));
     touched[location_index(drive)] = 1;
 }
@@ -745,7 +746,7 @@ void nav_reset(void)
     subst_begin();
     memset(working, 0, sizeof(working));
     rawreadmask = rawreading = 0;
-    memset(models, 0, sizeof(models));
+    memset(location_models, 0, sizeof(location_models));
     memset(touched, 0, sizeof(touched));
     physicaldev = 255;
 }

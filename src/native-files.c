@@ -84,25 +84,17 @@ static Byte protected_file(const Path *p)
     return 0;
 }
 
-/* No backend is qualified for general cross-directory use yet. Test only
- * the designated sibling pair, under one resolved parent on one device. */
-static Byte allow_switch(const Path *a, const Path *b, Byte writing)
+/* path() resolves SUBST and caches the physical backend before reserve().
+ * Never probe or select a drive to decide whether it may be switched.
+ * Legacy paths start with a storage root, partitioned paths with @number. */
+static Byte allow_switch(const Path *a, const Path *b)
 {
-#ifdef NATIVE_DEV
-    if (a->dev && a->dev == b->dev && a->dev == FS->probeDevice &&
-        (!writing || FS->probeWrite)) {
-        const char *x = strrchr(a->dir,0x5c), *y = strrchr(b->dir,0x5c);
-        if (FS->probeModel != DRIVE_1581 && (!x || !y)) return 0;
-        if (x) ++x; else x = a->dir;
-        if (y) ++y; else y = b->dir;
-        if (x-a->dir != y-b->dir) return 0;
-        for (Byte i=0;i<x-a->dir;++i)
-            if (a->dir[i] != b->dir[i]) return 0;
-        return (!stricmp(x,"p6a") && !stricmp(y,"p6b")) ||
-               (!stricmp(x,"p6b") && !stricmp(y,"p6a"));
-    }
-#endif
-    return 0;
+    Byte model = location_models[location_index(a->dev)], n = 0;
+    if ((model != DRIVE_SOFTIEC && model != DRIVE_SOFTIEC_PART) ||
+        mount_active(a->dev)) return 0;
+    while (a->dir[n] && a->dir[n] != 0x5c) ++n;
+    return n && !strnicmp(a->dir,b->dir,n) &&
+        (!b->dir[n] || b->dir[n] == 0x5c);
 }
 
 /* Do not switch a device's selected partition underneath a live channel.
@@ -122,8 +114,10 @@ static Byte reserve(Path *p, Byte writing, Byte stat)
         if (!s->id) continue;
         if (s->path.dev == p->dev) {
             if (!same(&s->path,p)) {
-                if (!allow_switch(&s->path,p,writing || s->writing)) return BUSY;
-            } else if ((writing || s->writing) && (!stricmp(p->name,s->target) ||
+                if (!allow_switch(&s->path,p)) return BUSY;
+            } else if ((writing || s->writing ||
+                (!stat && location_models[location_index(p->dev)] == DRIVE_1581)) &&
+                (!stricmp(p->name,s->target) ||
                 !stricmp(p->name,s->path.name) || !stricmp(p->name,s->backup))) return BUSY;
         }
         if (s->path.dev) pinned |= cmddev[0] == s->path.dev ? 1 : 2;

@@ -182,27 +182,6 @@ static Byte search(Byte op, Word addr)
     return result;
 }
 
-#ifdef NATIVE_DEV
-/* Diagnostic only. Identify the backend before opening any data channels.
- * Never grant permission to change partitions or mounted image contexts. */
-static Byte probe_begin(Byte write)
-{
-    Byte model;
-    if (redirected || stricmp(p1.name,"xdir.com") || FS->next || FS->searching ||
-        write > 1 || !path("p6a\\sample",&p2) || !p2.dev || mount_active(p2.dev))
-        return DENIED;
-    model = drivemodel(p2.dev,0);
-    if (model != DRIVE_SOFTIEC && model != DRIVE_SOFTIEC_PART &&
-        (model != DRIVE_1581 || write)) return UNSUPPORTED;
-    if (model != DRIVE_1581 && !strchr(p2.dir,0x5c)) return DENIED;
-    FS->probeModel = model;
-    FS->probeDevice = p2.dev;
-    FS->probeWrite = write;
-    NATIVE_X = model;
-    return OK;
-}
-#endif
-
 /* Bank 33 exposes the entire application at $8000 and above. */
 static __noinline void native_dispatch(void)
 {
@@ -266,11 +245,6 @@ static __noinline void native_dispatch(void)
         NATIVE_X = drive;
         NATIVE_Y = dosdrives();
         break;
-#ifdef NATIVE_DEV
-    case 0xef:
-        NATIVE_A = probe_begin(NATIVE_X);
-        break;
-#endif
     case 0x4a: case 0x4b: case 0x4c:
         optionalheader = 1;
         memset(FS->diagnostic,0,5);

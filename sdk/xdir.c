@@ -1,4 +1,4 @@
-/* Development cartridge only. Work in a disposable parent with empty
+/* Use the public file API. Work in a disposable parent with empty
  * P6A and P6B. CREATE only, never replace an existing file. */
 #include <mcsdos.h>
 #include <ctype.h>
@@ -13,26 +13,13 @@ static int stricmp(const char *x,const char *y)
 #define LEFT "p6a\\sample"
 #define RIGHT "p6b\\sample"
 #define OUT "p6b\\result"
-#define API 0x09fc
+#define JOINED "p6a\\joined"
 static unsigned char a,b,buf[260];
 static unsigned int done;
 static unsigned long pos;
 static DosStat info;
 static DosFind entry;
 static char arg[10],number[6];
-static volatile unsigned char model;
-
-static __noinline unsigned char enable(unsigned char writing)
-{
-    return __asm {
-        ldx writing
-        lda #$ef
-        jsr API
-        stx model
-        sta accu
-    };
-}
-
 static unsigned char block(unsigned char h, unsigned int start, unsigned int n,
                            unsigned char seed, unsigned char write)
 {
@@ -111,6 +98,51 @@ static unsigned char writer(void)
     return 0;
 }
 
+/* Keep a single writer open through a directory walk and two passes
+ * per file. This is a byte-for-byte concatenation, without headers. */
+static unsigned char mix(void)
+{
+    unsigned char err, pass, member=0, seed;
+    unsigned int i, n;
+    const char *path;
+    if (dosfopen(JOINED,DOSCREATE,DOSSEQ,&b)) return 40;
+    err = dosfindfirst("p6b\\??????",&entry);
+    while (!err) {
+        if (!stricmp(entry.name,"result") || !stricmp(entry.name,"sample")) {
+            if (member>1 || stricmp(entry.name,member ? "sample" : "result")) return 41;
+            path = member ? RIGHT : OUT;
+            seed = member ? 0xaa : 0x33;
+            if (dosfstat(path,&info) || info.type!=DOSSEQ ||
+                ((info.flags&DOSEXACT) && info.bytes!=513)) return 42;
+            if (dosfopen(path,DOSREAD,DOSSEQ,&a)) return 43;
+            for (pass=0;pass<2;++pass) {
+                if (pass && dosfseek(a,0)) return 44;
+                for (i=0;i<513;i+=n) {
+                    n = i ? 253 : 260;
+                    if (block(a,i,n,seed,0)) return 45;
+                    if (pass && (dosfwrite(b,buf,n,&done) || done!=n)) return 46;
+                }
+                if (dosfread(a,buf,1,&done) || done) return 47;
+            }
+            if (dosfclose(a)) return 48;
+            ++member;
+        }
+        err = dosfindnext(&entry);
+    }
+    if (err!=DOSEND || member!=2) return 49;
+    if (dosfclose(b) || dosfopen(JOINED,DOSREAD,DOSSEQ,&a)) return 50;
+    for (member=0;member<2;++member) {
+        seed = member ? 0xaa : 0x33;
+        for (i=0;i<513;++i) {
+            if (!(i&255) && (dosfread(a,buf,i==512 ? 1 : 256,&done) ||
+                done!=(i==512 ? 1 : 256))) return 51;
+            if (buf[i&255]!=((unsigned char)i^seed)) return 52;
+        }
+    }
+    if (dosfread(a,buf,1,&done) || done || dosfclose(a)) return 53;
+    return 0;
+}
+
 static void decimal(unsigned int n)
 {
     utoa(n,number,10);
@@ -119,22 +151,15 @@ static void decimal(unsigned int n)
 
 int main(void)
 {
-    unsigned char step,err;
+    unsigned char step;
     DosError detail;
     if (dosgetargc()!=2 || dosgetarg(1,arg,sizeof(arg)) ||
         (stricmp(arg,"setup") && stricmp(arg,"check") &&
-         stricmp(arg,"base") && stricmp(arg,"read") && stricmp(arg,"write")))
-        return doswrite("XDIR SETUP  BASE  READ  WRITE  CHECK\nUse empty P6A and P6B directories.\n");
+         stricmp(arg,"mix") && stricmp(arg,"base") && stricmp(arg,"read") && stricmp(arg,"write")))
+        return doswrite("XDIR SETUP  BASE  READ  WRITE  CHECK\n     MIX\nUse empty P6A and P6B directories.\n");
     unsigned char writing = !stricmp(arg,"write");
-    err = enable(writing);
-    if (err) {
-        doswrite("Probe unavailable ");
-        decimal(err);
-        dosnewline();
-        return err;
-    }
-    doswrite(model==3 ? "1581\n" : model==8 ? "Legacy SoftIEC\n" : "Partitioned SoftIEC\n");
     if (!stricmp(arg,"setup")) step = setup();
+    else if (!stricmp(arg,"mix")) step = mix();
     else if (!stricmp(arg,"base")) step = baseline();
     else if (!stricmp(arg,"check")) step = verify(LEFT,0x55) ? 4 : verify(RIGHT,0xaa) ? 5 : 0;
     else {

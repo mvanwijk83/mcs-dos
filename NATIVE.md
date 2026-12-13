@@ -63,6 +63,7 @@ NIBBLES
 | [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
 | [IOTEST.COM](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
 | [XDIR.COM](sdk/xdir.c) | Cross-directory transfers and two-pass processing with the public API. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
+| [MARC.COM](apps/marc/README.md) | Create, extract, list and test flat LHA archives. See [Phase 7](#phase-7-marc). |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
 ### Finding programs and batch files
@@ -137,6 +138,37 @@ miss path reduced the 1541 interval from the first failed probe to opening
 STATUS.COM from about 177 ms to 3.9 ms. [nav_finish](src/navigation.c)
 invalidates the cache between commands to allow disk swaps. Streaming
 host backends do not populate this cache.
+
+### Launch timing on NATIVE.D64
+
+[The launch benchmark](tests/native-launch-benchmark.js) measures PAL
+cycles from runcmd to native_enter, excluding typing, application code
+and return to the prompt. Build 26347.12 used true 1541 emulation with
+IEC traps disabled. Each column gives the median of three launches in
+seconds. Lookup includes the directory operation. The body excludes
+the 18-byte header. Totals include open, header, EOF, close and setup.
+
+| Command from 8: | Directory | Lookup | Open | Body | Total |
+|---|---:|---:|---:|---:|---:|
+| MARC | 7.49 | 7.85 | 1.06 | 18.11 | 27.11 |
+| MARC.COM | 7.49 | 7.85 | 1.06 | 18.07 | 27.06 |
+| STATUS | 7.33 | 7.69 | 0.65 | 0.01 | 8.41 |
+| 0:MARC (cartridge copy) | 0.14 | 0.15 | 0.06 | 0.99 | 1.23 |
+| MARC (experimental filter) | 1.95 | 2.31 | 1.06 | 18.11 | 21.57 |
+
+MARC.COM occupied 7,240 bytes on disk, STATUS.COM 21. The candidate
+disk contained 20 COM files and DEMO.BAT. The loader reads the header
+and body sequentially from one open file. It checks the header and
+available space before reading the body. The observed body rate was
+about 399 bytes/s for MARC on this emulated drive.
+
+The experimental run substituted `$0:MARC*` for `$` at KERNAL SETNAM
+in a disposable VICE session. Only one entry matched. The shipping
+resolver still requests a full list. A production filter would need
+to preserve exact-name shadowing, COM/BAT priority, case handling
+and cartridge fallback. Never mark a partial directory as a complete
+cache. Keep a general path for unsupported backends and ambiguous
+names. Savings depend on directory size and prefix collisions.
 
 ### Redirecting native output
 
@@ -748,8 +780,8 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26347.11 leaves 103 bytes below $8000. Bank 33 uses
-2,197 bytes and bank 34 uses 7,414 bytes. Recheck the generated report
+development build 26347.12 leaves 103 bytes below $8000. Bank 33 uses
+2,197 bytes and bank 34 uses 7,445 bytes. Recheck the generated report
 after every change to resident code.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
@@ -788,14 +820,16 @@ node tests/native-c.js
 node tests/native-context.js
 node tests/nibbles.js
 node tests/nibbles.js --ntsc
+node tests/marc.js
+node tests/marc-errors.js
 node tests/native-examples.js --publish
 ```
 
 The example test uses [sdk/examples.js](sdk/examples.js) to assemble the
-eight assembly examples, compile eleven C programs including Nibbles, generate the PETSCII
+eight assembly examples, compile twelve C programs including Nibbles and MARC, generate the PETSCII
 batch and create a fresh candidate disk in
 `build/native-examples`. It boots a disposable copy of the development
-cartridge in VICE and attaches that disk. The four file examples use a disposable cartridge for their test data. Only a passing run with
+cartridge in VICE and attaches that disk. The file examples use a disposable cartridge for their test data. Only a passing run with
 `--publish` replaces `dev/native.d64`. The latter is a local, ignored
 development artifact. Run without the flag to test without replacing it.
 See the [SDK quick start](sdk/README.md) to assemble a single file.
@@ -912,10 +946,8 @@ Copy results to caller-owned buffers rather than exposing internal structures.
 
 ### Phase 6 and the MARC open budget
 
-MARC will create and extract flat LHA archives (.LHA by default, .LZH
-also accepted) for SEQ, PRG and USR. Allow stored data and one interoperable
-LZSS method. Verify against independent tools when implementing MARC.
-The interface and layout are deferred until the file services are ready.
+MARC creates and extracts flat LHA archives (.LHA by default, .LZH
+also accepted) for SEQ, PRG and USR. See [Phase 7](#phase-7-marc).
 
 Limit MARC to **254 members**. One archive plus 254 successful member
 opens uses all 255 nonzero IDs. Do preflight checks with FSTAT and FIND.
@@ -1065,7 +1097,106 @@ The host compared all 513 RESULT bytes and all 1,026 JOINED bytes after
 copying JOINED to the disk. The [1581 regression](tests/native-cross.js)
 returned DOSBUSY at step 6 for BASE and step 11 for READ and WRITE.
 CHECK verified both originals. These runs exercise independent devices
-and blocked switches. The same-volume MIX case still needs SoftIEC hardware.
+and blocked switches. The developer subsequently confirmed the Phase 6D
+SoftIEC hardware checks, including same-volume MIX.
+
+### Phase 7 MARC
+
+[MARC v1.0](apps/marc/README.md) is a standalone Oscar64 utility.
+Run `MARC A archive source [0|1]`, `MARC X archive [directory]`,
+`MARC L archive` or `MARC T archive`. A accepts one required filename or
+wildcard pattern. Creation is flat and excludes the active output via
+the native search filter. Missing extensions default to .LHA.
+The header and status lines use DOS output so they can be redirected.
+The console wraps automatically after the 40th dash. A redirected
+stream receives an explicit newline there.
+
+**Format.** The SEQ archive consists of level 0 LHA members followed by
+a zero byte. Multi-byte quantities are little-endian. For an ASCII name
+of length N, MARC emits the following layout.
+
+| Offset | Contents |
+|---|---|
+| 0–1 | N + 27, then the low byte of the sum of all remaining header bytes |
+| 2–6 | ASCII `-lh0-` (stored) or `-lzs-` (LArc LZSS) |
+| 7–14 | Packed and original byte counts, each 32 bits |
+| 15–20 | DOS epoch 1980-01-01, attribute $20, level 0 |
+| 21–21+N | N and the bare filename (1–16 bytes) |
+| 22+N | CRC16 of the original bytes, initial zero, reflected polynomial $A001 |
+| 24+N | Generic OS byte $00, ASCII MCS, then DOSSEQ ($10), DOSPRG ($11) or DOSUSR ($12) |
+| 29+N | Packed data, including the original load address for PRG input after decoding |
+
+The type tag is a MARC convention in the [level 0 extended area](https://github.com/jca02266/lha/blob/master/header.doc.md).
+It does not change the stored filename or payload. Other readers may
+ignore it or lose it on repacking. Untagged members default to SEQ.
+Reject paths, device separators, wildcard characters and invalid names.
+DOSCREATE refuses collisions. CRC failure aborts the current member
+without rolling back previously closed members. A failed creation
+abandons the entire writer via normal native exit cleanup.
+
+**Compression.** The 2,048-byte ring starts filled with spaces at write
+index 2031. A one bit introduces an eight-bit literal. A zero introduces
+an eleven-bit absolute ring index and a four-bit length minus two.
+Bits are sent most significant first. Matches can overlap. The encoder
+tracks one candidate per low-six-bit hash slot. This bounds search
+time and costs 128 bytes. It measures each input and rewinds it once,
+falling back to stored data unless the packed payload is smaller.
+A second-pass mismatch in length, packed count or CRC aborts creation.
+The decoder consumes exactly the declared sizes. T shares X's decoder.
+L streams past payloads without validating their CRCs.
+
+**Memory.** The [build script](apps/marc/build.js) uses the SDK's
+optional codeStart to place persistent code at $8821. The entry stub
+remains at $8010. A separate linker region at $8021–$8820 holds
+the one-time command parser, its strings and the archive path. Once
+parse() has returned and the archive is open, the ring overwrites
+this entire region. Keep all later code and data outside it. The
+7,238-byte image needs 626 more bytes for BSS and alignment, 56 for
+static frames and 128 for the stack, totalling 8,048 bytes. This leaves
+119 bytes on an otherwise empty system. Batch allocations can prevent
+launch.
+
+**IEC channel protection in 26347.12.** Opening a cartridge writer
+normally invokes cart_touch to timestamp the new file. Automatic clock
+detection can cycle through IEC devices and evict a command channel.
+Closing SA15 can close the archive reader on a 1541. In VICE, extraction
+failed at the next read. Native cartridge opens now skip this optional
+probe while a live IEC stream or IEC file redirection is reserved.
+The same extraction passed after the change. The new file can therefore
+lack a timestamp even on a machine with a clock.
+
+**Output columns.** L and T reserve columns 1–16 for each filename and
+column 17 for a separator. L right-aligns the original and packed sizes
+in columns 18–23 and 25–30, including totals for one-, two- and three-digit
+file counts. Wider sizes expand as needed. T starts each result in column
+18 and ends a successful run with a line such as
+`Tested 20 files: archive OK.`
+
+**Short final reads.** The original MARC reported `File changed.` on
+ARGPROBE.COM with `MARC A 0:BACKUP *.COM` on Ultimate 1.1.0 and in
+VICE. A write inside encode() replaced the final read count of 94 with
+120. This let the encoder consume 26 stale bytes. flush() now keeps its
+own write count. The two-pass length and CRC checks remain in place.
+[The disk test](tests/native-examples.js) exercises the wildcard and
+tests the archive. VICE archived all 20 programs on the corrected disk
+(24,913 original bytes, 23,818 packed) and T verified every member.
+[The round trip](tests/marc.js) also includes a
+214-byte input whose final short block triggers an output flush in
+both stored and compressed mode.
+
+**Verification.** The original [VICE round trip](tests/marc.js) archived three
+1541 files, extracted them to the cartridge and re-archived them in
+stored mode. The [host decoder](tests/marc-format.js) checked names,
+types, headers, payloads and CRCs in both archives. The 2,170-byte
+repetitive member crossed the window boundary and packed to 536 bytes.
+The 257-byte PRG and three-byte USR were stored. Lhasa 0.6.0 extracted
+all 2,430 bytes exactly from the mixed archive. Windows tar extracted
+the stored archive byte for byte and 7-Zip 19.00 tested it successfully.
+Both Windows tar and that 7-Zip version rejected LZS decompression.
+Use option 0 for those readers. [Negative tests](tests/marc-errors.js)
+covered CRC rollback, an existing destination, untagged SEQ fallback,
+invalid paths, unsupported LH5, truncated data, a missing source and an
+empty wildcard followed by a successful retry.
 
 ### Sharing rules for future TSRs
 

@@ -28,6 +28,12 @@ program, [crc16.c](crc16.c) for command-tail processing and [ctest.c](ctest.c)
 for memory and nested API calls. The [C guide](../NATIVE.md#writing-a-c-program-with-oscar64)
 explains the automatic header, stack and heap settings.
 
+The optional JavaScript build parameter `codeStart` moves the persistent
+code region above $8021. The entry stub remains fixed. Use a separate
+linker region for the gap and check its placement before reusing the RAM.
+[MARC](../apps/marc/build.js) reuses the command parser's space for a
+2 KiB sliding window after the parser returns.
+
 The builder requests API 1.0 for all wrappers. [SYSSTAT](sysstat.c)
 shows how to retrieve the logical working
 directory, arguments, SET variables and cancellation status. Try

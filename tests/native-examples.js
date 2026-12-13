@@ -19,7 +19,27 @@ require('./shell')('native-examples', async session => {
     await check('filetest 0:pattern','Verified 513 bytes');
     await check('info 0:pattern','SEQ  Blocks: 3  Bytes: 513');
     await check('hash 0:pattern','CRC16=D433');
-    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 19');
+    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 20');
+    await check('marc /?','MARC v1.0','Usage:','MARC [/]a archive source [option]',
+        'MARC [/]t archive','LZSS, 2 KB dictionary.');
+    await check('marc a 0:pack 0:pattern','Done.');
+    await check('marc t 0:pack','Tested 1 file: archive OK.');
+    // ARGPROBE.COM ends with a short input block that flushes the writer.
+    // Exercise the real wildcard and all subsequent member boundaries.
+    for (const [cmd,summary,success] of [
+        ['marc a 0:backup *.com','Archived 20 files','Done.'],
+        ['marc l 0:backup','xdir.com         ','20 files         '],
+        ['marc t 0:backup','xdir.com         OK','Tested 20 files: archive OK.']
+    ]) {
+        await enter('cls');
+        const text = await enter(cmd,600);
+        console.log(cmd,text);
+        if (cmd==='marc l 0:backup') {
+            const totals = text.split('\n').find(line=>line.startsWith('20 files'));
+            assert(totals && /^ *\d+ +\d+$/.test(totals.slice(17)) && totals.length===30,text);
+        }
+        assert(text.includes(summary) && text.includes(success),text);
+    }
     await check('xdir','XDIR SETUP  BASE  READ  WRITE  CHECK');
     await check('xdir read','Failed step 10');
     await check('versions.com','2.3 MCS-DOS','1.0 API');

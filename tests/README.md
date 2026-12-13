@@ -23,6 +23,13 @@ Add `--publish` to refresh the local `dev/native.d64` only after a pass.
 The `native-session` loader regression requires no extra assembler.
 Run `node tests/native-lookup.js` with Oscar64 and VICE for extensionless
 execution, cartridge fallback, shadowing, arguments and redirection.
+After building the example disk, run `node tests/native-launch-benchmark.js`
+to time dispatch through native entry in PAL VICE. Add `--filtered` to
+substitute a MARC prefix query during directory lookup in the disposable
+emulator. The two runs write `build/native-launch.json` and
+`build/native-launch-filtered.json` with cycle counts. See the
+[launch timings](../NATIVE.md#launch-timing-on-natived64).
+
 Run `node tests/native-lookup-benchmark.js` with the development CRT and
 its matching map to record PAL cycles in `build/native-lookup-benchmark.json`.
 It creates disposable ten-entry directories on a true-drive 1541 and the
@@ -42,6 +49,12 @@ and locks. `node tests/native-cross.js` checks DOSBUSY for a duplicate
 `node tests/native-cross-control.js` substitutes independent cartridge
 and 1541 paths, exercises MIX cleanup and checks both outputs byte for
 byte outside the emulator.
+Run `node tests/marc.js` for the MARC 1541-to-cartridge round trip.
+It builds MARC.COM, reads both archive methods back from disk and
+independently checks the level 0 headers, type tags, LZS stream, CRC
+and payloads. Run `node tests/marc-errors.js` with that executable for
+a damaged member, failed extraction cleanup, untagged files, rejected
+paths, unsupported methods, truncation and empty wildcard results.
 Run `node tests/native-files.js` for binary transfers, metadata, handle
 ownership, bounds, staged writes, abandonment and redirection conflicts.
 `node tests/native-guards.js` uses a full 1541 image and a locked file.

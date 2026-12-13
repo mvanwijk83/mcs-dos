@@ -153,7 +153,12 @@ static Byte start(Path *p, Byte f, Byte mode, Byte type)
         return err ? err : NODEVICE;
     }
     eof[f] = 0;
-    if (mode && !p->dev) cart_touch(f);
+    /* RTC auto-detection cycles through IEC command channels. Evicting
+     * an active drive's SA15 also closes its data files on a 1541.
+     * Leave the optional creation date unset while IEC is reserved. */
+    if (mode && !p->dev && !(FS->slot[0].id && FS->slot[0].path.dev) &&
+        !(FS->slot[1].id && FS->slot[1].path.dev) &&
+        !(outputkind == OUTPUT_FILE && outputpath.dev)) cart_touch(f);
     return OK;
 }
 

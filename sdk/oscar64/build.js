@@ -12,7 +12,9 @@ function range(map, name) {
     return [parseInt(m[1],16), parseInt(m[2],16)];
 }
 
-function build(source, {out = 'build/native-c', heap, stack = 256} = {}) {
+function build(source, {out = 'build/native-c', heap, stack = 256, codeStart = 0x8021} = {}) {
+    if (!Number.isInteger(codeStart) || codeStart < 0x8021 || codeStart >= limit)
+        throw Error('Invalid start of persistent code');
     const name = path.parse(source).name;
     if (!/^[a-z0-9_-]{1,12}$/i.test(name)) throw Error('Use a 1–12 character CBM program name');
     if (!Number.isInteger(stack) || stack < 16 || stack > 8192 ||
@@ -32,7 +34,7 @@ function build(source, {out = 'build/native-c', heap, stack = 256} = {}) {
     fs.writeFileSync(crt,runtime.replace('#pragma startup(startup)','').replace(/\bstartup\b/g,'runtime_startup'));
     function link(end, frames) {
         execFileSync(compiler,['-n','-Os','-psci','-tf=bin','-rt='+crt,'-i='+__dirname,
-            '-dDOSFIXEDEND='+end, '-dDOSFRAMES='+frames, '-o='+prefix+'.bin',
+            ...(codeStart===0x8021?[]:['-dDOSCODESTART='+codeStart]), '-dDOSFIXEDEND='+end, '-dDOSFRAMES='+frames, '-o='+prefix+'.bin',
             path.join(__dirname,'startup.c'),path.resolve(source)],{windowsHide:true,stdio:'inherit'});
         return fs.readFileSync(prefix+'.map','utf8');
     }

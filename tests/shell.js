@@ -89,9 +89,9 @@ module.exports = async function withShell(name, test, prepare, options = {}) {
         await delay(wait);
         return screen();
     }
-    async function until(predicate) {
+    async function until(predicate, polls = 80) {
         let text;
-        for (let i = 0; i < 80; i++) {
+        for (let i = 0; i < polls; i++) {
             await command('x');
             await delay(250);
             text = await screen();
@@ -100,12 +100,12 @@ module.exports = async function withShell(name, test, prepare, options = {}) {
         }
         throw Error('Timed out waiting for shell:\n' + text);
     }
-    async function enter(text) {
+    async function enter(text, polls) {
         for (let i = 0; i < text.length; i += 40)
             await keys(text.slice(i, i + 40).replaceAll('\\', '\\x5c'));
         await keys('\\x0d');
         // Device-selection commands may finish at a different default prompt.
-        return until(s => /(?:^|\n)[0-9A-W]+:\\[^\n]*>$/.test(s));
+        return until(s => /(?:^|\n)[0-9A-W]+:\\[^\n]*>$/.test(s), polls);
     }
     try {
         for (let i = 0; i < 300; i++) {

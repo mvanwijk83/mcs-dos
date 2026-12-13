@@ -46,7 +46,8 @@ static unsigned char drivemodel(unsigned char d,unsigned char r){return route_mo
 #define ultimate_dir(a,b,c) (++ultimate_calls,ultimate_result)
 static const char *drivename(unsigned char d){return "8";}
 static const char *typename(unsigned char t){return t==CBM_T_DIR?"<DIR>":"SEQ";}
-static unsigned char softiec_metadata(const Path *p,const char *name){
+static char workspace[960];
+static unsigned char softiec_metadata(const Path *p,const char *name,char *work){
     ++metadata_calls;
     if(!metadata_mode)return 0;
     softiec_file_kind=!strcmp(name,"TESTDISK.DNP")?4:1;

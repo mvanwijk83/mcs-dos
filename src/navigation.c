@@ -17,7 +17,7 @@ static volatile unsigned char listing_success;
 __noinline void bank_location_select(unsigned char dev, const char *dir);
 #define select_ok(d,p) (bank_location_select(d,p), location_success)
 static Path navpath;
-static char full[PATHSIZE], component[17];
+static char component[17];
 
 /* Cache model identification within a shell session, without resetting DOS. */
 static unsigned char modelof(unsigned char dev)
@@ -519,6 +519,8 @@ static unsigned char removenative(Path *p)
  * allocation rules. CMD's virtual root is deliberately navigation-only. */
 __noinline void bank_navcmd(unsigned char operation)
 {
+    /* CD/MD/RD own command scratch during path display and validation. */
+    char *full = workspace;
     char remembered[PATHSIZE];
     unsigned char i, recursive = 0, suppress = 0, changedrive = 0;
     unsigned long sectors = 0;

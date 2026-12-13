@@ -32,6 +32,11 @@ the first location_list call, `scan` covers the interval after that call
 until openreadtype, and `after` begins when the first findfile returns.
 The `total` field runs until the next shell input call. Each launch must
 return 42. A fallback includes reading the second directory in `scan`.
+Run `node tests/native-files.js` for binary transfers, metadata, handle
+ownership, bounds, staged writes, abandonment and redirection conflicts.
+`node tests/native-guards.js` uses a full 1541 image and a locked file.
+`node tests/native-recovery.js` injects publication and rollback failures
+in the Oscar64 simulator. All three use disposable media or fixtures.
 Run `node tests/native-output.js` for colour restoration, console separation,
 empty files, append and source protection. `node tests/native-errors.js`
 checks final and in-program write failures on a full disposable D64.
@@ -110,6 +115,10 @@ REN/MOVE: native long names and PETSCII escapes, ambiguous IEC aliases, errors,
 timeouts, and restoring the DOS path (including a renamed ancestor).
 The same fixture checks binary-zero UCI success replies and partition-relative image mounts, including native long
 filenames, and restoration of the independent DOS-target directory.
+The [FSTAT fixture](native-stat.h) runs the production lookup and metadata
+code against those UCI replies. It checks legacy and partitioned paths,
+the IEC fast path, missing and malformed metadata, zero and 32-bit sizes,
+ambiguous aliases, keyboard ownership and native workspace preservation.
 The CMD protocol stand-in cannot emulate this UCI operation and skips SoftIEC directory
 renaming; its SD2IEC mode still exercises the ordinary IEC rename path.
 

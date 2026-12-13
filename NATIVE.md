@@ -1,6 +1,6 @@
 # Native programs in MCS-DOS 2.3
 
-**Development reference · Phase 4C · executable format 1 · API 1.0**
+**Development reference · Phase 5 · executable format 1 · API 1.0**
 
 This is the working specification for the 2.3 branch. Update the examples,
 service table, limitations and verification notes together when behaviour
@@ -34,6 +34,10 @@ SYSSTAT /V "two words" /X
 SET SAMPLE=Hello
 SYSSTAT.COM /E SAMPLE
 ARGPROBE.COM TEST
+INFO STATUS.COM
+HASH STATUS.COM
+FILETEST FRESH.BIN
+HASH FRESH.BIN
 DEMO
 NIBBLES
 ```
@@ -54,6 +58,9 @@ NIBBLES
 | [ARGPROBE.COM](sdk/argprobe.s) | With TEST, checks exact fit, short buffers, invalid addresses and missing argument handling from ca65. |
 | [OUTTEST.COM](sdk/outtest.c) | Demonstrates colour and separate console and standard output. LONG crosses buffer boundaries. EXIT returns 37. |
 | DEMO.BAT | Runs twelve examples, displays exit codes and resumes after EXIT. |
+| [INFO.COM](sdk/info.c) | Show type, blocks, exact bytes when available and lock state. |
+| [HASH.COM](sdk/hash.c) | Compute CRC-16/CCITT-FALSE of a file. The FILETEST pattern gives D433. |
+| [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
 ### Finding programs and batch files
@@ -159,8 +166,9 @@ The line `REM a > b` remains an ordinary comment. Never redirect
 onto the running program or a live batch source. MCS-DOS checks resolved
 device, directory and filename including SUBST mappings.
 
-An application error does not undo a replacement or previously written
-chunks. Check ERRORLEVEL after redirection. A delayed write failure turns
+Native output stays private until finalization. A conflicting file open
+cancels the redirected output and keeps the original. A nonzero program
+return alone still publishes output. Check ERRORLEVEL after redirection. A delayed write failure turns
 a successful return into 1. A nonzero application status takes precedence.
 
 ### If a program does not start
@@ -393,6 +401,7 @@ space up to the limit has unspecified contents.
 | $8000 to limit minus one | Foreground application, including header, data and runtime |
 | limit to $9FFF | Allocation records and other owners. Leave untouched. |
 | $C300–$C42F | Shell command scratch reserved for the native call frame |
+| $C430–$C6BF | DOS file table and reserved command scratch |
 | $C800–$CFFF | Shell software stack and compiler frames |
 
 The full workspace spans $8000–$9FFF, or 8,192 bytes. On an empty system
@@ -420,7 +429,7 @@ can be entered using PETSCII. C uses `doswrite`, `dosgetarg` and `dosexit`.
 The ca65 equivalents are `DOSWRITE`, `DOSGETARG` and `DOSEXIT`, with
 `DOSAPI` for the gateway. Include filenames remain `mcsdos.h` and
 `mcsdos.inc`. The source rename leaves service numbers and executable
-bytes unchanged. All fourteen examples rebuilt into a byte-identical D64.
+bytes unchanged. The fourteen Phase 4 examples rebuilt into a byte-identical D64.
 
 Load A with the service number and call `JSR $09FC`. For pointers and words,
 X is low and Y high. For versions, X is major and Y minor in binary.
@@ -447,6 +456,129 @@ other flags and unspecified registers as volatile.
 | $20 | GETENV | X/Y = request | Copy a stored variable by name |
 | $23 | GETDRIVE | — | X = logical device number, Y = DOS drive-letter mode flag |
 | $24 | GETCWD | X/Y = request | Copy the current logical directory without a drive prefix |
+| $40–$47 | File services | See [requests and results](#native-file-services) | Open, read, write, close, stat, abort and diagnostics |
+
+### Native file services
+
+All file operations are synchronous. API 1.0 uses little-endian words.
+A request and its pointed-to buffers must fit in the application's
+allocation. DOS checks the request before using it. FREAD and FWRITE
+snapshot its fields so the request can overlap the data. A zero count
+needs no buffer. No file function prompts for confirmation.
+
+| A | Oscar64 call | Assembly input and result |
+|---|---|---|
+| $40 | `dosfopen(path, mode, type, &handle)` | X/Y → path pointer at 0, mode at 2, type at 3. Returns handle in X. |
+| $41 | `dosfread(handle, data, size, &done)` | X/Y → handle at 0, buffer pointer at 1, count word at 3. Returns count in X/Y. |
+| $42 | `dosfwrite(handle, data, size, &done)` | Same as FREAD. No character conversion. |
+| $43 | `dosfclose(handle)` | X = handle. Close reader or commit writer. Check the result for late failures. |
+| $44 | `dosfstat(path, &info)` | X/Y → path pointer at 0 and result pointer at 2. Uses no application handle. |
+| $45 | `dosfabort(handle)` | X = writer. Abandon unpublished output. |
+| $46 | `dosgetfileerror(&detail)` | X/Y → five-byte error record. |
+| $47 | `dosprintfileerror()` | Display a short description on CON. |
+
+The SDKs are [Oscar64](sdk/oscar64/mcsdos.h) and [ca65](sdk/mcsdos.inc).
+C functions return the error code. Assembly returns the code in A with
+carry set on error. Test the result before using output parameters.
+
+#### Names, modes and ownership
+
+Supply a NUL-terminated literal PETSCII DOS path of up to 127 bytes.
+The shell resolves the logical drive, current directory, mount, partition
+and SUBST mapping. There is no command search, suffix insertion, wildcard
+expansion, environment substitution or CBM mode suffix. Special device
+names are unavailable. The staging protocol reserves the equals sign.
+A host directory scan rejects duplicate matching aliases.
+
+| Mode | Value | Behaviour |
+|---|---|---|
+| DOSREAD | 0 | Existing binary stream |
+| DOSCREATE | 1 | New file only |
+| DOSREPLACE | 2 | Create or replace |
+| DOSAPPEND | 3 | Create or copy the existing stream and extend it |
+
+Use DOSAUTO (0) to retain an existing type or create a SEQ by default.
+DOSSEQ (16), DOSPRG (17) and DOSUSR (18) select or require a type.
+A PRG includes its two load-address bytes. REL and directories are
+metadata-only. Read until a successful nonzero request returns zero.
+The final short read includes the EOI byte. A transfer error can return
+partial progress. A writer that fails a transfer cannot commit.
+
+Two opaque handles belong to the running application. Up to two readers
+can have independent positions, including on the same file. Only one
+application writer may be open. It excludes other opens on that file.
+Handles expire at close or abort. This implementation issues at most
+255 successful opens per invocation to avoid recycling stale byte values.
+No call waits for a lock. A different directory on an already active
+device, a second cartridge writer or unavailable channels can return
+DOSBUSY. The underlying device can impose additional limits.
+
+#### Stat and errors
+
+`DosStat` occupies 15 bytes. Numbers are unsigned.
+
+| Offset | Meaning |
+|---|---|
+| 0 | CBM type, including DOSREL (19), DOSDIR (20) and DOSCBM (21) |
+| 1 | Flags, OR of DOSREADONLY (1), DOSEXACT (2), DOSDATED (4), DOSDIRECTORY (8) |
+| 2–3 | Blocks as reported by the directory |
+| 4–7 | Exact length if DOSEXACT, including zero |
+| 8–14 | Local year word, month, day, hour, minute and second if DOSDATED |
+
+The cartridge supplies a journal length and optional local time. A host
+listing can supply a valid last-block remainder on an unsaturated count.
+For a SoftIEC file without a usable remainder, FSTAT asks the Ultimate
+DOS target for FILE_STAT ($08) after resolving the actual FAT name.
+This is a metadata query. It preserves the IEC block count and sets
+DOSEXACT only on a successful lookup, including a zero-byte result.
+If the interface is unavailable, the native name is ambiguous or the
+query fails, the IEC result remains valid with DOSEXACT clear.
+Ordinary 1541 listings provide blocks only. DOS never scans file data to
+infer length. Always check the flags before using optional fields.
+
+`DosError` contains code, physical device, device status, track and
+sector at offsets 0 through 4. Code 72 maps to DOSFULL. A full drive reporting some other write fault can
+return DOSWRITEERR instead. Zero status means no device detail was
+captured. Query or print it before another file operation replaces it.
+GETFILEERROR and PRINTFILEERROR leave the record intact. A recoverable
+file error leaves the application in control of ERRORLEVEL.
+
+| Code | SDK constant | Meaning |
+|---|---|---|
+| 0 | DOSOK | Success |
+| 1 | DOSINVALID | Invalid request, pointer, count or name |
+| 2 | DOSBADHANDLE | Unknown or expired handle |
+| 3 | DOSMISSING | File missing |
+| 4 | DOSBADPATH | Path resolution or directory lookup failed |
+| 5 | DOSEXISTS | CREATE destination already exists |
+| 6 | DOSBADTYPE | Type mismatch or unsupported type |
+| 7 | DOSDENIED | Locked, ambiguous, protected or wrong access mode |
+| 8 | DOSBUSY | Ownership or resource conflict |
+| 9 | DOSUNSUPPORTED | Reserved for unavailable operations |
+| 10 | DOSNODEVICE | Device unavailable |
+| 11 | DOSFULL | Disk full |
+| 12 | DOSREADERR | Read failed |
+| 13 | DOSWRITEERR | Write or close failed |
+| 14 | DOSPUBLISH | Publication or cleanup failed |
+
+#### Publication and recovery
+
+[Bank 34](src/native-files.c) owns the file table. The cartridge journal
+keeps a write unpublished until close. On disk, the writer uses a spare
+name in the destination directory. APPEND copies the old file first.
+At close, DOS moves the old file to a backup, renames the stage to the
+destination, then scratches the backup. If publication fails DOS attempts
+to roll back. A failed rollback leaves both files and prints their names
+on CON. A cleanup failure can leave a backup alongside a published file.
+This requires spare space and working device rename and scratch commands.
+Power loss, media removal and direct KERNAL access can bypass the guarantees.
+
+Both RTS and EXIT close readers and abandon unclosed writers. Forgetting
+to close a writer turns an otherwise successful return into ERRORLEVEL 1.
+An explicit FABORT is intentional. Existing nonzero exit codes survive.
+The running executable, live batch chain and redirected target are protected.
+A conflicting open on redirected stdout cancels publication even after
+a flush. Built-in commands retain their existing redirection behaviour.
 
 ### Console colours and streams
 
@@ -469,7 +601,9 @@ output calls use the shell's text rules, including CR/LF conversion.
 Use a single CR per line. A full buffer can fail during the call, returning
 $03. Further standard writes report the failure. CONWRITE remains available.
 
-Reserve logical files 5, 14 and 15 for the shell. File output uses secondary
+Reserve logical files 2–6 and 14–15 for DOS. Application files use 3 and 4 with
+matching secondary addresses. Directory and append helpers use 2 or 6.
+Redirected file output uses logical file 5 and secondary
 address 5, printer output uses 7, and drive command channels use 15.
 Keep application data channels distinct on the same device. The cartridge
 uses its own driver. Close only your own files, avoid CLALL, and restore
@@ -539,7 +673,7 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    declared body and probes for one excess byte. Both short and long images
    release the reservation. The input channel closes before execution.
    The loader checks active batch images and the executable against the
-   pending destination, then calls the same output_open as built-ins.
+   pending destination, then initializes the file table and stages redirection.
 3. [native_enter](src/native.c) runs in resident RAM. It hides the
    cartridge, saves flags, records the hardware stack pointer, installs a
    service vector and saves the shell's zero page before calling $8000.
@@ -552,9 +686,9 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    returning status and results. The original shell snapshot survives
    every call.
 5. Cleanup restores shell flags, zero page and the file utility bank.
-   The loader restores text colour, frees the block and calls output_finish
-   for redirected streams. IEC writers commit in closed 128-byte chunks.
-   The empty-file case is finalised here. The ordinary bank gate restores its caller.
+   The loader restores text colour, cleans up handles, finishes redirection
+   and releases the allocation. IEC stdout flushes in closed 128-byte
+   chunks under a staging name. The ordinary bank gate restores its caller.
 
 The scratch layout below is private. All future services must preserve
 these live bytes, including any nested file or console helpers they call.
@@ -569,20 +703,23 @@ these live bytes, including any nested file or console helpers they call.
 | $C396–$C397 | Command tail pointer |
 | $C398 | First application token in the shell argument list |
 | $C3A2–$C42F | Application $02–$8F |
+| $C430 onward | Two streams, redirection reservation, error and lookup state. A compile-time check enforces the $C6C0 boundary. |
 
 The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26347.1 leaves 96 bytes below $8000 and 921 bytes in bank 6.
-The services bank uses 1,041 bytes and has 7,151 free. Cursor sprite setup
-now lives in the editor bank behind a resident gate.
-Recheck the generated report after every change to resident code.
+development build 26347.4 leaves 102 bytes below $8000. Bank 33 uses
+1,046 bytes and bank 34 uses 6,415 bytes. Recheck the generated report
+after every change to resident code.
 
-The filesystem bridge can temporarily hide RAM at $8000 with cartridge
-ROM. Any future filesystem service must stage data in visible RAM before
-that mapping change. Recheck scratch and zero-page ownership before
-enabling nested commands or callbacks.
+The cartridge bridge temporarily hides RAM at $8000. Transfers pass
+through the visible 120-byte mailbox. After the host directory stream
+closes, entry zero holds the match and the cache is invalid. The SoftIEC
+fallback borrows 1,024 bytes starting at entry one for the saved UCI
+path, FAT name and error text. It leaves the native frame, file handles
+and keyboard queue alone. Recheck scratch and zero-page ownership
+before enabling nested commands or callbacks.
 
 ## Building and verifying
 
@@ -596,6 +733,9 @@ node tests/run.js unit image
 node tests/native-boot.js
 node tests/native-lookup.js
 node tests/native-lookup-benchmark.js
+node tests/native-files.js
+node tests/native-guards.js
+node tests/native-recovery.js
 node tests/native-output.js
 node tests/native-errors.js
 node tests/native-call.js
@@ -608,10 +748,10 @@ node tests/native-examples.js --publish
 ```
 
 The example test uses [sdk/examples.js](sdk/examples.js) to assemble the
-eight assembly examples, compile six C programs, generate the PETSCII
+eight assembly examples, compile nine C programs, generate the PETSCII
 batch and create a fresh candidate disk in
 `build/native-examples`. It boots a disposable copy of the development
-cartridge in VICE and attaches that disk. Only a passing run with
+cartridge in VICE and attaches that disk. The three file examples use a disposable cartridge for their test data. Only a passing run with
 `--publish` replaces `dev/native.d64`. The latter is a local, ignored
 development artifact. Run without the flag to test without replacing it.
 See the [SDK quick start](sdk/README.md) to assemble a single file.
@@ -620,6 +760,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Phase 5 | Build 26347.3 passed 79 unit and linked-image suites. VICE tested 513-byte binary transfers on the cartridge and 1541, independent readers, staged APPEND and abort, output alongside FILETEST, full and locked media, stale handles, invalid ranges, normal and EXIT cleanup, flushed output conflicts, suspended CALL protection through SUBST, exact zero-length cartridge metadata and SUBST aliases on a 1581. The simulator injected failed close, rename, rollback and backup cleanup. |
 | Phase 4C | VICE covered built-in precedence, exact-name shadows, COM before BAT, local BAT before cartridge COM, both cartridge fallback types, explicit paths, quotes, status propagation, batch replacement and redirection. The 1581 test used a drive letter and a SUBST alias. The disk tour and Nibbles both ran without their suffixes. |
 | Phase 4B | VICE verified colour RAM and $0286 after RTS and EXIT, console-only messages, NUL, cartridge files, 364 bytes of exact IEC output across append and flushes, and identical silent output from REM and a COM program. A full D64 exercised failures during WRITE and after return. A 1581 checked SUBST self-redirection and relative output. |
 | Development boot | VICE verified the mount attempt, recovery without Ultimate hardware and the two-line MOUNT /P help. Linked drive tests covered confirmation, cancellation, unattended replacement and rollback after a failed mount. |
@@ -637,6 +778,62 @@ initialized data, BSS clearing, 32-bit arithmetic, four recursive frames,
 nested DOS calls, heap exhaustion and reuse all passed. With 3,031 bytes available, the
 loader returned ERRORLEVEL 1 and the batch continued. Repeating the
 exact-fit case passed. The test derives the boundary from each new build.
+
+The developer confirmed the Phase 5 examples on real hardware with a D64
+and the cartridge filesystem. The full direct SoftIEC suite passed on
+both C64 Ultimate machines. Before the fallback, build 26347.3 reported
+the following results for the 513-byte FILETEST pattern.
+
+| Firmware | INFO result |
+|---|---|
+| 1.1.0 | 3 blocks, no exact length |
+| 1.2.1 | 3 blocks and 513 bytes |
+
+Build 26347.4 adds the optional UCI fallback. The simulator verifies
+513 bytes from FILE_STAT with a blocks-only listing and no UCI transaction
+with a valid IEC remainder. Physical confirmation is pending. With the
+previous test files in place, run `8:INFO 11:\USB1\API110\DATA.BIN`
+on 1.1.0 and substitute API121 on 1.2.1. Expect three blocks and 513 bytes
+on both machines. Applications should check DOSEXACT on each result.
+
+VICE and injected faults
+cannot establish power-loss safety or the behaviour of all DOS variants.
+For a hardware smoke test use a disposable writable disk. Run
+`FILETEST NEW.BIN`, `INFO NEW.BIN`, `HASH NEW.BIN`, then
+`HASH NEW.BIN > NEW.BIN`. The last command must report a busy file.
+Repeat `HASH NEW.BIN` and expect D433 again.
+
+#### Direct SoftIEC verification
+
+Keep NATIVE.D64 mounted on 8. Use a fresh USB directory for each run
+(e.g. API110 and API121). Substitute an unused device for 12 if needed.
+Run the examples from 8 while the working directory is on 11.
+
+```bat
+11:
+CD \USB1
+MD API110
+CD API110
+8:FILETEST DATA.BIN
+8:INFO DATA.BIN
+8:HASH DATA.BIN
+DIR
+SUBST 12: 11:\USB1\API110
+8:HASH 12:DATA.BIN > DATA.BIN
+ECHO %ERRORLEVEL%
+8:HASH DATA.BIN
+8:HASH DATA.BIN > SUM.TXT
+8:HASH DATA.BIN >> SUM.TXT
+TYPE SUM.TXT
+DIR
+SUBST 12: /D
+```
+
+Expect 513 verified bytes and D433. An exact size is optional. The
+alias conflict must report BUSY and a nonzero status, leaving D433
+unchanged. SUM.TXT should contain two identical checksum lines. Check
+for leftover staging files. Record the first failing command, FILETEST
+step, device message and directory listing before retrying.
 
 The developer also confirmed native launch and gameplay with NIBBLES.COM
 on a physical C64 Ultimate running firmware 1.1.0, using the restored
@@ -659,7 +856,7 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 |---|---|
 | $20–$2F | SETENV, GETCONFIG, RESOLVEPATH, GETDATETIME, GETCOUNTRY |
 | $30–$3F | Memory and resident program management |
-| $40–$4F | File handles, directory search and backend-independent I/O |
+| $48–$4F | Directory search and additional file operations |
 | $50–$5F | CHAIN and possibly EXEC |
 | $60–$6F | Device and hardware information |
 | $70–$7F | Cooperative events |
@@ -668,132 +865,12 @@ Keep the KERNAL available for ordinary I/O. DOS services should add shell
 semantics such as logical drives, SUBST, current paths and cartridge access.
 Copy results to caller-owned buffers rather than exposing internal structures.
 
-### Phase 5 plan — native file services
-
-**Planned, not yet implemented.** Keep API 1.0, format 1 and JSR $09FC.
-Service numbers are provisional. Assembly constants follow the same
-prefix rule as the C names below, e.g. `DOSFOPEN` and `DOSFSTAT`.
-The developer confirmed phase 4C on hardware before this planning pass.
-
-| A | Call | Contract |
-|---|---|---|
-| $40 | dosfopen | Path, mode and file type in a request. Return opaque handle in X. |
-| $41 | dosfread | Handle, buffer address and 16-bit count. Return bytes transferred in X/Y. |
-| $42 | dosfwrite | Same request and result as dosfread. No text conversion. |
-| $43 | dosfclose | X = handle. Close a reader or finish and publish a writer. Report late failures. |
-| $44 | dosfstat | Path and destination record. Inspect a named entry without opening an application handle. |
-| $45 | dosfabort | X = writer. Abandon unpublished output and release the handle. |
-| $46 | dosgetfileerror | Copy the last file error, including available device status, to application memory. |
-| $47 | dosprintfileerror | Show that diagnostic directly on CON, even during redirection. |
-
-Keep X/Y low byte first for request pointers and results. Use explicit
-byte offsets in the assembly and C SDKs. Validate the entire request,
-terminated path and buffer against the caller's allocation before I/O.
-Reject wrapping ranges and snapshot request fields before copying results.
-Use 16-bit transfer counts with bounded internal chunks and 32-bit file
-lengths. A successful zero-byte read for a nonzero request means EOF.
-A zero-length request does nothing. Return final data before EOF, including
-NUL, CR, LF and $FF. PRG load addresses are part of the stream.
-
-Return carry set and a stable DOS error in A on failure. Distinguish invalid
-requests and handles, missing files and paths, existing files, bad types,
-access denial, busy resources, unsupported operations, unavailable devices,
-full media and read, write or publication failures. Report confirmed progress
-on partial transfers. A failed writer cannot subsequently commit. Preserve
-the first meaningful failure through cleanup, including device code, track
-and sector where available. Keep recoverable errors out of stdout and leave
-ERRORLEVEL to the application, subject to the existing finalization rule.
-Provide MCS-DOS wording on request and report failed rollback with the
-recovery filenames. Do not prompt inside a file call.
-
-#### File policies
-
-* **Names.** Accept a single literal PETSCII DOS path, resolved once through
-  the shell's drive, working directory, partition, mount and SUBST logic.
-  Keep the caller's logical drive and directory. No command lookup, implicit
-  suffix, wildcard, device stream, SET expansion or embedded CBM mode suffix.
-  Reject ambiguous aliases. Compare resolved identities before modifying files.
-* **Concurrency.** Target two handles per application, either two readers
-  or a reader and writer, alongside stdout where supported. Reserve shell
-  logical files 2–6 and 14–15 during native execution, documenting secondary
-  addresses separately. Verify actual channel usage before freezing this.
-  Keep handle values independent of channel numbers. Reject closed or stale
-  handles. A device, partition or channel conflict returns BUSY before any
-  channel is displaced. No eviction of a live reader, batch or other owner.
-* **Types and modes.** READ accepts SEQ, PRG and USR. CREATE fails if the
-  target exists. REPLACE creates or replaces. APPEND creates or extends.
-  Default new files to SEQ, permit explicit PRG and USR where supported and
-  preserve existing types. Reject incompatible requests. Directories and
-  REL entries can be identified by FSTAT. Random access, REL records,
-  directory enumeration and filesystem mutations beyond writing a file
-  are separate work.
-* **Publication.** An explicit successful FCLOSE publishes a file. Both
-  RTS and EXIT close readers and abort unclosed writers. Report an abandoned
-  writer as an error if the program would otherwise return success. Explicit
-  FABORT is intentional. Protect the running executable, live batch chain,
-  active streams and alias-equivalent paths. Use recoverable disk staging
-  and unpublished cartridge records. Staged append may need space for a
-  complete second copy. No promise of power-loss atomicity.
-* **Metadata.** Report blocks by default. Supply an exact byte length only
-  when the filesystem explicitly provides it. Mark optional fields such as
-  byte length and local modification time with validity flags so unknown
-  differs from zero. Include entry kind, CBM type and read-only state.
-  Never estimate a length from blocks or scan file data in dosfstat.
-* **Redirection recommendation.** Prohibit sharing the same file between
-  redirected output and an application file handle, including aliases and
-  both `>` and `>>`. Reserve the resolved destination before entry. Stage
-  output privately because only the app knows which inputs it will open.
-  If dosfopen requests that destination, return BUSY, cancel publication
-  and preserve the original even if some output has already flushed.
-  Keep the conflict latched through exit. Preserve a nonzero program status
-  and turn an otherwise successful return into a failure on this conflict.
-  Ordinary silent output still creates an empty text file. Built-in
-  redirection stays unchanged. Direct KERNAL opens bypass this check.
-
-#### Implementation and acceptance order
-
-1. **5A — Ownership and errors.** Audit [channel routing](src/c64-support.c),
-   [path resolution](src/navigation.c), [scratch](src/native.h) and error
-   paths. Separate returning status from interactive diagnostics. Keep
-   dispatch in bank 33. At build 26347.1 only 96 resident bytes remain.
-   The idle tail $C430–$C6BF offers 656 bytes to investigate. Audit every
-   nested helper before assigning storage, particularly SoftIEC workspace
-   users. Preserve the program's allocation and the live gateway frame.
-   Check linked RAM, stack and bank budgets after each step.
-2. **5B — Stat and read.** Reuse directory, cartridge and host metadata.
-   Introduce private staging for native file redirection alongside
-   dosfopen so the original input survives a conflicting open. Exercise
-   the conflict before and after a flush, including through SUBST.
-   Exercise INFO.COM and HASH.COM on identical binary files and aliases.
-   Preserve the final EOI byte and test reads across the 120-byte cartridge
-   mailbox, 254-byte disk payload and 256-byte boundaries. Test short reads,
-   missing and empty files, long paths, invalid pointers and stale handles.
-3. **5C — Writers.** Build a noninteractive form of [staging](src/overwrite.c)
-   and use the [cartridge journal](src/easyflash/fs.c). Verify CREATE,
-   REPLACE, APPEND, FCLOSE and FABORT with a binary round-trip utility.
-   Check existing, locked and full destinations, close failures, failed
-   renames, rollback, timestamps and disk directory cache invalidation.
-   Check real device behaviour for zero-byte files and PRG headers.
-4. **5D — Coexistence.** Test file writers alongside redirected stdout.
-   Check devices, paths, secondary addresses and status-channel
-   ownership before opening a second stream. Cartridge storage has a single
-   writer. A 1581 partition switch can invalidate a sequential reader.
-   Test same-drive and cross-drive copies, aliases, redirected reports,
-   nested batches, repeated launches and cleanup after RTS, EXIT and errors.
-   Record supported combinations per backend.
-5. **5E — SDK and hardware qualification.** Add ca65 and Oscar64 wrappers
-   and tests alongside each call. Check isolated links and exact-fit apps.
-   Compare saved bytes independently. Run the existing suites, VICE
-   1541/1581 and cartridge tests, then SD2IEC, CMD and legacy/current
-   Ultimate configurations where available. Publish verified examples to
-   dev/native.d64 and update the service table only as calls become usable.
-
-#### Sharing rules for future TSRs
+### Sharing rules for future TSRs
 
 Separate the lifetime of an open file from time spent executing a DOS
 service. Two readers can have independent positions while DOS serializes
-their actual I/O. Phase 5 should establish these ownership rules before
-resident callbacks exist.
+their actual I/O. The current file table belongs to a single foreground
+invocation. Extend ownership as follows before introducing callbacks.
 
 * Associate each handle with its owner. A foreground cleanup must never
   release another owner's handles. Keep file errors local to the caller.
@@ -850,5 +927,5 @@ settled. Background file I/O and recursive shell calls are out of scope.
 Keep existing commands internal during platform development. Evaluate
 EDIT, CHKDSK, TAPECOPY and other candidates only after measuring resident
 RAM savings separately from cartridge ROM savings. A utility such as TREE
-or XCOPY could exercise a future file API. Relocatable EXE files, overlays
+or XCOPY could exercise the file API. Relocatable EXE files, overlays
 and expansion memory are possible later extensions.

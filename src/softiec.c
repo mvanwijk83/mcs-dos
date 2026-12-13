@@ -31,7 +31,7 @@ __noinline unsigned char bank_ultimate_drive(unsigned char dev)
 /* Resolve actual FAT names with the original DOS target, independently of
  * the Software IEC drive's own path. No 3.15-only command is required. */
 static unsigned char softiec_file(const Path *p, const char *name, unsigned char dev,
-                                 unsigned char unmount, MountRecord *record)
+                                 unsigned char unmount, MountRecord *record, char *work)
 {
     unsigned int length;
     unsigned char more, ok = 0, saved = 0, n;
@@ -40,28 +40,28 @@ static unsigned char softiec_file(const Path *p, const char *name, unsigned char
     softiec_drive_id = dev; softiec_files = 0;
     if (!ultimatebase || PEEK(ultimatebase + 1) != 0xc9) return 0;
     if (unmount == 1) return softiec_dos(0x24, 0, 0, io, sizeof(io), &length, &more);
-    if (!softiec_dos(0x12, 0, 0, (unsigned char *)workspace, 508, &length, &more)) return 0;
-    workspace[length] = 0; saved = 1;
-    n = softiec_root(p->dev, p->dir);
+    if (!softiec_dos(0x12, 0, 0, (unsigned char *)work, 508, &length, &more)) return 0;
+    work[length] = 0; saved = 1;
+    n = softiec_root_at(p->dev, p->dir, work);
     if (!n) goto finished;
     q = n == 2 ? "" : p->dir;
     while (*q) {
         n = 0;
         while (*q && (unsigned char)*q != 0x5c && n < 16) component[n++] = *q++;
         component[n] = 0;
-        if (!softiec_resolve(component) ||
-            !softiec_dos(0x11, workspace + 512, 0, io, sizeof(io), &length, &more)) goto finished;
+        if (!softiec_resolve_at(component, work) ||
+            !softiec_dos(0x11, work + 512, 0, io, sizeof(io), &length, &more)) goto finished;
         if (*q) ++q;
     }
     softiec_files = 1;
-    ok = softiec_resolve(name);
+    ok = softiec_resolve_at(name, work);
     softiec_files = 0;
     if (!ok) goto finished;
     if (unmount == 3) {
-        softiec_file_kind = imagekind(workspace + 512);
+        softiec_file_kind = imagekind(work + 512);
         /* FILE_STAT returns directory metadata, without opening or reading
          * the file. It exists in the original DOS target, before 3.15. */
-        if (softiec_dos(0x08, workspace + 512, 0, io, sizeof(io), &length, &more) &&
+        if (softiec_dos(0x08, work + 512, 0, io, sizeof(io), &length, &more) &&
             length >= 12 && !(io[11] & 16)) {
             softiec_file_size = (unsigned long)io[0] | ((unsigned long)io[1] << 8) |
                 ((unsigned long)io[2] << 16) | ((unsigned long)io[3] << 24);
@@ -69,14 +69,14 @@ static unsigned char softiec_file(const Path *p, const char *name, unsigned char
             softiec_file_kind = imagekind(component);
             ok = 3;
         } else ok = 1;
-    } else if (unmount == 2) ok = imagekind(workspace + 512);
+    } else if (unmount == 2) ok = imagekind(work + 512);
     else {
-        ok = softiec_dos(0x23, workspace + 512, 0, io, sizeof(io), &length, &more);
+        ok = softiec_dos(0x23, work + 512, 0, io, sizeof(io), &length, &more);
         if (ok && record) {
             length = strlen(record->dir);
-            if (length + !!length + strlen(workspace + 512) < sizeof(record->dir)) {
+            if (length + !!length + strlen(work + 512) < sizeof(record->dir)) {
                 if (length) record->dir[length++] = 0x5c;
-                strcpy(record->dir + length, workspace + 512);
+                strcpy(record->dir + length, work + 512);
                 record->type |= MOUNT_NATIVE;
             }
         }
@@ -85,9 +85,9 @@ finished:
     softiec_files = 0;
     /* Restoring the DOS path replaces statusbuf; retain a resolution failure
      * so the caller can distinguish an ambiguous file from a mount error. */
-    if (!ok) strcpy(workspace + 832, statusbuf);
-    if (saved && !softiec_dos(0x11, workspace, 0, io, sizeof(io), &length, &more)) ok = 0;
-    else if (!ok) strcpy(statusbuf, workspace + 832);
+    if (!ok) strcpy(work + 832, statusbuf);
+    if (saved && !softiec_dos(0x11, work, 0, io, sizeof(io), &length, &more)) ok = 0;
+    else if (!ok) strcpy(statusbuf, work + 832);
     return ok;
 }
 
@@ -104,13 +104,13 @@ __noinline unsigned char bank_softiec_mount(const Path *p, unsigned char dev, un
         p = &p1;
         unmount = 0;
     }
-    return softiec_file(p, p ? p->name : (const char *)0, dev, unmount, record);
+    return softiec_file(p, p ? p->name : (const char *)0, dev, unmount, record, workspace);
 }
 /* bit 0: resolved native filename; bit 1: exact byte size available. */
-__noinline unsigned char bank_softiec_metadata(const Path *p, const char *name)
+__noinline unsigned char bank_softiec_metadata(const Path *p, const char *name, char *work)
 {
     softiec_file_size = 0; softiec_file_kind = 0;
-    return softiec_file(p, name, 0, 3, 0);
+    return softiec_file(p, name, 0, 3, 0, work);
 }
 
 /* One DOS-target path transaction per DIR. workspace's saved path is owned

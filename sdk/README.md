@@ -38,6 +38,26 @@ output. Try `OUTTEST.COM > REPORT.TXT` followed by `TYPE REPORT.TXT`.
 Write 0x0D to $0286 for light green. Use `dosconwrite` for prompts and
 `doswrite` for results. DOS restores the launch colour on return or EXIT.
 
+## File services
+
+See the [request layouts and errors](../NATIVE.md#native-file-services).
+Use [INFO](info.c) for metadata, [HASH](hash.c) for a binary reader and
+[FILETEST](filetest.c) for a writer. Each call returns a DOS error code.
+Check the close result. Only a successful explicit close publishes a writer.
+
+```c
+unsigned char handle, error;
+unsigned int done;
+error = dosfopen("report.txt", DOSCREATE, DOSSEQ, &handle);
+if (error) return error;
+error = dosfwrite(handle, "Hello\r", 6, &done);
+if (error || done != 6) {
+    dosfabort(handle);
+    return 1;
+}
+return dosfclose(handle);
+```
+
 ## Assembly with ca65
 
 Build the example from the repository root with ca65 and ld65 on PATH.
@@ -63,7 +83,7 @@ the carry flag before using the result.
 
 ## Example disk
 
-To build all fourteen programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all seventeen programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

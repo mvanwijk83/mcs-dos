@@ -443,25 +443,9 @@ __noinline void bank_findcmd(void)
 
 #include "native.h"
 
-/* Compare resolved paths, including suspended callers in a CALL chain. */
-static unsigned char native_conflict(void)
-{
-    MemoryBlock *owner;
-    BatchImage *image;
-    if (sameplace(&p1, &outputpath) && !strcmp(p1.name, outputpath.name)) return 1;
-    for (owner = memory_blocks; owner; owner = owner->next) {
-        if (owner->kind != MEMORY_BATCH) continue;
-        image = (BatchImage *)memory_start(owner);
-        if (image->refs && image->dev == outputpath.dev &&
-            !strcmp(owner->name, outputpath.name) &&
-            !strcmp((char *)(image + 1), outputpath.dir)) return 1;
-    }
-    return 0;
-}
-
 static void native_run(char *command, unsigned char implicit, int n)
 {
-    unsigned char color, status;
+    unsigned char color;
     unsigned char header[18], *base = (unsigned char *)WORKSPACE_START;
     unsigned int entry, image, minimum, limit, capacity;
     MemoryBlock *block;
@@ -517,12 +501,7 @@ static void native_run(char *command, unsigned char implicit, int n)
         return;
     }
     block->bytes = image;
-    if (native_redirect && native_destination == OUTPUT_FILE && native_conflict()) {
-        memory_release(block);
-        error(SYSOUT_INVALID_DEST);
-        return;
-    }
-    if (native_redirect && !output_open(native_destination, native_append)) {
+    if (native_files(FILE_BEGIN)) {
         memory_release(block);
         return;
     }
@@ -544,13 +523,8 @@ static void native_run(char *command, unsigned char implicit, int n)
     color = PEEK(646);
     native_enter((unsigned int)block);
     POKE(646, color);
+    native_files(FILE_END);
     memory_release(block);
-    if (redirected) {
-        status = errorlevel;
-        output_finish();
-        if (status) errorlevel = status;
-        else if (outputfailed) errorlevel = 1;
-    }
 }
 
 /* The typed token stays intact for GETARG, GETCMDLINE and batch parameters.

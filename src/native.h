@@ -8,4 +8,11 @@
 #define NATIVE_FIRST workspace[152]
 #define NATIVE_MINOR 0
 __noinline void native_enter(unsigned int limit);
+#define NATIVE_A workspace[147]
+#define NATIVE_X workspace[148]
+#define NATIVE_Y workspace[149]
+#define NATIVE_XY (*(unsigned int *)(workspace + 148))
+#define FILE_BEGIN 0x48
+#define FILE_END 0x49
+__noinline unsigned char native_files(unsigned char op);
 #endif

@@ -3,10 +3,11 @@ const fs = require('fs'), assert = require('assert/strict');
 const {execFileSync} = require('child_process');
 const {tool} = require('./setup');
 const out = 'build/native-context';
+const hash = require('../sdk/oscar64/build')('sdk/hash.c',{out});
 const app = require('../sdk/oscar64/build')('sdk/sysstat.c',{out});
 require('./shell')('native-context', async ({disk,command,enter,keys,until}) => {
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'sysstat.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'sysstat.com,p','-write',hash.file,'hash.com,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     await enter('md dir1 /size:400');
@@ -27,6 +28,17 @@ require('./shell')('native-context', async ({disk,command,enter,keys,until}) => 
     assert(report.includes('Logical drive: 8') && report.includes('Directory: \\dir1'),report);
     console.log('PASS SUBST source protection and redirected 1581 output');
     assert((await enter('9:')).endsWith('9:\\>'));
+    await enter('cls');
+    const before = await enter('8:\\hash 9:info');
+    const digest = before.match(/CRC16=[0-9A-F]{4}/);
+    assert(digest,before);
+    await enter('cls');
+    const conflict = await enter('8:\\hash 9:info >8:\\dir1\\info');
+    assert(conflict.includes('busy'),conflict);
+    await enter('cls');
+    const after = await enter('8:\\hash info');
+    assert(after.includes(digest[0]) && after.endsWith('9:\\>'),after);
+    console.log('PASS SUBST alias conflict preserves file and current directory');
     await enter('mode drv ids=dos');
     await enter('cls');
     const alias = await enter('a:\\sysstat');

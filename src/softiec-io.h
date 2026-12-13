@@ -114,8 +114,8 @@ static unsigned char softiec_matches(const unsigned char *native, unsigned int l
     return !stricmp(shown, name);
 }
 
-/* workspace[512..767] receives the unique actual directory name. */
-static unsigned char softiec_resolve(const char *name)
+/* work[512..767] receives the unique actual directory name. */
+static unsigned char softiec_resolve_at(const char *name, char *work)
 {
     unsigned int length;
     unsigned char more, found = 0, duplicate = 0;
@@ -128,13 +128,14 @@ static unsigned char softiec_resolve(const char *name)
         if (length > 1 && (!!(io[0] & 16) != !!softiec_files) && softiec_matches(io + 1, length - 1, name)) {
             if (found) duplicate = 1;
             else {
-                memcpy(workspace + 512, io + 1, length - 1);
-                workspace[512 + length - 1] = 0;
+                memcpy(work + 512, io + 1, length - 1);
+                work[512 + length - 1] = 0;
                 found = 1;
             }
         }
         if (!more) break;
-        if (stop()) { POKE(ultimatebase, 4); return 0; }
+        /* Native metadata calls leave the keyboard queue to the application. */
+        if (work == workspace && stop()) { POKE(ultimatebase, 4); return 0; }
         if (!softiec_reply(io, sizeof(io), &length, &more)) return 0;
     }
     if (duplicate) strcpy(statusbuf, softiec_files ? SYSOUT_AMBIGUOUS_FILE_NAME : SYSOUT_AMBIGUOUS_DIRECTORY);
@@ -142,11 +143,16 @@ static unsigned char softiec_resolve(const char *name)
     return found && !duplicate;
 }
 
+static unsigned char softiec_resolve(const char *name)
+{
+    return softiec_resolve_at(name, workspace);
+}
+
 /* Modern IEC paths are relative to a configured partition, not DOS target
  * 2's global VFS root. Ask target 5 for the selected directory's real path.
  * Return 1 for the legacy root (caller follows components), 2 for a fully
- * selected modern directory. The caller owns workspace's saved DOS path. */
-static unsigned char softiec_root(unsigned char dev, const char *dir)
+ * selected modern directory. The caller owns work's saved DOS path. */
+static unsigned char softiec_root_at(unsigned char dev, const char *dir, char *work)
 {
     unsigned int length;
     unsigned char more;
@@ -159,16 +165,21 @@ static unsigned char softiec_root(unsigned char dev, const char *dir)
     POKE(ultimatebase + 1, 5); POKE(ultimatebase + 1, 0x22);
     POKE(ultimatebase + 1, 2); POKE(ultimatebase + 1, 36); /* $ */
     POKE(ultimatebase, 1);
-    if (!softiec_reply((unsigned char *)workspace + 512, 508, &length, &more)) return 0;
+    if (!softiec_reply((unsigned char *)work + 512,
+                       work == workspace ? sizeof(workspace) - 513 : 508, &length, &more)) return 0;
     if (more) {
         POKE(ultimatebase, 4);
         strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED); return 0;
     }
-    workspace[512 + length] = 0;
-    if (!length || workspace[512] != '/' || strlen(workspace + 512) != length) {
+    work[512 + length] = 0;
+    if (!length || work[512] != '/' || strlen(work + 512) != length) {
         strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED); return 0;
     }
-    if (!softiec_dos(0x11, workspace + 512, 0, io, sizeof(io), &length, &more)) return 0;
+    if (!softiec_dos(0x11, work + 512, 0, io, sizeof(io), &length, &more)) return 0;
     return 2;
 }
 
+static unsigned char softiec_root(unsigned char dev, const char *dir)
+{
+    return softiec_root_at(dev, dir, workspace);
+}

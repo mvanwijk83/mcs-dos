@@ -22,5 +22,60 @@ unsigned char dosconwrite(const char *text);
 unsigned char dosisredirected(void);
 void dosexit(unsigned char status);
 
+
+#define DOSREAD 0
+#define DOSCREATE 1
+#define DOSREPLACE 2
+#define DOSAPPEND 3
+#define DOSAUTO 0
+#define DOSSEQ 16
+#define DOSPRG 17
+#define DOSUSR 18
+#define DOSREL 19
+#define DOSDIR 20
+#define DOSCBM 21
+#define DOSREADONLY 1
+#define DOSEXACT 2
+#define DOSDATED 4
+#define DOSDIRECTORY 8
+#define DOSSTATLEN 15
+#define DOSERRORLEN 5
+#define DOSOK 0
+#define DOSINVALID 1
+#define DOSBADHANDLE 2
+#define DOSMISSING 3
+#define DOSBADPATH 4
+#define DOSEXISTS 5
+#define DOSBADTYPE 6
+#define DOSDENIED 7
+#define DOSBUSY 8
+#define DOSUNSUPPORTED 9
+#define DOSNODEVICE 10
+#define DOSFULL 11
+#define DOSREADERR 12
+#define DOSWRITEERR 13
+#define DOSPUBLISH 14
+
+typedef struct DosStat {
+    unsigned char type, flags; /* 0,1 */
+    unsigned int blocks;       /* 2 */
+    unsigned long bytes;       /* 4, valid with DOSEXACT */
+    unsigned int year;         /* 8, valid with DOSDATED */
+    unsigned char month, day, hour, minute, second;
+} DosStat;
+typedef struct DosError {
+    unsigned char code, device, status, track, sector;
+} DosError;
+
+/* Return a DOS error code, zero for success. Counts include partial I/O. */
+unsigned char dosfopen(const char *path, unsigned char mode, unsigned char type, unsigned char *handle);
+unsigned char dosfread(unsigned char handle, void *data, unsigned int size, unsigned int *done);
+unsigned char dosfwrite(unsigned char handle, const void *data, unsigned int size, unsigned int *done);
+unsigned char dosfclose(unsigned char handle);
+unsigned char dosfabort(unsigned char handle);
+unsigned char dosfstat(const char *path, DosStat *info);
+unsigned char dosgetfileerror(DosError *info);
+unsigned char dosprintfileerror(void);
+
 #pragma compile("mcsdos.c")
 #endif

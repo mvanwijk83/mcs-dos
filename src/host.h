@@ -29,7 +29,8 @@ void host_row(const struct DirectoryEntry *entry, unsigned char model, unsigned 
 void host_footer(unsigned int files, unsigned int dirs, unsigned long total, unsigned char summary);
 extern unsigned long softiec_file_size;
 extern unsigned char softiec_file_kind;
-unsigned char softiec_metadata(const struct Path *p, const char *name);
+/* Pass workspace for interactive DIR or a private 1024-byte buffer for FSTAT. */
+unsigned char softiec_metadata(const struct Path *p, const char *name, char *work);
 unsigned char host_device(unsigned char dev);
 unsigned char host_select(unsigned char dev, const char *dir, unsigned char model);
 unsigned char host_partfind(unsigned char dev, const char *name, PartitionInfo *info);

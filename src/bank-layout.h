@@ -95,3 +95,6 @@
 #pragma section(services_code, 0)
 #pragma section(services_data, 0)
 #pragma region(services_bank, 0xa000, 0xc000, , 33, {services_code, services_data})
+#pragma section(files_code, 0)
+#pragma section(files_data, 0)
+#pragma region(files_bank, 0xa000, 0xc000, , 34, {files_code, files_data})

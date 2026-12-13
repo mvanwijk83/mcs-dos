@@ -179,4 +179,111 @@ void dosexit(unsigned char status)
         jsr DOSAPI
     }
 }
+
+/* Expose writes through output parameters to Oscar64's optimizer. A store
+ * through an indirect pointer in inline assembly alone is invisible to it. */
+static volatile unsigned int transferred;
+static volatile unsigned char opened;
+
+__noinline unsigned char dosfopen(const char *path, unsigned char mode, unsigned char type, unsigned char *handle)
+{
+    unsigned char request[4], *ptr = request;
+    *(const char **)request = path;
+    request[2] = mode;
+    request[3] = type;
+    unsigned char result = __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #$40
+        jsr DOSAPI
+        sta accu
+        stx opened
+    };
+    *handle = opened;
+    return result;
+}
+
+static __forceinline unsigned char fileio(unsigned char op, unsigned char handle,
+    const void *data, unsigned int size, unsigned int *done)
+{
+    unsigned char request[5], *ptr = request;
+    request[0] = handle;
+    *(const void **)(request+1) = data;
+    *(unsigned int *)(request+3) = size;
+    unsigned char result = __asm {
+        ldx ptr
+        ldy ptr+1
+        lda op
+        jsr DOSAPI
+        sta accu
+        stx transferred
+        sty transferred+1
+    };
+    *done = transferred;
+    return result;
+}
+
+__noinline unsigned char dosfread(unsigned char handle, void *data, unsigned int size, unsigned int *done)
+{
+    return fileio(0x41,handle,data,size,done);
+}
+
+__noinline unsigned char dosfwrite(unsigned char handle, const void *data, unsigned int size, unsigned int *done)
+{
+    return fileio(0x42,handle,data,size,done);
+}
+
+__noinline unsigned char dosfstat(const char *path, DosStat *info)
+{
+    unsigned int request[2], *ptr = request;
+    request[0] = (unsigned int)path;
+    request[1] = (unsigned int)info;
+    return __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #$44
+        jsr DOSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char dosfclose(unsigned char handle)
+{
+    return __asm {
+        ldx handle
+        lda #$43
+        jsr DOSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char dosfabort(unsigned char handle)
+{
+    return __asm {
+        ldx handle
+        lda #$45
+        jsr DOSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char dosgetfileerror(DosError *info)
+{
+    return __asm {
+        ldx info
+        ldy info+1
+        lda #$46
+        jsr DOSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char dosprintfileerror(void)
+{
+    return __asm {
+        lda #$47
+        jsr DOSAPI
+        sta accu
+    };
+}
 #pragma optimize(pop)

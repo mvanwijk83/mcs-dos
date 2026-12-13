@@ -103,7 +103,7 @@ extern unsigned char transfer_errors;
  *                      retain no pointer across another status/display call.
  * workspace == editbuf EDIT/COPY CON own live text until completion; DIR/FIND,
  *                      sorting and REL transfers may borrow it only when idle.
- *                      Native execution owns bytes 0..303 across API calls.
+ *                      Native frame owns 0..303, file state uses the tail to 959.
  *                      EDIT capacity/metadata helpers must not borrow this RAM.
  * line[LINE]           Current input or sub-prompt (FORMAT, COPY CON, save-as).
  *                      execute copies tokens into parsebuf before sub-prompts.

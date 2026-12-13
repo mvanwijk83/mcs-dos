@@ -10,6 +10,7 @@
 #pragma compile("edit.c")
 #pragma compile("fileutil.c")
 #pragma compile("native.c")
+#pragma compile("native-files.c")
 #pragma compile("filemgmt.c")
 #pragma compile("disk.c")
 #pragma compile("storage.c")

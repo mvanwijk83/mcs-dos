@@ -43,7 +43,7 @@ static unsigned char softiec_reply(unsigned char *p,unsigned int cap,unsigned in
 static unsigned char softiec_dos(unsigned char c,const char *a,const char *b,unsigned char *p,unsigned int cap,unsigned int *n,unsigned char *more){
     if(c!=0x11)return 0;strcpy(nativepath,a);return 1;
 }
-${functions('softiec_root')}
+${functions('softiec_root_at','softiec_root')}
 int main(void){
     unsigned char i;
     for(i=0;i<6;++i){mode=i;ultimatebase+=16;probes=0;

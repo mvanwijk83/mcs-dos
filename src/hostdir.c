@@ -40,7 +40,7 @@ static void host_info(const struct DirectoryEntry *entry, unsigned char model, H
     info->kind = entry->type == CBM_T_DIR ? 0 : imagekind(entry->name);
     if ((model == DRIVE_SOFTIEC || model == DRIVE_SOFTIEC_PART) && entry->type != CBM_T_DIR &&
         (info->known == 2 || (strlen(entry->name) == 16 && !info->kind))) {
-        result = softiec_metadata(&p1, entry->name);
+        result = softiec_metadata(&p1, entry->name, workspace);
         if (result) info->kind = softiec_file_kind;
         if (result & 2) { info->bytes = softiec_file_size; info->known = 1; }
     }

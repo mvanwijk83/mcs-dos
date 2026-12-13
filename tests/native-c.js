@@ -19,8 +19,11 @@ const small = build('sdk/chello.c',{out});
 for (const call of ['getarg(0, b, 129)', 'getcwd(b, 129)', 'getenv("x", b, 129)',
                     'getargc()', 'getdrive()', 'abortcheck()', 'getcmdline(b)',
                     'write(b)', 'writebuf(b, 5)', 'conwrite(b)', 'newline()', 'putchar(33)',
-                    'isredirected()']) {
-    const name = call.split('(')[0], source = out+'/'+name+'.c';
+                    'isredirected()', 'fopen(b,0,0,(unsigned char *)b)',
+                    'fread(1,b,8,(unsigned int *)(b+8))','fwrite(1,b,8,(unsigned int *)(b+8))',
+                    'fclose(1)','fabort(1)','fstat(b,(DosStat *)(b+8))',
+                    'getfileerror((DosError *)b)','printfileerror()']) {
+    const name = call.split('(')[0].slice(0,12), source = out+'/'+name+'.c';
     fs.writeFileSync(source,'#include <mcsdos.h>\nstatic char b[129];\n'+
         'int main(void) { return dos'+call+'; }\n');
     const binary = fs.readFileSync(build(source,{out}).file);

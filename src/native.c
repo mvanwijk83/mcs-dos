@@ -3,11 +3,6 @@
 #pragma code(services_code)
 #pragma data(services_data)
 
-#define NATIVE_A workspace[147]
-#define NATIVE_X workspace[148]
-#define NATIVE_Y workspace[149]
-#define NATIVE_XY (*(unsigned int *)(workspace + 148))
-
 /* Never add a user-supplied length to a 16-bit address before validation. */
 static unsigned char owned(unsigned int address, unsigned int size)
 {
@@ -149,6 +144,10 @@ static __noinline void native_dispatch(void)
     case 0x23: /* GETDRIVE */
         NATIVE_X = drive;
         NATIVE_Y = dosdrives();
+        break;
+    case 0x40: case 0x41: case 0x42: case 0x43:
+    case 0x44: case 0x45: case 0x46: case 0x47:
+        NATIVE_A = native_files(service);
         break;
     default:
         NATIVE_A = 0xff;

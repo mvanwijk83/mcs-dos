@@ -25,7 +25,7 @@ static unsigned int count;
 static int argc, errors, prompts, mutations, mode;
 static char *args[8], *copyenv, *delenv;
 static char argstore[8][17];
-static char cachedir[128], working[1][128], full[128], diskcmd[160];
+static char cachedir[128], working[1][128], workspace[128], diskcmd[160];
 static char *envget(const char *name) { return !strcmp(name,"COPYCMD") ? copyenv : delenv; }
 static void error(const char *s) { ++errors; if(transfer_errors)transfer_errors=2; }
 static void say(const char *s) {}

@@ -36,4 +36,5 @@
 unsigned char bank_enter(unsigned char bank);
 void bank_leave(unsigned char bank);
 
+#define BANK_FILES 34
 #endif

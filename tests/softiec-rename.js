@@ -47,6 +47,7 @@ static void item(void){
     else if(!index){name=mode==15?"dual sid test.d64":mode>=9?"Very Long Image Disk File.d64":"note.seq";attr=0;}
     else if(mode==7)name="Different folder";
     else name=index==1?"Very Long Source Folder":"Very Long Source Other";
+    if(mode>=20&&cwd==2&&(!index || mode==23)){name="data.bin.seq";attr=0;}
     if(mode==17&&cwd==2){name=index?"Last Ninja 2, the [Side B].d64":"Last Ninja 2, the [Side A].d64";attr=0;}
     reply[0]=attr;strcpy((char *)reply+1,name);bytes=1+strlen(name);at=0;
     if(mode==16&&cwd==2&&!index){memset(reply+1,'x',251);memcpy(reply+252,".d64",4);bytes=256;reply[256]=0;}
@@ -94,6 +95,13 @@ static void execute(void){
         if(mode==13){status("88,FILE NOT FOUND");break;}
         memset(reply,0,12);reply[0]=0;reply[1]=0;reply[2]=120;bytes=12;
         reply[8]=68;reply[9]=78;reply[10]=80;
+        if(mode>=20){
+            memset(reply,0,12);
+            if(strcmp(a,"data.bin.seq"))status("88,FILE NOT FOUND");
+            if(mode==20){reply[0]=1;reply[1]=2;}
+            if(mode==22)bytes=8;
+            if(mode==24)reply[11]=16;
+        }
         if(mode==15){reply[1]=171;reply[2]=2;reply[9]=54;reply[10]=52;}
         break;
     case 0x29:
@@ -123,7 +131,7 @@ static void poke(unsigned int p,unsigned char v){
 static unsigned char modern;
 static unsigned char drivemodel(unsigned char d,unsigned char r){return modern?DRIVE_SOFTIEC_PART:DRIVE_SOFTIEC;}
 static unsigned char location_select(unsigned char d,const char *p){return modern&&d==11&&!strcmp(p,"@1");}
-${functions('imagekind','softiec_wait','softiec_reply','softiec_dos','softiec_hex','softiec_alias','softiec_matches','softiec_resolve','softiec_root','softiec_prefix','softiec_native','softiec_rename','softiec_file','softiec_mount','softiec_metadata','softiec_list_begin','softiec_list','softiec_long_equal','softiec_long_mount','ultimate_drive')}
+${functions('imagekind','softiec_wait','softiec_reply','softiec_dos','softiec_hex','softiec_alias','softiec_matches','softiec_resolve_at','softiec_resolve','softiec_root_at','softiec_root','softiec_prefix','softiec_native','softiec_rename','softiec_file','softiec_mount','softiec_metadata','softiec_list_begin','softiec_list','softiec_long_equal','softiec_long_mount','ultimate_drive')}
 static void reset(unsigned char m){
     mode=m;sent=pending=more=listing=cwd=timeout=inject=renamed=renames=restores=errors=aborts=writes=aborted=0;ticks=0;
     strcpy(path,"/SD/Original/");last[0]=0;
@@ -131,6 +139,11 @@ static void reset(unsigned char m){
     list_tried=list_saved=list_valid=getpaths=diropens=cancel=cancel_output=0;
     outused=ox=outputcol=pagelines=redirected=0;output[0]=0;
 }
+// Real FSTAT lookup and record layout over a one-entry IEC listing.
+${fs.readFileSync('tests/native-stat.h','utf8').replace('/* FILE STATE */',
+    fs.readFileSync('src/native-files.c','utf8').match(/typedef unsigned char Byte;[^]*?#define FS .*/)[0])
+    .replace('/* FILE LOOKUP */',fs.readFileSync('src/native-files.c','utf8')
+    .match(/static int lookup\([^]*?(?=static Byte open_file)/)[0])}
 int main(void){
     MountRecord native;
     reset(0);softiec_rename();
@@ -155,13 +168,13 @@ int main(void){
     reset(9);if(!ultimate_drive(8)||!ultimate_drive(9)||ultimate_drive(10))return 17;
     reset(11);if(ultimate_drive(8)||!ultimate_drive(9))return 18;
     reset(12);if(softiec_mount(&p1,0,2)!=1)return 19;
-    reset(12);if(softiec_metadata(&p1,p1.name)!=3||softiec_file_kind!=4||softiec_file_size!=7864320UL||statcalls!=1||mountcalls||strcmp(path,"/SD/Original/"))return 20;
-    reset(13);if(softiec_metadata(&p1,p1.name)!=1||softiec_file_kind!=1||softiec_file_size||strcmp(path,"/SD/Original/"))return 21;
+    reset(12);if(softiec_metadata(&p1,p1.name,workspace)!=3||softiec_file_kind!=4||softiec_file_size!=7864320UL||statcalls!=1||mountcalls||strcmp(path,"/SD/Original/"))return 20;
+    reset(13);if(softiec_metadata(&p1,p1.name,workspace)!=1||softiec_file_kind!=1||softiec_file_size||strcmp(path,"/SD/Original/"))return 21;
     softiec_files=1;
     if(!softiec_matches((const unsigned char *)"huge.seq",8,"HUGE"))return 22;
     softiec_files=0;if(softiec_matches((const unsigned char *)"huge.seq",8,"HUGE"))return 23;
     reset(15);strcpy(p1.name,"DUAL SID TEST.D6");
-    if(softiec_metadata(&p1,p1.name)!=3||softiec_file_kind!=1||softiec_file_size!=174848UL)return 24;
+    if(softiec_metadata(&p1,p1.name,workspace)!=3||softiec_file_kind!=1||softiec_file_size!=174848UL)return 24;
     reset(15);memset(batch,0,sizeof(batch));
     strcpy(batch[0].name,"DUAL SID TEST.D6");batch[0].type=16;batch[0].bytes=175006UL;
     batch[1]=batch[0];batch[1].known=2;batch[1].bytes=0;
@@ -205,8 +218,8 @@ int main(void){
     native.dev=8;native.source=11;native.type=MOUNT_NATIVE;
     strcpy(native.dir,"@1\\\\Very Long Image Disk File.d64");
     if(!softiec_mount((const Path *)&native,8,SOFTIEC_MOUNT_NATIVE)||mountcalls!=2||strcmp(path,"/SD/Original/"))return 55;
-    return 0;
+    return check_stat();
 }
 `);
 require('./simulator')('build/test-softiec-rename.c',{mount:true});
-console.log('PASS original UCI rename/mount/unmount packets, long/escaped names, ambiguity, drive IDs, busy/timeout/errors and DOS context restoration');
+console.log('PASS native FSTAT fallback and workspace preservation, original UCI rename/mount/unmount packets, long/escaped names, ambiguity, drive IDs, busy/timeout/errors and DOS context restoration');

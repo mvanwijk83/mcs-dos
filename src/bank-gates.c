@@ -282,11 +282,11 @@ __noinline unsigned char softiec_mount(const Path *p, unsigned char dev, unsigne
     BANK_POP(); return result;
 }
 __noinline unsigned char bank_ultimate_drive(unsigned char dev);
-__noinline unsigned char bank_softiec_metadata(const Path *p, const char *name);
-__noinline unsigned char softiec_metadata(const Path *p, const char *name)
+__noinline unsigned char bank_softiec_metadata(const Path *p, const char *name, char *work);
+__noinline unsigned char softiec_metadata(const Path *p, const char *name, char *work)
 {
     BANK_PUSH(BANK_SOFTIEC);
-    unsigned char result = bank_softiec_metadata(p, name);
+    unsigned char result = bank_softiec_metadata(p, name, work);
     BANK_POP(); return result;
 }
 __noinline unsigned char ultimate_drive(unsigned char dev)

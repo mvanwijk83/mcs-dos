@@ -43,17 +43,18 @@ require('./shell')('native-output',async ({command,enter,disk,memory})=>{
         assert.equal((await memory(0xd800+40*(text.split('\n').length-1)))[0]&15,initial&15);
         await check('echo RESULT=%ERRORLEVEL%','RESULT='+status);
     }
-    await check('out.com long >>report','Console: redirected');
+    await check('out long >>report','Console: redirected');
     await check('echo FLUSH=%ERRORLEVEL%','FLUSH=0');
-    await check('out.com >nul','Console: redirected');
+    await check('out >nul','Console: redirected');
     await check('out.com >0:report','Console: redirected');
     await enter('cls');
     await check('type 0:report','Standard output!');
-    await check('quiet.com >empty');
+    await check('quiet >empty');
     await check('echo SILENT=%ERRORLEVEL%','SILENT=42');
     await check('rem >reference');
     await check('bad.com >keep',messages.SYSOUT_BAD_COM);
     await check('missing.com >keep',messages.SYSOUT_FILE_NOT_FOUND);
+    await check('missing >keep',messages.SYSOUT_BAD_CMD_OR_FILE_NAME);
     await check('quiet.com >quiet.com',messages.SYSOUT_INVALID_DEST);
     await check('live.bat','SAFE=1');
     await enter('cls');

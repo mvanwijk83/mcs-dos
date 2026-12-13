@@ -4,6 +4,11 @@ See the [2.3 developer guide](../NATIVE.md) for executable layout, API 1.0,
 memory ownership and implementation notes. [status.s](status.s) shows a
 service-free program. [hello.s](hello.s) uses the [API macros](mcsdos.inc).
 
+Run `HELLO` or `RUN HELLO` to launch HELLO.COM. The shell checks the exact
+local name, then local COM and BAT files, then cartridge COM and BAT files.
+Use `8:HELLO` to stay on drive 8. See the [lookup rules](../NATIVE.md#finding-programs-and-batch-files)
+for collisions, quoted names and the spelling of argument zero.
+
 ## C with Oscar64
 
 Set OSCAR64_HOME to the installation containing bin or put Oscar64 on

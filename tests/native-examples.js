@@ -14,11 +14,11 @@ require('./shell')('native-examples', async session => {
         return text;
     }
     await check('ver','2.3');
-    await check('hello.com','Hello from MCS-DOS!');
+    await check('hello','Hello from MCS-DOS!');
     await check('versions.com','2.3 MCS-DOS','1.0 API');
     await check('outtest.com','Console: local','Standard output!');
     await check('sysstat.com','MCS-DOS 2.3  API 1.0','Logical drive: 8','Directory: \\', 'Allocation: 8167 bytes');
-    await check('run "sysstat.com" /v "two  words" "" /a/b','Arg 0=[sysstat.com]',
+    await check('run "sysstat" /v "two  words" "" /a/b','Arg 0=[sysstat]',
         'Arg 1=[/v]','Arg 2=[two  words]','Arg 3=[]','Arg 4=[/a]','Arg 5=[/b]');
     await enter('set TESTVAR=abc def');
     await check('sysstat.com /e testvar','abc def');
@@ -27,14 +27,14 @@ require('./shell')('native-examples', async session => {
     await check('argprobe.com test','test argument checks passed');
     await check('limit.com','Exclusive limit $9FE7');
     await check('tail.com','Tail=[]');
-    await check('run "tail.com"  "two  words" /x','Tail=["two  words" /x]');
+    await check('run "tail"  "two  words" /x','Tail=["two  words" /x]');
     await check('probe.com test','Probe passed');
     await check('chello.com','Hello from Oscar64!');
     await check('crc16.com','CRC16=FFFF');
     await check('run crc16.com 123456789','CRC16=29B1');
     await check('ctest.com','Nested calls OK','C runtime passed');
     await check('echo CSTATUS=%ERRORLEVEL%','CSTATUS=0');
-    const demo = await check('demo.bat','STATUS=42','Hello from MCS-DOS!','2.3 MCS-DOS',
+    const demo = await check('demo','STATUS=42','Hello from MCS-DOS!','2.3 MCS-DOS',
         '1.0 API','Tail=["two words" /X]','Probe passed','PROBE=0','EXIT=37',
         'Hello from Oscar64!','CHELLO=23','CRC16=29B1','Nested calls OK',
         'C runtime passed','CEXIT=73','argument checks passed','Logical drive: 8','DEMO-DONE');

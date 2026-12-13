@@ -29,7 +29,7 @@ static unsigned char argc, argquoted[MAXARGS], aborted, outputkind, outputused, 
     outputcol, cachevalid, drive = 8;
 static unsigned char errorlevel;
 static unsigned char default_printer = 4;
-static unsigned char native_destination, native_append;
+static unsigned char native_redirect, native_destination, native_append;
 #define redirected (outputkind != OUTPUT_CONSOLE)
 static char line[160], parsebuf[160], rawparse[160], rawline[160], diskcmd[160], *args[MAXARGS];
 
@@ -188,7 +188,11 @@ static int rejected(const char *s)
 /* Run the independent fixture cases; failure results identify the violated invariant. */
 int main(void)
 {
-    if (!rejected("RUN input >out") || !rejected("DEL * >out") || !rejected("FORMAT 8: >PRN") ||
+    /* Only the loader may open the stream after resolving an extensionless name. */
+    run("RUN input >out");
+    if (errors || opened || deleted || executed != 1 || native_redirect || observed_kind != OUTPUT_CONSOLE)
+        return 19;
+    if (!rejected("8: >out") || !rejected("DEL * >out") || !rejected("FORMAT 8: >PRN") ||
         !rejected("CHKDSK /V >out") || !rejected("FIND /? >>PRN"))
         return 1;
     if (!rejected("FIND \\"word\\" input >input") ||

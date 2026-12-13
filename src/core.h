@@ -178,7 +178,7 @@ extern Path p1, p2;
 #define OUTPUT_CHANNEL 5
 /* Printer streams use their IEC device number as the kind. */
 extern unsigned char outputkind;
-extern unsigned char native_destination, native_append;
+extern unsigned char native_redirect, native_destination, native_append;
 extern unsigned char default_printer;
 #define redirected (outputkind != OUTPUT_CONSOLE)
 extern Path outputpath;

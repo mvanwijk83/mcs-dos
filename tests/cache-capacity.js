@@ -30,6 +30,9 @@ static struct {
 
 static unsigned int count, freeblocks, available, cursor;
 static unsigned char cachevalid, cachedev, errors, closed, failmode;
+#undef host_device
+static unsigned char probes;
+static unsigned char host_device(unsigned char dev) { ++probes; return dev == 11; }
 static char volume[17];
 
 /* Record a reported error so rejection and cleanup can be checked without screen I/O.
@@ -131,6 +134,13 @@ int main(void)
         if (findfile(&p) != n - 1)
             return 2;
     }
+    strcpy(p.name,"missing.com");
+    if (findfile(&p) != -1 || probes) return 7;
+    p.dev = 11;
+    if (findfile(&p) != -2 || probes != 1) return 8;
+    p.dev = 8;
+    cachevalid = 0;
+    if (findfile(&p) != -1 || probes != 2) return 9;
     available = MAXFILES + 1;
     closed = errors = 0;
     if (directory(8) || cachevalid || closed != 1 || errors != 1)

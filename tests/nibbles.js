@@ -28,7 +28,7 @@ async function play({command,keys,until,memory,enter},extended) {
         return Buffer.from(board).toString('base64');
     };
     const before = await registers();
-    await keys('nibbles.com\\x0d');
+    await keys('nibbles\\x0d');
     await until(t => t.includes('Press any key'));
     const title = await until(t => t.includes('N i b b l e s') && t.includes('*'));
     assert(title.includes('Joystick in port 2'),title);

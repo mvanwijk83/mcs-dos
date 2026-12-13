@@ -30,10 +30,11 @@ static char parsebuf[98], line[65];
 #define rawget(a,b) 0
 static unsigned char argquoted[33];
 static char output[100];
-static struct {unsigned char dev; char name[17]; char dir[128];} p1;
+static struct {unsigned char dev; char name[17]; char dir[128]; unsigned char logical;} p1;
+static unsigned char native_redirect;
 static int stop(void) {return 0;}
 static int path(const char *s,void *p) {
-    const char *q=strchr(s,':');p1.dev=0;
+    const char *q=strchr(s,':');p1.dev=drive;
     if(q){p1.dev=s[0]-'0';s=q+1;}
     strcpy(p1.name,s);return 1;
 }
@@ -69,7 +70,7 @@ static int commandid(const char *s) {return !stricmp(s,"CLS")?2:!stricmp(s,"RUN"
 #define attribcmd() ((void)0)
 #define bootsplash(n) ((void)0)
 static int launched, saved, batches, cleared, probes, fault, native;
-static void native_run(char *command, unsigned char implicit) {++native;}
+static void native_run(char *command, unsigned char implicit, int found) {++native;}
 static char launchname[17];
 static unsigned char launchabsolute,launchlength,launchdevice;
 static unsigned int launchaddress;
@@ -77,6 +78,12 @@ static unsigned int launchaddress;
 static struct {unsigned char type;} files[1];
 static int findfile(void *p) {
     ++probes;
+    if (!stricmp(p1.name,"both.com") || !stricmp(p1.name,"both.bat") ||
+        !stricmp(p1.name,"program.com") || !stricmp(p1.name,"data.com") ||
+        !stricmp(p1.name,"abcdefghijkl.com") ||
+        (!p1.dev && (!stricmp(p1.name,"cart.com") || !stricmp(p1.name,"test.com") ||
+                     !stricmp(p1.name,"script.bat")))) return 0;
+    if (!stricmp(p1.name,"broken.com")) return -2;
     if(!strcmp(p1.name,"fault"))return -2;
     if(strcmp(p1.name,"program") && strcmp(p1.name,"two words") && strcmp(p1.name,"CLS") && strcmp(p1.name,"data") && stricmp(p1.name,"test.bat") && strcmp(p1.name,"two words.bat"))return -1;
     files[0].type=(!strcmp(p1.name,"data") || (strlen(p1.name)>=4 && !stricmp(p1.name+strlen(p1.name)-4,".bat")))?16:CBM_T_PRG;
@@ -87,7 +94,7 @@ static int session_run(void) {++saved;return !fault;}
 static int cart_launch(const char *s,unsigned char a,unsigned int n) {++launched;return 1;}
 static void launch(void) {++launched;}
 #define shell_beep(ms) ((void)0)
-${functions('tokenize','runcmd','executecommand')}
+${functions('filename','tokenize','command_lookup','runcmd','executecommand')}
 
 static void run(const char *s) {
     strcpy(line,s);output[0]=0;launched=saved=batches=cleared=probes=fault=parameters=native=0;
@@ -110,7 +117,7 @@ int main(void) {
     run("CLS");
     if(cleared!=1 || probes || launched)return 7;
     run("program /A 8192");
-    if(probes || launched || !strstr(output,SYSOUT_BAD_CMD_OR_FILE_NAME))return 8;
+    if(probes!=1 || launched || native || !strstr(output,SYSOUT_BAD_CMD_OR_FILE_NAME))return 8;
     run("RUN program /A 8192");
     if(launched!=1 || !launchabsolute || launchaddress!=8192)return 9;
     run("RUN program /A 1");
@@ -149,6 +156,39 @@ int main(void) {
     if(native!=1 || saved || launched)return 26;
     run("RUN test.com /A 8192");
     if(native || saved || launched || !output[0])return 27;
+    batchfail=0;drive=8;batching=0;
+    run("both hello");
+    if(!native || batches || probes!=2 || strcmp(args[0],"both") || strcmp(args[1],"hello"))return 28;
+    run("RUN test one");
+    if(!batches || native || probes!=3 || p1.dev!=8)return 29;
+    run("cart");
+    if(!native || p1.dev || drive!=8 || probes!=4)return 30;
+    run("script");
+    if(!batches || p1.dev || drive!=8 || probes!=5)return 31;
+    run("8:cart");
+    if(native || probes!=3 || !strstr(output,SYSOUT_BAD_CMD_OR_FILE_NAME))return 32;
+    run("broken");
+    if(native || batches || probes!=2 || output[0])return 33;
+    run("abcdefghijkl");
+    if(!native || probes!=2 || strlen(p1.name)!=16)return 34;
+    run("abcdefghijklm");
+    if(native || probes!=1 || !strstr(output,SYSOUT_BAD_CMD_OR_FILE_NAME))return 35;
+    run("no.ext");
+    if(native || probes!=1)return 36;
+    run("data");
+    if(native || launched || probes!=1)return 37;
+    native_redirect=1;
+    run("program");
+    if(launched || saved || !strstr(output,SYSOUT_REDIR_NOT_SUPPORTED))return 38;
+    run("test");
+    if(batches || native || !strstr(output,SYSOUT_REDIR_NOT_SUPPORTED))return 39;
+    run("cart");
+    if(!native || p1.dev || drive!=8)return 40;
+    native_redirect=0;
+    run("0:missing");
+    if(probes!=3)return 41;
+    run("RUN missing");
+    if(probes!=5 || !strstr(output,SYSOUT_FILE_NOT_FOUND))return 42;
     return 0;
 }
 `;

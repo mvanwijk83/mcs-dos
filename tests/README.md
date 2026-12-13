@@ -21,6 +21,17 @@ cc65 installation containing bin or put ca65 and ld65 on PATH. The separate
 `node tests/native-examples.js` test assembles and runs the disk in VICE.
 Add `--publish` to refresh the local `dev/native.d64` only after a pass.
 The `native-session` loader regression requires no extra assembler.
+Run `node tests/native-lookup.js` with Oscar64 and VICE for extensionless
+execution, cartridge fallback, shadowing, arguments and redirection.
+Run `node tests/native-lookup-benchmark.js` with the development CRT and
+its matching map to record PAL cycles in `build/native-lookup-benchmark.json`.
+It creates disposable ten-entry directories on a true-drive 1541 and the
+cartridge. Each command runs three times with the normal cache lifetime.
+The `lookup` field runs from runcmd to openreadtype. The `list` field covers
+the first location_list call, `scan` covers the interval after that call
+until openreadtype, and `after` begins when the first findfile returns.
+The `total` field runs until the next shell input call. Each launch must
+return 42. A fallback includes reading the second directory in `scan`.
 Run `node tests/native-output.js` for colour restoration, console separation,
 empty files, append and source protection. `node tests/native-errors.js`
 checks final and in-program write failures on a full disposable D64.

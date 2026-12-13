@@ -1005,7 +1005,7 @@ __noinline int bank_commandid(const char *s)
 }
 
 /* Pending native output is separate from the live stream during loading. */
-unsigned char native_destination, native_append;
+unsigned char native_redirect, native_destination, native_append;
 
 /* Commands that transfer control or change media need special ownership.
  * Keep file-mutating operations out of file streams until they can check
@@ -1158,9 +1158,11 @@ __noinline void bank_execute(char *s)
     /* Implicit programs own /? themselves. RUN /? remains shell help. */
     if (id < 0) helping = 0;
     if (id < 0 || (id == 19 && !helping && argc > 1)) {
+        /* Defer the decision until lookup has selected a file. A drive
+         * change never enters the loader and cannot own a stream. */
         end = args[id == 19];
         i = strlen(end);
-        native = i >= 4 && !stricmp(end + i - 4, ".COM");
+        native = i && end[i - 1] != ':';
     }
     if (!tokenize(target) || argc != 1) {
         error(SYSOUT_INVALID_DEST);
@@ -1199,10 +1201,11 @@ __noinline void bank_execute(char *s)
     }
     if (native) {
         /* The loader claims the destination only after closing the PRG. */
+        native_redirect = 1;
         native_destination = kind;
         native_append = append;
         executecommand(s);
-        native_destination = OUTPUT_CONSOLE;
+        native_redirect = 0;
     } else if (output_open(kind, append)) {
         executecommand(s);
         output_finish();

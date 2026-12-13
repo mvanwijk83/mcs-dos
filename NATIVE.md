@@ -1,6 +1,6 @@
 # Native programs in MCS-DOS 2.3
 
-**Development reference · Phase 4B · executable format 1 · API 1.0**
+**Development reference · Phase 4C · executable format 1 · API 1.0**
 
 This is the working specification for the 2.3 branch. Update the examples,
 service table, limitations and verification notes together when behaviour
@@ -26,16 +26,16 @@ Try these commands individually or run `DEMO.BAT` for a tour.
 
 ```bat
 8:
-HELLO.COM
-RUN TAIL.COM "two words" /X
-STATUS.COM
+HELLO
+RUN TAIL "two words" /X
+STATUS
 ECHO %ERRORLEVEL%
-SYSSTAT.COM /V "two words" /X
+SYSSTAT /V "two words" /X
 SET SAMPLE=Hello
 SYSSTAT.COM /E SAMPLE
 ARGPROBE.COM TEST
-DEMO.BAT
-NIBBLES.COM
+DEMO
+NIBBLES
 ```
 
 | File | What to look for |
@@ -56,18 +56,85 @@ NIBBLES.COM
 | DEMO.BAT | Runs twelve examples, displays exit codes and resumes after EXIT. |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
-Use the full filename. Both implicit execution and explicit `RUN` work
-with a drive prefix or quoted filename. Built-in commands retain precedence.
+### Finding programs and batch files
+
+You can omit `.COM` or `.BAT` at the prompt, in a batch file and after
+`RUN`. For example, `SYSSTAT /V`, `8:SYSSTAT /V` and `RUN "SYSSTAT" /V`
+can all run SYSSTAT.COM. A built-in command always wins at the prompt.
+Use `RUN VER` or `VER.COM` to invoke a file that shares the name VER.
+
+For `NAME` on drive 8 the shell tries the following candidates in order.
+
+| Order | Candidate |
+|---|---|
+| 1 | Exact NAME in the current directory, preserving ordinary C64 program names |
+| 2 | NAME.COM in that directory |
+| 3 | NAME.BAT in that directory |
+| 4 | 0:NAME.COM on the cartridge |
+| 5 | 0:NAME.BAT on the cartridge |
+
+An explicit drive or directory, including `8:`, `A:` and `.\`, confines
+lookup to the specified location. A dot in the final component selects an
+exact filename. For example, `SYSSTAT.COM` never falls back to the
+cartridge. Use `0:SYSSTAT` to request the cartridge copy directly. There
+is no automatic search of other disk drives or PATH. Cartridge fallback
+leaves the caller's current drive and directory in effect.
+
+The first existing name ends the search. A data file can therefore shadow
+an application, and a damaged local COM never silently runs a BAT or a
+cartridge copy. Directory errors stop lookup. The 16-byte filename limit
+leaves up to 12 bytes for a stem when appending a suffix. Longer names
+remain available as exact names. Wildcards never receive a suffix.
+
+GETARG(0) reports the invoked spelling, including any drive or path.
+GETCMDLINE retains the argument text. The shell adds no suffix to batch
+parameter %0 either. CALL keeps its existing batch-only lookup rules.
+
 The existing shell handles expansion, quoting, redirection syntax and the
 33-token limit before launch. With explicit RUN, an unquoted `/?` requests
 shell help and the C64 `/A address` form is rejected for COM programs.
 
+### Lookup timing
+
+The [lookup benchmark](tests/native-lookup-benchmark.js) measures the
+linked shell in PAL VICE with true 1541 emulation and IEC traps disabled.
+Build 26347.1 ran the same 21-byte program three times per spelling on
+each medium. STATUS.COM was ninth in both ten-entry directories. Each
+sample starts at runcmd and ends before openreadtype, excluding typing,
+program loading and execution. All 18 launches returned 42.
+
+| Medium and command | Median lookup | Median after directory read | Median excluding directory read |
+|---|---:|---:|---:|
+| Cartridge, STATUS.COM | 159.32 ms | 2.31 ms | 10.82 ms |
+| Cartridge, STATUS | 161.15 ms | 6.14 ms | 12.60 ms |
+| 1541, STATUS.COM | 4,228.82 ms | 2.32 ms | 356.46 ms |
+| 1541, STATUS | 4,497.82 ms | 5.97 ms | 357.63 ms |
+
+After the directory is available, searching the extra name costs about
+3.8 ms on cartridge and 3.7 ms on the 1541. The shorter token saves some
+processing earlier in dispatch. Excluding the directory read from each
+sample gives a net difference of 1.8 ms and 1.2 ms respectively. The
+1541 directory reads themselves varied from 3.87 to 4.14 seconds. Disk
+timings depend on drive state and command order. These figures apply to
+this directory size and the emulated devices.
+
+From drive 8, REMOTE took 4.65 s to find a cartridge-only REMOTE.COM.
+An explicit 0:REMOTE.COM took 160 ms. Use a drive prefix in batch jobs
+when the intended location is known.
+
+[findfile](src/filemgmt.c) reuses the directory for subsequent suffixes
+on the same device and path. Moving drive identification into the cache
+miss path reduced the 1541 interval from the first failed probe to opening
+STATUS.COM from about 177 ms to 3.9 ms. [nav_finish](src/navigation.c)
+invalidates the cache between commands to allow disk swaps. Streaming
+host backends do not populate this cache.
+
 ### Redirecting native output
 
 ```bat
-OUTTEST.COM
-OUTTEST.COM > REPORT.TXT
-RUN OUTTEST.COM LONG >> REPORT.TXT
+OUTTEST
+OUTTEST > REPORT.TXT
+RUN OUTTEST LONG >> REPORT.TXT
 TYPE REPORT.TXT
 SYSSTAT.COM /V > 0:INFO.TXT
 OUTTEST.COM EXIT > NUL
@@ -448,8 +515,14 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
 ## Inside the shell
 
 1. [Command dispatch](src/core.c) passes the original expanded command
-   alongside the parsed tokens to [bank_runcmd](src/fileutil.c). The
+   alongside the parsed tokens to [bank_runcmd](src/fileutil.c).
+   command_lookup searches using the resolved path in p1. It converts
+   suffixes to native filename bytes and reuses the successful directory
+   index. Only a definite miss (-1) permits the next candidate. The
    COM branch runs before conventional PRG validation and session saving.
+   The [parser](src/edit.c) defers output setup until the loader knows
+   which type won. A BAT or conventional PRG refuses redirection even if
+   another search candidate would have accepted it.
    The tail comes from the original text so tokenization cannot lose quotes
    or split a URL into switches. The pointer is valid only for this launch.
 2. The loader checks the directory type and reads 18 bytes into a local
@@ -494,7 +567,7 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26346.7 leaves 73 bytes below $8000 and 1,285 bytes in bank 6.
+development build 26347.1 leaves 96 bytes below $8000 and 921 bytes in bank 6.
 The services bank uses 1,041 bytes and has 7,151 free. Cursor sprite setup
 now lives in the editor bank behind a resident gate.
 Recheck the generated report after every change to resident code.
@@ -514,6 +587,8 @@ tools on PATH. Run the commands from the repository root.
 node scripts/build-easyflash.js --native-dev
 node tests/run.js unit image
 node tests/native-boot.js
+node tests/native-lookup.js
+node tests/native-lookup-benchmark.js
 node tests/native-output.js
 node tests/native-errors.js
 node tests/native-call.js
@@ -538,6 +613,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Phase 4C | VICE covered built-in precedence, exact-name shadows, COM before BAT, local BAT before cartridge COM, both cartridge fallback types, explicit paths, quotes, status propagation, batch replacement and redirection. The 1581 test used a drive letter and a SUBST alias. The disk tour and Nibbles both ran without their suffixes. |
 | Phase 4B | VICE verified colour RAM and $0286 after RTS and EXIT, console-only messages, NUL, cartridge files, 364 bytes of exact IEC output across append and flushes, and identical silent output from REM and a COM program. A full D64 exercised failures during WRITE and after return. A 1581 checked SUBST self-redirection and relative output. |
 | Development boot | VICE verified the mount attempt, recovery without Ultimate hardware and the two-line MOUNT /P help. Linked drive tests covered confirmation, cancellation, unattended replacement and rollback after a failed mount. |
 | Phase 1 | STATUS returned 42. Loader tests covered disk and cartridge, BSS clearing, invalid files, exact fit, a live batch surviving insufficient memory, and cleanup. |
@@ -565,10 +641,7 @@ relying on it.
 
 ## Roadmap and open decisions
 
-### Remaining phase 4 work
-
-* **4C** — Add extensionless lookup using the same launch and redirection checks.
-  Keyboard input and line editing remain application responsibilities.
+Keyboard input and line editing remain application responsibilities.
 
 Defer resident extensions and conversion of built-in commands. The table
 below also includes longer-term ideas beyond this milestone.
@@ -608,11 +681,9 @@ short writes and final close errors, and release application handles on
 both RTS and EXIT. Test with redirected output on the same drive and on
 another drive. Reject unsupported combinations before modifying files.
 
-### Lookup
+### Executing another program
 
-For extensionless lookup, evaluate built-ins, exact local name, local COM,
-local BAT, cartridge COM and cartridge BAT in that order. Respect explicit
-paths. CHAIN could release the current program before starting another
+CHAIN could release the current program before starting another
 command. Recursive EXEC requires isolation of global parser, path, batch,
 scratch and redirection state. Two fixed-base programs cannot coexist.
 

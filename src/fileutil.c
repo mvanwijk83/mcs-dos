@@ -459,14 +459,14 @@ static unsigned char native_conflict(void)
     return 0;
 }
 
-static void native_run(char *command, unsigned char implicit)
+static void native_run(char *command, unsigned char implicit, int n)
 {
     unsigned char color, status;
     unsigned char header[18], *base = (unsigned char *)WORKSPACE_START;
     unsigned int entry, image, minimum, limit, capacity;
     MemoryBlock *block;
-    int n, extra;
-    n = findfile(&p1);
+    int extra;
+    if (n < 0) n = findfile(&p1);
     if (n < 0) {
         if (n == -1) error(SYSOUT_FILE_NOT_FOUND);
         return;
@@ -517,12 +517,12 @@ static void native_run(char *command, unsigned char implicit)
         return;
     }
     block->bytes = image;
-    if (native_destination == OUTPUT_FILE && native_conflict()) {
+    if (native_redirect && native_destination == OUTPUT_FILE && native_conflict()) {
         memory_release(block);
         error(SYSOUT_INVALID_DEST);
         return;
     }
-    if (native_destination && !output_open(native_destination, native_append)) {
+    if (native_redirect && !output_open(native_destination, native_append)) {
         memory_release(block);
         return;
     }
@@ -553,6 +553,30 @@ static void native_run(char *command, unsigned char implicit)
     }
 }
 
+/* The typed token stays intact for GETARG, GETCMDLINE and batch parameters.
+ * Only a definite miss (-1) permits the next candidate. Reuse the directory
+ * index so host devices need no second scan to open the selected program. */
+static int command_lookup(const char *token, unsigned char n)
+{
+    int found = findfile(&p1);
+    if (found != -1) return found;
+    if (p1.dir[0] && strlen(p1.dir) + n + 6 >= PATHSIZE) {
+        error(SYSOUT_PATH_TOO_LONG);
+        return -2;
+    }
+    for (;;) {
+        filename(".COM", p1.name + n);
+        found = findfile(&p1);
+        if (found != -1) return found;
+        filename(".BAT", p1.name + n);
+        found = findfile(&p1);
+        if (found != -1 || !p1.dev || strchr(token, ':') || strchr(token, 0x5c))
+            return found;
+        p1.logical = p1.dev = 0;
+        p1.dir[0] = 0;
+    }
+}
+
 /* Validate explicit RUN or an implicit PRG/batch name, then reuse the existing launch path.
  *
  * implicit: Nonzero selects a filename-only command after built-in lookup fails. */
@@ -560,30 +584,38 @@ __noinline void bank_runcmd(unsigned char implicit, char *command)
 {
     char *end;
     unsigned long address;
-    unsigned char n, batchfile;
-    int found;
+    unsigned char n;
+    const char *token;
+    int found = -1;
     if (!implicit && argc < 2) {
         error(SYSOUT_SYNTAX_RUN);
         return;
     }
-    if (!path(args[implicit ? 0 : 1], &p1))
+    token = args[implicit ? 0 : 1];
+    if (!path(token, &p1))
         return;
     n = strlen(p1.name);
-    batchfile = n >= 4 && !stricmp(p1.name + n - 4, ".BAT");
-    if (batchfile) {
-        if (implicit && (found = findfile(&p1)) < 0) {
-            if (found == -1) error(SYSOUT_BAD_CMD_OR_FILE_NAME);
-            return;
-        }
-        if (runbatch()) batch_parameters(implicit);
-        return;
+    if (n && n <= 12 && !strpbrk(p1.name, ".*?")) {
+        if (!implicit) cachevalid = 0;
+        found = command_lookup(token, n);
+        if (found < 0) goto missing;
+        n = strlen(p1.name);
     }
     if (n >= 4 && !stricmp(p1.name + n - 4, ".COM")) {
         if (!implicit && argc == 4 && !stricmp(args[2], "/A")) {
             error(SYSOUT_SYNTAX_RUN);
             return;
         }
-        native_run(command, implicit);
+        native_run(command, implicit, found);
+        return;
+    }
+    if (native_redirect) {
+        error(SYSOUT_REDIR_NOT_SUPPORTED);
+        return;
+    }
+    if (n >= 4 && !stricmp(p1.name + n - 4, ".BAT")) {
+        if (implicit && found < 0 && (found = findfile(&p1)) < 0) goto missing;
+        if (runbatch()) batch_parameters(implicit);
         return;
     }
     if ((implicit && argc != 1) || (!implicit && argc != 2 && argc != 4)) {
@@ -604,14 +636,14 @@ __noinline void bank_runcmd(unsigned char implicit, char *command)
         launchabsolute = 1;
         launchaddress = address;
     }
-    if (!implicit)
-        cachevalid = 0;
-    found = findfile(&p1);
     if (found < 0) {
-        if (!implicit)
-            error(SYSOUT_FILE_NOT_FOUND);
-        else if (found == -1)
-            error(SYSOUT_BAD_CMD_OR_FILE_NAME);
+        if (!implicit) cachevalid = 0;
+        found = findfile(&p1);
+    }
+    if (found < 0) {
+    missing:
+        if (found == -1)
+            error(implicit ? SYSOUT_BAD_CMD_OR_FILE_NAME : SYSOUT_FILE_NOT_FOUND);
         return;
     }
     if (implicit && directory_entries[found].type != CBM_T_PRG) {

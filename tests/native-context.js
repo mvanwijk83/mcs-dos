@@ -19,9 +19,9 @@ require('./shell')('native-context', async ({disk,command,enter,keys,until}) => 
     await enter('subst 9: 8:\\dir1');
     await enter('copy 8:\\sysstat.com 9:stat.com');
     await enter('cls');
-    const self = await enter('9:stat.com >8:\\dir1\\stat.com');
+    const self = await enter('9:stat >8:\\dir1\\stat.com');
     assert(self.includes(require('./output').SYSOUT_INVALID_DEST),self);
-    const redirected = await enter('9:stat.com >9:info');
+    const redirected = await enter('9:stat >9:info');
     assert(!redirected.includes('Logical drive:'),redirected);
     const report = await enter('type 9:info');
     assert(report.includes('Logical drive: 8') && report.includes('Directory: \\dir1'),report);
@@ -29,7 +29,7 @@ require('./shell')('native-context', async ({disk,command,enter,keys,until}) => 
     assert((await enter('9:')).endsWith('9:\\>'));
     await enter('mode drv ids=dos');
     await enter('cls');
-    const alias = await enter('a:\\sysstat.com');
+    const alias = await enter('a:\\sysstat');
     assert(alias.includes('Logical drive: 9') && alias.includes('Directory: \\\n'),alias);
     console.log('PASS 1581 subdirectory and SUBST logical root in DOS mode');
     await enter('mode drv ids=c64');

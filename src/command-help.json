@@ -18,7 +18,7 @@
   "PRINT": "Sends the contents of a file to a\nprinter.\n\nPRINT filename [PRN|LPT1|LPT2|4:|5:]\n\nOmit the printer to use PRN. Set PRN in\nCONFIG.SYS. LPT1 and LPT2 select IEC\ndevices 4 and 5.",
   "REM": "Records comments in a batch file.\n\nREM [comment]",
   "REN": "Changes the name of a file or directory.\n\nREN [drive:][path]filename1\n    [drive:][path]filename2\nRENAME [drive:][path]filename1\n       [drive:][path]filename2",
-  "RUN": "Executes a program.\n\nRUN [drive:][path]filename [/A address]\n\n  /A  Load at and jump to at the decimal\n      address.",
+  "RUN": "Executes a program.\n\nRUN [drive:][path]filename [/A address]\n\n  /A  Load at and jump to the specified\n      decimal address.",
   "TYPE": "Displays the contents of a file.\n\nTYPE [drive:][path]filename\n     [/H[:n] | /T[:n] [/C]] [/HEX]\n\n  /H:n  Shows first n lines of file.\n  /T:n  Shows last n lines of file.\n  /C    Specifies a number of bytes\n        instead of lines.\n  /HEX  Shows a hex view.\n\nn defaults to 10 lines or bytes if not\nspecified.",
   "VOL": "Displays the volume label (disk name)\nand disk ID, if they exist.",
   "VER": "Displays the MCS-DOS version and\ncopyright information.\n\nVER",

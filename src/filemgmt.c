@@ -905,11 +905,15 @@ __noinline unsigned char bank_directory(unsigned char dev)
 __noinline int bank_findfile(const Path *p)
 {
     unsigned int i;
-    if (host_device(p->dev))
-        return host_find(p);
-    if (!cachevalid || cachedev != p->dev || !ram_equal(cachedir, p->dir))
+    /* A complete directory already identifies its backend. Re-probing
+     * the drive for each suffix costs an IEC round trip even on a hit.
+     * Streaming host searches never publish a complete cache. */
+    if (!cachevalid || cachedev != p->dev || !ram_equal(cachedir, p->dir)) {
+        if (host_device(p->dev))
+            return host_find(p);
         if (!location_list(p->dev, p->dir))
             return -2;
+    }
     for (i = 0; i < count; ++i)
         if (!strcmp(directory_entries[i].name, p->name))
             return i;

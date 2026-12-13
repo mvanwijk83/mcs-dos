@@ -1,6 +1,6 @@
 const fs = require('fs'), assert = require('assert/strict');
 const disk = require('../sdk/examples');
-for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest'])
+for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir'])
     assert.deepEqual([...fs.readFileSync('build/native-examples/'+name+'.com').subarray(10,12)],[1,0],name);
 require('./shell')('native-examples', async session => {
     const {command,enter} = session;
@@ -19,7 +19,9 @@ require('./shell')('native-examples', async session => {
     await check('filetest 0:pattern','Verified 513 bytes');
     await check('info 0:pattern','SEQ  Blocks: 3  Bytes: 513');
     await check('hash 0:pattern','CRC16=D433');
-    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 18');
+    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 19');
+    await check('xdir','XDIR SETUP  BASE  READ  WRITE  CHECK');
+    await check('xdir read','Probe unavailable 9');
     await check('versions.com','2.3 MCS-DOS','1.0 API');
     await check('outtest.com','Console: local','Standard output!');
     await check('sysstat.com','MCS-DOS 2.3  API 1.0','Logical drive: 8','Directory: \\', 'Allocation: 8167 bytes');

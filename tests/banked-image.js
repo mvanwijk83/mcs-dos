@@ -123,6 +123,19 @@ assert.match(ramMap,/^[ab][0-9a-f]{3} - [ab][0-9a-f]{3} : files_dispatch, NATIVE
 assert.match(ramMap,/^09fc - 09ff : native_api_stub, DATA:native_api$/m);
 assert.match(ramMap,/^[0-7][0-9a-f]{3} - [0-7][0-9a-f]{3} : native_enter, NATIVE_CODE:code$/m);
 assert.match(ramMap,/^[ab][0-9a-f]{3} - [ab][0-9a-f]{3} : native_dispatch, NATIVE_CODE:services_code$/m);
+// Oscar64 previously initialized &entry only after the first host_next.
+// Verify that the linked helper sets both destination bytes before the call.
+{
+    const entry = parseInt(ramMap.match(/^([a-f0-9]+) - .* : entry, BSS:search_next@stack$/m)[1],16);
+    const gate = assembly.split('\nhost_next: ;')[1].split('JSR $')[1];
+    const args = parseInt(gate.match(/LDA \$([a-f0-9]+),x/)[1],16);
+    const helper = assembly.split('\nsearch_next: ;')[1].split('(host_next.s')[0];
+    const stores = new Map();
+    for (const m of helper.matchAll(/LDA #\$([a-f0-9]{2})\r?\n[^\n]*STA \$([a-f0-9]{4})/g))
+        stores.set(parseInt(m[2],16),parseInt(m[1],16));
+    assert.equal(stores.get(args+2),entry & 255,'first host search destination low byte');
+    assert.equal(stores.get(args+3),entry >> 8,'first host search destination high byte');
+}
 require('./color-scroll-linked')(fs.readFileSync(base+'shell-prg.prg'),ramMap);
 const linkedChecks = require('../scripts/linked-checks');
 assert.deepEqual(linkedChecks.hiddenReads(assembly, ramMap, fs.readFileSync('src/bank-layout.h','utf8')), []);

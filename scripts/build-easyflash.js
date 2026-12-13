@@ -1,6 +1,7 @@
 const fs=require('fs'),path=require('path'),{execFileSync:exec}=require('child_process');
 const {tool,setup}=require('./toolchain'); setup();
 const out='build/easyflash'; fs.mkdirSync(out,{recursive:true});
+const nativeDev=process.argv.includes('--native-dev');
 const now = new Date();
 const date = now.toISOString().slice(0, 10);
 const year = now.getUTCFullYear();
@@ -53,7 +54,7 @@ fs.writeFileSync(`${out}/shell-runtime.c`,'#undef OSCAR_TARGET_CRT_EASYFLASH\n#u
  fs.readFileSync(path.resolve(path.dirname(compiler),'../include/crt.c'),'utf8'));
 // Outlining is enabled locally in size-constrained modules. Global -Oo retains
 // every suffix tree between passes in Oscar64 1.32.273 and exhausts host RAM.
-for(const format of ['prg','crt']) compile(['-n','-Os','-psci',`-rt=${out}/shell-runtime.c`,
+for(const format of ['prg','crt']) compile(['-n','-Os','-psci',...(nativeDev?['-dNATIVE_DEV=1']:[]),`-rt=${out}/shell-runtime.c`,
  `-tf=${format}`,`-o=${out}/shell-${format}.${format}`,'src/mcsdos.c']);
 if(!fs.readFileSync(`${out}/shell-prg.asm`).equals(fs.readFileSync(`${out}/shell-crt.asm`)))
  throw Error('Resident and banked links disagree');
@@ -160,7 +161,6 @@ for(const [source,output] of [['readme.txt','README.TXT'],['AUTOEXEC.SAMPLE','AU
  sourceTime('disk-content/'+source,'build/'+output);
 const names=['AUTOEXEC.SAMPLE','CGA.CPI','CONFIG.SAMPLE','COUNTRY.SYS','PET.CPI','README.TXT','VGA.CPI'];
 // Only the hardware development build may replace drive 8 media on boot.
-const nativeDev=process.argv.includes('--native-dev');
 if(nativeDev){
  fs.writeFileSync('build/AUTOEXEC.BAT',require('./petscii')('@mount 11:\\usb1\\utils\\native.d64 8: /p\r'));
  names.unshift('AUTOEXEC.BAT');
@@ -197,4 +197,3 @@ fs.writeFileSync(`${out}/layout.json`,JSON.stringify(layout,null,2));
 fs.writeFileSync(`${out}/report.md`,require('./build-report')(map,layout));
 fs.appendFileSync(countFile, '\n');
 console.log(`Built ${out}/MCS-DOS.crt (build ${buildNumber})`);
-

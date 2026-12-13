@@ -62,6 +62,7 @@ NIBBLES
 | [HASH.COM](sdk/hash.c) | Compute CRC-16/CCITT-FALSE of a file. The FILETEST pattern gives D433. |
 | [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
 | [IOTEST.COM](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
+| [XDIR.COM](sdk/xdir.c) | Development-only cross-directory check. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
 ### Finding programs and batch files
@@ -745,8 +746,8 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26347.7 leaves 91 bytes below $8000. Bank 33 uses
-2,162 bytes and bank 34 uses 7,265 bytes. Recheck the generated report
+development build 26347.10 leaves 69 bytes below $8000. Bank 33 uses
+2,405 bytes and bank 34 uses 7,607 bytes. Recheck the generated report
 after every change to resident code.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
@@ -772,6 +773,9 @@ node tests/native-lookup-benchmark.js
 node tests/native-files.js
 node tests/native-io.js
 node tests/native-search.js
+node tests/native-switch.js
+node tests/native-cross.js
+node tests/native-cross-control.js
 node tests/native-guards.js
 node tests/native-recovery.js
 node tests/native-output.js
@@ -786,7 +790,7 @@ node tests/native-examples.js --publish
 ```
 
 The example test uses [sdk/examples.js](sdk/examples.js) to assemble the
-eight assembly examples, compile ten C programs including Nibbles, generate the PETSCII
+eight assembly examples, compile eleven C programs including Nibbles, generate the PETSCII
 batch and create a fresh candidate disk in
 `build/native-examples`. It boots a disposable copy of the development
 cartridge in VICE and attaches that disk. The four file examples use a disposable cartridge for their test data. Only a passing run with
@@ -798,7 +802,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| Phase 6A–B | VICE covered cartridge and 1541 seeks, EOF, a 32-bit out-of-range offset, rewind with a live writer, wildcard ordering and independent readback. The 1581 SUBST test blocked a directory switch, preserved the reader and resumed the search. A cartridge test kept one writer open through 254 two-pass reads, checked the next open returned DOSBUSY and continued using the writer. The host simulator tested private names, metadata and retry after a scan failure. Physical SoftIEC qualification remains open. |
+| Phase 6A–B | VICE covered cartridge and 1541 seeks, EOF, a 32-bit out-of-range offset, rewind with a live writer, wildcard ordering and independent readback. The 1581 SUBST test blocked a directory switch, preserved the reader and resumed the search. A cartridge test kept one writer open through 254 two-pass reads, checked the next open returned DOSBUSY and continued using the writer. The host simulator tested private names, metadata and retry after a scan failure. The developer confirmed FILETEST and IOTEST on physical 1541, cartridge and SoftIEC. |
 | Phase 5 | Build 26347.3 passed 79 unit and linked-image suites. VICE tested 513-byte binary transfers on the cartridge and 1541, independent readers, staged APPEND and abort, output alongside FILETEST, full and locked media, stale handles, invalid ranges, normal and EXIT cleanup, flushed output conflicts, suspended CALL protection through SUBST, exact zero-length cartridge metadata and SUBST aliases on a 1581. The simulator injected failed close, rename, rollback and backup cleanup. |
 | Phase 4C | VICE covered built-in precedence, exact-name shadows, COM before BAT, local BAT before cartridge COM, both cartridge fallback types, explicit paths, quotes, status propagation, batch replacement and redirection. The 1581 test used a drive letter and a SUBST alias. The disk tour and Nibbles both ran without their suffixes. |
 | Phase 4B | VICE verified colour RAM and $0286 after RTS and EXIT, console-only messages, NUL, cartridge files, 364 bytes of exact IEC output across append and flushes, and identical silent output from REM and a COM program. A full D64 exercised failures during WRITE and after return. A 1581 checked SUBST self-redirection and relative output. |
@@ -939,6 +943,99 @@ the guarded API. Qualifying a backend to relax the guard requires a
 separate test with disposable directories, two live readers, then a
 reader and a writer, verifying both contents and positions after each
 directory change, rewind, error and close.
+
+### Phase 6C cross-directory qualification
+
+The development cartridge includes a private diagnostic request ($EF)
+for XDIR.COM. It is absent from standard builds and the public API.
+It checks the executable name, rejects redirection and mounted images,
+and identifies the current physical device before the first open. Its
+permission lives in the invocation's file table. Only P6A and P6B with
+the same resolved parent on that device may be switched. SoftIEC needs
+a parent below the virtual root. The 1581 experiment only allows live
+readers. XDIR uses the ordinary file services for all data transfers.
+No result changes the policy for subsequent programs.
+
+On each Ultimate, use a fresh, disposable parent on USB1. Keep the
+example disk on drive 8. Run each line separately and stop on failure.
+
+```bat
+11:
+CD \USB1
+MD P6TEST
+CD P6TEST
+MD P6A
+MD P6B
+8:XDIR SETUP
+8:XDIR BASE
+8:XDIR READ
+8:XDIR WRITE
+8:XDIR CHECK
+DIR P6A\*
+DIR P6B\*
+```
+
+SETUP creates and verifies two different 513-byte SEQ files named
+SAMPLE, one in each directory. It refuses existing samples or a result.
+BASE checks two independent readers in P6A. READ alternates
+between directories across block boundaries, rewinds and exercises
+FSTAT, FIND and a missing file. WRITE repeats READ before creating
+P6B\RESULT. It keeps the writer open during a switch and rewind, closes
+it while the reader is live, then verifies the output and both originals.
+CHECK independently rereads both samples. No command removes the files.
+Expect only SAMPLE in P6A and SAMPLE plus RESULT in P6B. All are 513 bytes.
+
+Record the firmware, displayed backend, command, failed step, DOS code
+and drive status. After a failure, CHECK can independently test the
+originals. Inspect both directories before trying another fresh pair.
+
+| Steps | What failed |
+|---|---|
+| 1–5 | Setup preflight, creation or independent sample verification |
+| 6–9 | Second open/read, first reader continuation, second reader continuation, close and rewind in one directory |
+| 10–14 | First reader, second open and alternating reads |
+| 15–17 | Rewind, continued read and close |
+| 18–22 | Reverse direction, metadata, enumeration and missing file |
+| 30–34 | Staged write across a directory switch, rewind and close |
+| 35–37 | Published data, originals and output location |
+
+Build 26347.9 passed the control run using cartridge and 1541 paths.
+The host independently verified all 513 output bytes. On a VICE 1581,
+BASE failed at step 7 with DOS code zero. The first reader failed the
+count, data or position check after the second reader accessed the same
+file. Treat concurrent reads of the same file on this model as unreliable
+pending diagnosis. In a separate invocation, READ failed at step 13 with
+DOSREADERR when resuming the first stream after selecting the second
+partition. CHECK verified both originals. Keep partition switching
+blocked. A successful SoftIEC check only qualifies the tested firmware
+and same-volume operation. Cross-volume switching remains outside this test.
+
+#### Streamed directory fix in 26347.10
+
+On C64 Ultimate 1.1.0, SETUP and BASE passed with 26347.9. READ returned
+DOSEND at step 20 despite a matching SAMPLE. WRITE also crashed. WRITE
+starts by repeating READ, so this does not establish that a write had
+started. After restart, CHECK verified both original samples.
+
+The linked code for the first host_next call in the search loop passed
+an uninitialized pointer. Oscar64 assigned the address of the local
+entry only after the call. A single-entry directory could appear empty
+and the first record could overwrite unrelated RAM. The exact address
+affected during the crash is unknown. The issue applies to streamed
+directories, including other firmware versions. Use 26347.10 or later.
+
+[search_next](src/native.c) now owns the entry in a non-inlined helper
+called once per record. [The linked-image test](tests/banked-image.js)
+checks that the destination matches the entry address in the linker map.
+[The simulator](tests/native-search.js) also covers a single matching
+record followed by exhaustion. With 26347.10, READ on the original
+1.1.0 samples returned SAMPLE as a three-block SEQ and completed normally.
+On the same machine, SETUP, WRITE (including its complete READ pass)
+and a separate CHECK passed in a fresh pair of sibling directories.
+WRITE verified the published 513-byte RESULT in P6B, both original
+samples and the absence of RESULT in P6A. The original crash did not
+recur. This qualifies the tested legacy SoftIEC scenario only. The
+development guard remains in place pending tests on 1.2.1.
 
 ### Sharing rules for future TSRs
 

@@ -11,7 +11,7 @@ static unsigned char workspace[960];
 typedef struct HostCursor { Byte index; } HostCursor;
 struct DirectoryEntry { char name[17]; Byte type,access; Word size,blocks; };
 static struct DirectoryEntry directory_entries[1];
-static Byte outputkind,fail,cachevalid,cachedev,count;
+static Byte outputkind,fail,cachevalid,cachedev,count,single;
 static char cachedir[128];
 #define OUTPUT_FILE 1
 #define CBM_T_DEL 0
@@ -29,8 +29,9 @@ static Byte host_open(Path *p,HostCursor *c,Byte f,Byte hidden)
 static Byte host_next(HostCursor *c,struct DirectoryEntry *e)
 {
     static const char *names[] = {"z9","z2","z5","z1","z7","z4","z6","q1","z3","z8"};
-    if (c->index==10) return fail ? 1 : 2;
-    strcpy(e->name,names[c->index++]);
+    if (c->index==(single ? 1 : 10)) return fail ? 1 : 2;
+    strcpy(e->name,single ? "sample" : names[c->index]);
+    ++c->index;
     e->type = e->name[1]=='9' ? CBM_T_DIR : 16;
     e->access = CBM_A_RO;
     e->size = 345;
@@ -59,6 +60,14 @@ int main(void)
     if (scan(dst) || strcmp(result.name,"z8")) return 3;
     if (scan(dst) || strcmp(result.name,"z9") || result.flags!=9) return 4;
     if (scan(dst)!=ENDSEARCH || FS->searching) return 5;
+    /* XDIR step 20: the first record is the only match. */
+    single=FS->searching=1;
+    FS->after[0]=0;
+    strcpy(FS->search.name,"sam*");
+    w->writing=outputkind=0;
+    memset(&result,0x55,sizeof(result));
+    if (scan(dst) || strcmp(result.name,"sample") || result.type!=16) return 6;
+    if (scan(dst)!=ENDSEARCH) return 7;
     return 0;
 }
 `);

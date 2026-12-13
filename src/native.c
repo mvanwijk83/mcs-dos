@@ -116,10 +116,20 @@ static void candidate(SearchResult *best, const char *name, Byte type, Byte acce
     best->blocks = blocks;
 }
 
+/* Keep the entry local to one iteration. In the inlined loop Oscar64
+ * reused a temporary for &entry before initializing it on the first
+ * call to host_next. That let the first record overwrite unrelated RAM. */
+static __noinline Byte search_next(HostCursor *cursor, SearchResult *best)
+{
+    struct DirectoryEntry entry;
+    Byte r = host_next(cursor,&entry);
+    if (!r) candidate(best,entry.name,entry.type,entry.access,entry.size);
+    return r;
+}
+
 static Byte scan(Word dst)
 {
     HostCursor cursor;
-    struct DirectoryEntry entry;
     SearchResult best;
     Word i;
     Byte r;
@@ -132,8 +142,7 @@ static Byte scan(Word dst)
     memset(&best,0,sizeof(best));
     if (host_device(p2.dev)) {
         if (!host_open(&p2,&cursor,6,1)) return BADPATH;
-        while (!(r = host_next(&cursor,&entry)))
-            candidate(&best,entry.name,entry.type,entry.access,entry.size);
+        do { r = search_next(&cursor,&best); } while (!r);
         if (r != 2) return READERR;
     } else {
         if ((!cachevalid || cachedev != p2.dev || strcmp(cachedir,p2.dir)) &&
@@ -172,6 +181,27 @@ static Byte search(Byte op, Word addr)
     if (op == 0x4a) FS->searching = result == OK;
     return result;
 }
+
+#ifdef NATIVE_DEV
+/* Diagnostic only. Identify the backend before opening any data channels.
+ * Never grant permission to change partitions or mounted image contexts. */
+static Byte probe_begin(Byte write)
+{
+    Byte model;
+    if (redirected || stricmp(p1.name,"xdir.com") || FS->next || FS->searching ||
+        write > 1 || !path("p6a\\sample",&p2) || !p2.dev || mount_active(p2.dev))
+        return DENIED;
+    model = drivemodel(p2.dev,0);
+    if (model != DRIVE_SOFTIEC && model != DRIVE_SOFTIEC_PART &&
+        (model != DRIVE_1581 || write)) return UNSUPPORTED;
+    if (model != DRIVE_1581 && !strchr(p2.dir,0x5c)) return DENIED;
+    FS->probeModel = model;
+    FS->probeDevice = p2.dev;
+    FS->probeWrite = write;
+    NATIVE_X = model;
+    return OK;
+}
+#endif
 
 /* Bank 33 exposes the entire application at $8000 and above. */
 static __noinline void native_dispatch(void)
@@ -236,6 +266,11 @@ static __noinline void native_dispatch(void)
         NATIVE_X = drive;
         NATIVE_Y = dosdrives();
         break;
+#ifdef NATIVE_DEV
+    case 0xef:
+        NATIVE_A = probe_begin(NATIVE_X);
+        break;
+#endif
     case 0x4a: case 0x4b: case 0x4c:
         optionalheader = 1;
         memset(FS->diagnostic,0,5);

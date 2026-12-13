@@ -15,6 +15,9 @@ typedef struct FileState {
     Path search;
     char after[17];
     Byte searching;
+#ifdef NATIVE_DEV
+    Byte probeDevice, probeModel, probeWrite;
+#endif
     char target[17], backup[17]; /* stdout uses outputpath for the stage */
     Byte next, diagnostic[5], copied, remainder, softiec;
 } FileState;

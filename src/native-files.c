@@ -84,6 +84,27 @@ static Byte protected_file(const Path *p)
     return 0;
 }
 
+/* No backend is qualified for general cross-directory use yet. Test only
+ * the designated sibling pair, under one resolved parent on one device. */
+static Byte allow_switch(const Path *a, const Path *b, Byte writing)
+{
+#ifdef NATIVE_DEV
+    if (a->dev && a->dev == b->dev && a->dev == FS->probeDevice &&
+        (!writing || FS->probeWrite)) {
+        const char *x = strrchr(a->dir,0x5c), *y = strrchr(b->dir,0x5c);
+        if (FS->probeModel != DRIVE_1581 && (!x || !y)) return 0;
+        if (x) ++x; else x = a->dir;
+        if (y) ++y; else y = b->dir;
+        if (x-a->dir != y-b->dir) return 0;
+        for (Byte i=0;i<x-a->dir;++i)
+            if (a->dir[i] != b->dir[i]) return 0;
+        return (!stricmp(x,"p6a") && !stricmp(y,"p6b")) ||
+               (!stricmp(x,"p6b") && !stricmp(y,"p6a"));
+    }
+#endif
+    return 0;
+}
+
 /* Do not switch a device's selected partition underneath a live channel.
  * Pin its command channel as well. Closing SA15 can close all its files. */
 static Byte reserve(Path *p, Byte writing, Byte stat)
@@ -100,8 +121,9 @@ static Byte reserve(Path *p, Byte writing, Byte stat)
         s = FS->slot+i;
         if (!s->id) continue;
         if (s->path.dev == p->dev) {
-            if (!same(&s->path,p)) return BUSY;
-            if ((writing || s->writing) && (!stricmp(p->name,s->target) ||
+            if (!same(&s->path,p)) {
+                if (!allow_switch(&s->path,p,writing || s->writing)) return BUSY;
+            } else if ((writing || s->writing) && (!stricmp(p->name,s->target) ||
                 !stricmp(p->name,s->path.name) || !stricmp(p->name,s->backup))) return BUSY;
         }
         if (s->path.dev) pinned |= cmddev[0] == s->path.dev ? 1 : 2;

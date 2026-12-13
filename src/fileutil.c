@@ -443,6 +443,50 @@ __noinline void bank_findcmd(void)
 
 #include "native.h"
 
+/* A stock 1541 can filter names before sending its BASIC listing.
+ * A prefix includes the exact command and both suffixes in one pass.
+ * Use only a local match count. Never publish this as a directory cache. */
+static __noinline int command_scan(unsigned char extend)
+{
+    struct DirectoryEntry ent;
+    unsigned char model = location_models[location_index(p1.dev)], r;
+    int matches = 0;
+    char address[2];
+    if ((model != DRIVE_1541 && model != DRIVE_1541II) || cachevalid ||
+        p1.dir[0] || strpbrk(p1.name, "*?=:,"))
+        return -1; /* Use the general resolver. */
+    if (!location_file(p1.dev, p1.dir)) return -2;
+    snprintf(diskcmd, sizeof(diskcmd), "$0:%s%s", p1.name, extend ? "*" : "");
+    r = channel_open(6, p1.dev, 0, diskcmd);
+    if (!r) {
+        channel_buffer(6, 1);
+        if (channel_read(6, address, 2) != 2 || directory_read(6, &ent))
+            r = 1;
+    }
+    if (!r) {
+        while (!(r = directory_read(6, &ent))) {
+            if (matches == MAXFILES) { r = 1; break; }
+            strcpy(directory_entries[matches].name, ent.name);
+            directory_entries[matches++].type = ent.type;
+        }
+    }
+    channel_close(6);
+    if (r != 2) {
+        error(SYSOUT_ERR_READING_BANK_DIR);
+        return -2;
+    }
+    return matches;
+}
+
+static int command_match(int matches)
+{
+    if (matches == -2) return -2;
+    if (matches < 0 || !p1.dev) return findfile(&p1);
+    for (int i = 0; i < matches; ++i)
+        if (!strcmp(directory_entries[i].name, p1.name)) return i;
+    return -1;
+}
+
 static void native_run(char *command, unsigned char implicit, int n)
 {
     unsigned char color;
@@ -450,7 +494,7 @@ static void native_run(char *command, unsigned char implicit, int n)
     unsigned int entry, image, minimum, limit, capacity;
     MemoryBlock *block;
     int extra;
-    if (n < 0) n = findfile(&p1);
+    if (n < 0) n = command_match(command_scan(0));
     if (n < 0) {
         if (n == -1) error(SYSOUT_FILE_NOT_FOUND);
         return;
@@ -532,7 +576,8 @@ static void native_run(char *command, unsigned char implicit, int n)
  * index so host devices need no second scan to open the selected program. */
 static int command_lookup(const char *token, unsigned char n)
 {
-    int found = findfile(&p1);
+    int matches = command_scan(1);
+    int found = command_match(matches);
     if (found != -1) return found;
     if (p1.dir[0] && strlen(p1.dir) + n + 6 >= PATHSIZE) {
         error(SYSOUT_PATH_TOO_LONG);
@@ -540,10 +585,10 @@ static int command_lookup(const char *token, unsigned char n)
     }
     for (;;) {
         filename(".COM", p1.name + n);
-        found = findfile(&p1);
+        found = command_match(matches);
         if (found != -1) return found;
         filename(".BAT", p1.name + n);
-        found = findfile(&p1);
+        found = command_match(matches);
         if (found != -1 || !p1.dev || strchr(token, ':') || strchr(token, 0x5c))
             return found;
         p1.logical = p1.dev = 0;
@@ -589,7 +634,7 @@ __noinline void bank_runcmd(unsigned char implicit, char *command)
     }
     if (n >= 4 && !stricmp(p1.name + n - 4, ".BAT")) {
         if (implicit && found < 0 && (found = findfile(&p1)) < 0) goto missing;
-        if (runbatch()) batch_parameters(implicit);
+        if (runbatch(found >= 0 ? directory_entries[found].type : 0)) batch_parameters(implicit);
         return;
     }
     if ((implicit && argc != 1) || (!implicit && argc != 2 && argc != 4)) {

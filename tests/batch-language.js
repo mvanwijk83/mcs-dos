@@ -120,6 +120,7 @@ ${functions('rawget', 'rawset', 'uppername', 'filename', 'match', 'tokenize')}
 static struct {const char *name,*source;} scripts[5];
 static const char *loaded;
 static unsigned int filepos,fileopens;
+#define openreadtype(p,f,t) openread(p,f)
 static int openread(const Path *p,unsigned char f){unsigned char i;for(i=0;i<5;++i)if(scripts[i].name&&!stricmp(p->name,scripts[i].name)){loaded=scripts[i].source;filepos=0;++fileopens;return 1;}error(SYSOUT_FILE_NOT_FOUND);return 0;}
 static int readio(unsigned char f,void *dst,unsigned int n){unsigned int left=strlen(loaded)-filepos;if(n>left)n=left;memcpy(dst,loaded+filepos,n);filepos+=n;return n;}
 static char io[256];
@@ -142,14 +143,14 @@ static unsigned char run(const char *script) {
 static int call_run(const char *script){
     memory_reset();scripts[0].name="ROOT.BAT";scripts[0].source=script;filename("ROOT.BAT",p1.name);p1.dev=scriptdev=0;p1.dir[0]=0;
     batching=batchdepth=batchstop=aborted=0;echoon=0;fileopens=yields=0;output[0]=diagnostic[0]=0;
-    strcpy(line,"ROOT.BAT ORIGINAL");runbatch();batch_parameters(1);
+    strcpy(line,"ROOT.BAT ORIGINAL");runbatch(0);batch_parameters(1);
     while(batching||batchdepth){
         if(!batch_next())continue;if(++yields>500)return 0;
         if(!strnicmp(line,"CALL ",5)){tokenize(line);callcmd();}
-        else if(!strnicmp(line,"RUN ",4)){tokenize(line);if(path(args[1],&p1)&&runbatch())batch_parameters(0);}
+        else if(!strnicmp(line,"RUN ",4)){tokenize(line);if(path(args[1],&p1)&&runbatch(0))batch_parameters(0);}
         else if(!strncmp(line,"SET V=",6)){strcpy(env,line+6);errorlevel=0;}
         else if(!strcmp(line,"FAIL"))errorlevel=1;
-        else if(tokenize(line)&&argc&&strlen(args[0])>=4&&!stricmp(args[0]+strlen(args[0])-4,".BAT")){if(path(args[0],&p1)&&runbatch())batch_parameters(1);}
+        else if(tokenize(line)&&argc&&strlen(args[0])>=4&&!stricmp(args[0]+strlen(args[0])-4,".BAT")){if(path(args[0],&p1)&&runbatch(0))batch_parameters(1);}
         else {say(line);errorlevel=0;}
     }
     batch_release();return memory_free()==WORKSPACE_SIZE;

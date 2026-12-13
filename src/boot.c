@@ -778,7 +778,7 @@ __noinline void bank_bootstart(void)
             if (findfile(&p1) >= 0) {
                 strcpy(working[location_index(p1.dev)], p1.dir);
                 startupdevice = drive = p1.dev;
-                runbatch();
+                runbatch(0);
                 break;
             }
         }

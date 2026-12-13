@@ -285,7 +285,7 @@ void findcmd(void);
 void editcmd(void);
 /* 1: fits, 0: insufficient space, -1: capacity unknown. */
 int editspace(const Path *p, unsigned int bytes);
-int runbatch(void);
+int runbatch(unsigned char type);
 void runcmd(unsigned char implicit, char *command);
 void keycmd(const char *s);
 unsigned char blockio(unsigned char dev, unsigned char track, unsigned char sector,

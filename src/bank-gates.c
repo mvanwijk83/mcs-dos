@@ -1294,11 +1294,11 @@ __noinline unsigned char directory_read(char f, struct DirectoryEntry *e)
     return result;
 }
 
-__noinline int bank_runbatch(void);
-__noinline int runbatch(void)
+__noinline int bank_runbatch(unsigned char type);
+__noinline int runbatch(unsigned char type)
 {
     BANK_PUSH(BANK_CALL);
-    int result = bank_runbatch();
+    int result = bank_runbatch(type);
     BANK_POP();
     return result;
 }

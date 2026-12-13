@@ -24,10 +24,13 @@ The `native-session` loader regression requires no extra assembler.
 Run `node tests/native-lookup.js` with Oscar64 and VICE for extensionless
 execution, cartridge fallback, shadowing, arguments and redirection.
 After building the example disk, run `node tests/native-launch-benchmark.js`
-to time dispatch through native entry in PAL VICE. Add `--filtered` to
-substitute a MARC prefix query during directory lookup in the disposable
-emulator. The two runs write `build/native-launch.json` and
-`build/native-launch-filtered.json` with cycle counts. See the
+to time dispatch through native entry in PAL VICE. Use `--1541ii` for
+the 1541-II and its own output files. Add `--transfer` to
+assemble a bounded KERNAL reader using ca65/ld65 and substitute it for
+the MARC body transfer in disposable emulator RAM. The experiment
+compares the loaded body against MARC.COM before entering the program.
+The runs write `build/native-launch.json` and
+`build/native-launch-transfer.json` with cycle counts. See the
 [launch timings](../NATIVE.md#launch-timing-on-natived64).
 
 Run `node tests/native-lookup-benchmark.js` with the development CRT and
@@ -35,8 +38,9 @@ its matching map to record PAL cycles in `build/native-lookup-benchmark.json`.
 It creates disposable ten-entry directories on a true-drive 1541 and the
 cartridge. Each command runs three times with the normal cache lifetime.
 The `lookup` field runs from runcmd to openreadtype. The `list` field covers
-the first location_list call, `scan` covers the interval after that call
-until openreadtype, and `after` begins when the first findfile returns.
+the first directory query, from location_file to the start of channel_close
+for a filtered search or the location_list gate for the cartridge.
+The `scan` interval covers the remaining time until openreadtype.
 The `total` field runs until the next shell input call. Each launch must
 return 42. A fallback includes reading the second directory in `scan`.
 Run `node tests/native-io.js` for direct cartridge positioning, 1541

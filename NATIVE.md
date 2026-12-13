@@ -163,12 +163,60 @@ available space before reading the body. The observed body rate was
 about 399 bytes/s for MARC on this emulated drive.
 
 The experimental run substituted `$0:MARC*` for `$` at KERNAL SETNAM
-in a disposable VICE session. Only one entry matched. The shipping
-resolver still requests a full list. A production filter would need
-to preserve exact-name shadowing, COM/BAT priority, case handling
-and cartridge fallback. Never mark a partial directory as a complete
-cache. Keep a general path for unsupported backends and ambiguous
-names. Savings depend on directory size and prefix collisions.
+in a disposable VICE session. Only one entry matched. This row
+predates the buffered implementation below.
+
+### Filtered 1541 command lookup
+
+Build 26347.14 uses the physical model established by path resolution.
+For 1541 and 1541-II root directories, [command_scan](src/fileutil.c)
+requests `$0:NAME*` for an extensionless command or `$0:NAME.COM` for
+a literal COM name. A valid cache, an unsupported model, a subdirectory
+or a DOS filter metacharacter selects the general resolver.
+
+The scan uses logical file 6, secondary address 0 and the existing
+128-byte channel buffer. It consumes the directory load address,
+header, matching records and free-block footer, then closes the
+channel. Only names and file types go into the directory workspace.
+The local match count expires with the lookup. The full-directory
+cache remains invalid. A failed scan stops resolution, including
+cartridge fallback. A successful scan still checks the exact PETSCII
+name, COM and BAT in that order, independent of directory order.
+A cartridge fallback uses its own ordinary lookup. The batch loader
+accepts the resolved file type to avoid another directory read.
+Startup and CALL retain their own lookup paths.
+
+On the same NATIVE.D64 and PAL VICE settings, the medians of three
+launches per spelling were as follows. Lookup ends at openreadtype.
+The filtered directory interval runs from location_file until the
+start of channel_close. Totals use the same endpoints as 26347.12.
+
+| Command | Lookup (s) | Body (s) | Total 26347.12 (s) | Total 26347.14 (s) |
+|---|---:|---:|---:|---:|
+| MARC | 1.305 | 18.115 | 27.109 | 20.546 |
+| MARC.COM | 1.406 | 18.118 | 27.056 | 20.657 |
+| STATUS | 1.290 | 0.015 | 8.414 | 2.013 |
+| 0:MARC | 0.148 | 0.987 | 1.231 | 1.232 |
+
+A second run using the stock VICE 1541-II ROM (`--1541ii`) gave
+20.553 seconds for MARC, 20.645 for MARC.COM and 2.012 for STATUS.
+These measurements used stock ROMs. JiffyDOS, DolphinDOS and physical
+drive timings remain unverified.
+
+Savings depend on the directory size, number of matching names and
+drive state. On the separate ten-entry STATUS disk, lookup took
+0.987 seconds for STATUS and 0.903 seconds for STATUS.COM. Cartridge
+fallback from drive 8 took 1.057 seconds for REMOTE and 0.160 seconds
+for an explicit 0:REMOTE.COM. The 18 launches all returned 42.
+
+A [72-byte assembly experiment](tests/native-transfer.s) replaced
+Oscar64's body reader only in disposable VICE memory. It retained
+KERNAL CHKIN, CHRIN, READST and CLRCHN and checked all 7,222 loaded
+bytes against MARC.COM. On build 26347.13 the median body time changed
+from 18.1125 to 18.0519 seconds. On 26347.14 the corresponding times
+were 18.1145 and 18.1017 seconds. This small gain did not justify
+maintaining a separate reader. The cartridge uses the existing
+bounded loader and unchanged KERNAL calls.
 
 ### Redirecting native output
 
@@ -780,7 +828,7 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26347.12 leaves 103 bytes below $8000. Bank 33 uses
+development build 26347.14 leaves 77 bytes below $8000. Bank 33 uses
 2,197 bytes and bank 34 uses 7,445 bytes. Recheck the generated report
 after every change to resident code.
 
@@ -823,6 +871,9 @@ node tests/nibbles.js --ntsc
 node tests/marc.js
 node tests/marc-errors.js
 node tests/native-examples.js --publish
+node tests/native-launch-benchmark.js
+node tests/native-launch-benchmark.js --1541ii
+node tests/native-launch-benchmark.js --transfer
 ```
 
 The example test uses [sdk/examples.js](sdk/examples.js) to assemble the

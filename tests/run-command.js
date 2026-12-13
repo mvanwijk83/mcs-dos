@@ -75,7 +75,24 @@ static char launchname[17];
 static unsigned char launchabsolute,launchlength,launchdevice;
 static unsigned int launchaddress;
 #define CBM_T_PRG 17
-static struct {unsigned char type;} files[1];
+#define MAXFILES 4
+static struct DirectoryEntry {char name[17];unsigned char type;} files[MAXFILES];
+static unsigned char location_models[24],at,broken,closes,buffered;
+static char diskcmd[64];
+static int channel_open(char f,char d,char sa,const char *s) {
+    at=buffered=0;
+    return f!=6 || d!=8 || sa || broken==1;
+}
+#define channel_buffer(f,on) (buffered=(on))
+#define channel_close(f) (++closes)
+#define channel_read(f,p,n) (buffered?2:0)
+static int directory_read(char f,struct DirectoryEntry *e) {
+    if (++at==1) return 0;
+    if (at==4) return broken==2?1:2;
+    strcpy(e->name,at==2?"both.BAT":"both.COM");
+    e->type=at==2?16:CBM_T_PRG;
+    return 0;
+}
 static int findfile(void *p) {
     ++probes;
     if (!stricmp(p1.name,"both.com") || !stricmp(p1.name,"both.bat") ||
@@ -89,10 +106,11 @@ static int findfile(void *p) {
     files[0].type=(!strcmp(p1.name,"data") || (strlen(p1.name)>=4 && !stricmp(p1.name+strlen(p1.name)-4,".bat")))?16:CBM_T_PRG;
     return 0;
 }
-static int runbatch(void) {++batches;return !batchfail;}
+static int runbatch(unsigned char type) {++batches;return !batchfail;}
 static int session_run(void) {++saved;return !fault;}
 static int cart_launch(const char *s,unsigned char a,unsigned int n) {++launched;return 1;}
 static void launch(void) {++launched;}
+${functions('command_scan','command_match')}
 #define shell_beep(ms) ((void)0)
 ${functions('filename','tokenize','command_lookup','runcmd','executecommand')}
 
@@ -189,6 +207,18 @@ int main(void) {
     if(probes!=3)return 41;
     run("RUN missing");
     if(probes!=5 || !strstr(output,SYSOUT_FILE_NOT_FOUND))return 42;
+    location_models[1]=DRIVE_1541II;
+    run("RUN both");
+    if(!native || batches || probes || closes!=1 || strcmp(diskcmd,"$0:both*") || cachevalid)return 43;
+    strcpy(p1.name,"both.COM");
+    if(command_scan(0)!=2 || strcmp(diskcmd,"$0:both.COM") || command_match(2)!=1)return 44;
+    broken=1;run("RUN cart");
+    if(native || !output[0] || probes || closes!=3)return 45;
+    broken=2;run("RUN both");
+    if(native || batches || !output[0] || probes || closes!=4)return 46;
+    location_models[1]=DRIVE_1581;
+    run("RUN both");
+    if(!native || probes!=2 || closes!=4)return 47;
     return 0;
 }
 `;

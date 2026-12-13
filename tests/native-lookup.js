@@ -12,11 +12,11 @@ require('./shell')('native-lookup',async ({command,enter,disk})=>{
     await command('detach 8');
     const args = ['-attach',disk];
     const files = {
-        'both.com':program,'both.bat':script,'local.bat':script,
+        'bothx.com':script,'both.bat':script,'both.com':program,'local.bat':script,
         'two words.com':program,'ver.com':program,'broken.com':program.subarray(0,-1),
-        'broken.bat':script,'shadow':petscii('data'),'shadow.com':program,
+        'broken.bat':script,'shadow.com':program,'shadow':petscii('data'),
         'start.bat':petscii('@echo off\rboth /v one\rlocal param\recho WRONG\r'),
-        'keep':petscii('original\r')
+        'keep':petscii('original\r'),'abcdefghijkl.com':program,'remote2.com':program
     };
     for (const [name,data] of Object.entries(files)) {
         fs.writeFileSync(out+'/'+name,data);
@@ -31,6 +31,8 @@ require('./shell')('native-lookup',async ({command,enter,disk})=>{
         for (const part of parts) assert(text.includes(part),text);
         return text;
     }
+    await check('abcdefghijkl','Logical drive: 8');
+    await check('abcdefghijkl.com','Logical drive: 8');
     await check('both /v one','Arg 0=[both]','Arg 2=[one]');
     await check('run "two words" /v "a  b"','Arg 0=[two words]','Arg 2=[a  b]');
     await check('ver','MCS-DOS Version');

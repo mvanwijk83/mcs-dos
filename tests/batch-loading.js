@@ -28,6 +28,8 @@ static unsigned int batchpos,batchlen,available,position;
 static const char *message;
 static char *args[4];
 static void error(const char *s){++errors;message=s;}
+static unsigned char resolved_type;
+#define openreadtype(p,f,t) (resolved_type=(t),openread(p,f))
 static int openread(const Path *p,unsigned char f){++opened;position=0;return !failopen;}
 static int readio(unsigned char f,void *dst,unsigned int n){if(failread)return -1;if(n>available-position)n=available-position;memset(dst,'X',n);position+=n;return n;}
 static void channel_close(unsigned char f){++closed;}
@@ -48,23 +50,23 @@ int main(void){
     char expected[128];
     printf("descriptor=%u image=%u saved=%u frame=%u loop=%u root-overhead=%u\\n",sizeof(MemoryBlock),sizeof(BatchImage),sizeof(BatchSaved),sizeof(BatchFrame),sizeof(BatchLoop),overhead);
     for(n=0;n<WORKSPACE_SIZE-overhead;n+=n?1023:1){
-        reset(n);runbatch();
+        reset(n);runbatch(0);
         CHECK(1,batching&&batchlen==n&&!batchpos&&opened==1&&closed==1&&!errors);
         CHECK(2,memory_free()==WORKSPACE_SIZE-n-overhead&&batch[n]==0);
         CHECK(3,batch_image->bytes==n&&images()==1&&image_data(batch_image)->refs==1);
         batch_release();CHECK(4,memory_free()==WORKSPACE_SIZE&&!batch);
     }
-    reset(WORKSPACE_SIZE-overhead);runbatch();CHECK(5,batching&&!memory_free());
-    reset(WORKSPACE_SIZE-overhead+1);runbatch();CHECK(6,!batching&&errors==1&&!strcmp(message,SYSOUT_OUT_OF_MEMORY)&&memory_free()==WORKSPACE_SIZE);
-    reset(10);failread=1;runbatch();CHECK(7,!batching&&closed==1&&memory_free()==WORKSPACE_SIZE);
-    reset(10);failopen=1;runbatch();CHECK(8,!batching&&memory_free()==WORKSPACE_SIZE);
+    reset(WORKSPACE_SIZE-overhead);runbatch(0);CHECK(5,batching&&!memory_free());
+    reset(WORKSPACE_SIZE-overhead+1);runbatch(0);CHECK(6,!batching&&errors==1&&!strcmp(message,SYSOUT_OUT_OF_MEMORY)&&memory_free()==WORKSPACE_SIZE);
+    reset(10);failread=1;runbatch(0);CHECK(7,!batching&&closed==1&&memory_free()==WORKSPACE_SIZE);
+    reset(10);failopen=1;runbatch(0);CHECK(8,!batching&&memory_free()==WORKSPACE_SIZE);
     reset(10);for(n=0;n<50;++n)CHECK(9,memory_alloc(1,"X",MEMORY_TEMP));
     CHECK(10,memory_free()==WORKSPACE_SIZE-50*(sizeof(MemoryBlock)+1));
     reset(10);a=memory_alloc(1000,"A",MEMORY_NATIVE);b=memory_alloc(1000,"B",MEMORY_TEMP);c=memory_alloc(1000,"C",MEMORY_TEMP);
     CHECK(11,memory_start(a)==WORKSPACE_START);memory_release(b);b=memory_alloc(500,"D",MEMORY_TEMP);
     CHECK(12,memory_start(b)==WORKSPACE_START+1000+sizeof(MemoryBlock));
     memory_release(a);memory_release(b);memory_release(c);CHECK(13,memory_free()==WORKSPACE_SIZE);
-    reset(100);runbatch();root=batch_image;batchpos=73;strcpy(batchargs,"PARENT");memset(batchparam,127,10);batchparam[0]=0;
+    reset(100);runbatch(0);root=batch_image;batchpos=73;strcpy(batchargs,"PARENT");memset(batchparam,127,10);batchparam[0]=0;
     batchdepth=1;batchframes[0].pos=batchframes[0].end=10;batchframes[0].loop=0;
     available=10;invoke("CHILD.BAT");target=batch_image;saved=batch_calls;state=(BatchSaved *)memory_start(saved);
     CHECK(14,!errors&&target!=root&&images()==2&&state->depth==0&&state->textlength==0&&state->arglength==7);
@@ -98,47 +100,51 @@ int main(void){
     CHECK(24,depth>8&&images()==2&&!strcmp(message,SYSOUT_OUT_OF_MEMORY));printf("mutual recursion: %u nested CALLs before OOM\\n",depth);
     n=0;while(batch_return())++n;CHECK(25,n==depth&&batch_image==root);batch_release();CHECK(26,memory_free()==WORKSPACE_SIZE);
     // Idle sources are evicted before reporting OOM; active parent remains pinned.
-    reset(100);runbatch();root=batch_image;available=2000;invoke("A.BAT");CHECK(27,batch_return());invoke("B.BAT");CHECK(28,batch_return());
+    reset(100);runbatch(0);root=batch_image;available=2000;invoke("A.BAT");CHECK(27,batch_return());invoke("B.BAT");CHECK(28,batch_return());
     available=6000;invoke("BIG.BAT");CHECK(29,!errors&&batch_image!=root&&images()==2&&image_data(root)->refs==1);CHECK(30,batch_return());
     batch_release();CHECK(31,memory_free()==WORKSPACE_SIZE);
-    reset(100);runbatch();available=10;strcpy(p1.dir,"ONE");invoke("CHILD.BAT");target=batch_image;CHECK(34,batch_return());
+    reset(100);runbatch(0);available=10;strcpy(p1.dir,"ONE");invoke("CHILD.BAT");target=batch_image;CHECK(34,batch_return());
     strcpy(p1.dir,"TWO");invoke("CHILD.BAT");CHECK(35,batch_image!=target&&batch_return());
     strcpy(p1.dir,"ONE");p1.dev=9;invoke("CHILD.BAT");CHECK(36,batch_image!=target&&batch_return());
     p1.dev=0;invoke("CHILD.BAT");CHECK(37,batch_image==target&&opened==4&&batch_return());
     batch_cache_clear();CHECK(38,images()==1&&image_data(batch_image)->refs==1);batch_release();
-    reset(100);a=memory_alloc(2000,"NATIVE",MEMORY_NATIVE);runbatch();CHECK(39,batching&&memory_start(a)==WORKSPACE_START&&images()==1);
+    reset(100);a=memory_alloc(2000,"NATIVE",MEMORY_NATIVE);runbatch(0);CHECK(39,batching&&memory_start(a)==WORKSPACE_START&&images()==1);
     batch_release();CHECK(40,memory_free()==WORKSPACE_SIZE-2025);memory_release(a);
-    reset(100);a=memory_alloc(WORKSPACE_SIZE-sizeof(MemoryBlock),"ALL",MEMORY_TEMP);runbatch();CHECK(41,!batching&&errors==1&&!memory_free()&&memory_blocks==a);memory_release(a);
-    reset(100);runbatch();free=memory_free();memset(p1.dir,'X',120);p1.dir[120]=0;invoke("CHILD");CHECK(42,errors==1&&!strcmp(message,SYSOUT_PATH_TOO_LONG)&&memory_free()==free&&!batch_calls);batch_release();
-    reset(100);runbatch();available=10;invoke("G1A.BAT");target=batch_image;CHECK(43,batch_return());
+    reset(100);a=memory_alloc(WORKSPACE_SIZE-sizeof(MemoryBlock),"ALL",MEMORY_TEMP);runbatch(0);CHECK(41,!batching&&errors==1&&!memory_free()&&memory_blocks==a);memory_release(a);
+    reset(100);runbatch(0);free=memory_free();memset(p1.dir,'X',120);p1.dir[120]=0;invoke("CHILD");CHECK(42,errors==1&&!strcmp(message,SYSOUT_PATH_TOO_LONG)&&memory_free()==free&&!batch_calls);batch_release();
+    reset(100);runbatch(0);available=10;invoke("G1A.BAT");target=batch_image;CHECK(43,batch_return());
     invoke("G1a.BAT");CHECK(44,batch_image!=target&&images()==3&&batch_return());batch_release();
-    reset(100);runbatch();available=10;strcpy(p1.dir,"DIR");invoke("CHILD.BAT");target=batch_image;CHECK(45,batch_return());
+    reset(100);runbatch(0);available=10;strcpy(p1.dir,"DIR");invoke("CHILD.BAT");target=batch_image;CHECK(45,batch_return());
     strcpy(p1.dir,"dir");invoke("CHILD.BAT");CHECK(46,batch_image!=target&&images()==3&&batch_return());batch_release();
     // Chaining replaces only the live invocation, retaining older CALLs.
-    reset(100);CHECK(47,runbatch());root=batch_image;batchpos=73;strcpy(batchargs,"PARENT");
+    reset(100);CHECK(47,runbatch(0));root=batch_image;batchpos=73;strcpy(batchargs,"PARENT");
     available=10;invoke("CHILD.BAT");target=batch_image;saved=batch_calls;echoon=0;
-    strcpy(p1.name,"NEXT.BAT");CHECK(48,runbatch());a=batch_image;
+    strcpy(p1.name,"NEXT.BAT");CHECK(48,runbatch(0));a=batch_image;
     CHECK(49,a!=target&&batch_calls==saved&&image_data(root)->refs==1&&image_data(target)->refs==0&&image_data(a)->refs==1&&!batchpos&&!batchdepth&&!echoon);
     CHECK(50,batch_return()&&batch_image==root&&batchpos==73&&!strcmp(batchargs,"PARENT")&&echoon);
     // Self-chaining reuses the source without creating continuation records.
-    strcpy(p1.name,"TEST.BAT");for(n=0;n<100;++n)CHECK(51,runbatch()&&batch_image==root&&image_data(root)->refs==1&&!batch_calls);
+    strcpy(p1.name,"TEST.BAT");for(n=0;n<100;++n)CHECK(51,runbatch(0)&&batch_image==root&&image_data(root)->refs==1&&!batch_calls);
     CHECK(52,opened==3);batch_release();CHECK(53,memory_free()==WORKSPACE_SIZE);
     // Chaining to an image also held by an ancestor balances both references.
-    reset(100);runbatch();root=batch_image;batchpos=73;available=10;invoke("CHILD.BAT");target=batch_image;
-    strcpy(p1.name,"TEST.BAT");CHECK(54,runbatch()&&batch_image==root&&image_data(root)->refs==2&&image_data(target)->refs==0);
+    reset(100);runbatch(0);root=batch_image;batchpos=73;available=10;invoke("CHILD.BAT");target=batch_image;
+    strcpy(p1.name,"TEST.BAT");CHECK(54,runbatch(0)&&batch_image==root&&image_data(root)->refs==2&&image_data(target)->refs==0);
     CHECK(55,batch_return()&&batch_image==root&&batchpos==73&&image_data(root)->refs==1);batch_release();
     // Read failure and OOM leave the live source and its parser state intact.
-    reset(100);runbatch();root=batch_image;batchpos=73;batchdepth=1;batchloops[0].active=1;free=memory_free();
-    strcpy(p1.name,"FAIL.BAT");failread=1;CHECK(56,!runbatch());
+    reset(100);runbatch(0);root=batch_image;batchpos=73;batchdepth=1;batchloops[0].active=1;free=memory_free();
+    strcpy(p1.name,"FAIL.BAT");failread=1;CHECK(56,!runbatch(0));
     CHECK(57,batch_image==root&&batchpos==73&&batchdepth==1&&batchloops[0].active&&image_data(root)->refs==1&&memory_free()==free);
-    failread=0;available=WORKSPACE_SIZE;CHECK(58,!runbatch());
+    failread=0;available=WORKSPACE_SIZE;CHECK(58,!runbatch(0));
     CHECK(59,batch_image==root&&batchpos==73&&batchdepth==1&&batchloops[0].active&&image_data(root)->refs==1&&memory_free()==free);batch_release();
     // Disk IDs/paths can be identical after a physical swap. Idle disk images
     // are reloaded, while the parent and recursive CALLs keep their snapshots.
-    reset(100);p1.dev=8;runbatch();root=batch_image;available=10;invoke("CHILD.BAT");CHECK(60,batch_return());
+    reset(100);p1.dev=8;runbatch(0);root=batch_image;available=10;invoke("CHILD.BAT");CHECK(60,batch_return());
     available=20;invoke("CHILD.BAT");CHECK(61,opened==3&&batchlen==20&&images()==2&&image_data(root)->refs==1);
     CHECK(62,batch_return());invoke("TEST.BAT");CHECK(63,opened==3&&batch_image==root&&image_data(root)->refs==2);
     CHECK(64,batch_return());batch_release();
+    CHECK(65,!resolved_type);
+    reset(100);p1.dev=8;
+    CHECK(66,runbatch(16)&&resolved_type==16&&opened==1&&batchlen==100);
+    batch_release();
     puts("PASS dynamic descriptors, exact capacity, rollback, compact snapshots, disk cache invalidation and memory-limited recursion");return 0;
 }
 `;

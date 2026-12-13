@@ -56,7 +56,7 @@ static MemoryBlock *find_image(void)
 
 /* A whole-gap reservation permits exact byte limits on devices that only
  * report block counts. Retry after evicting idle images if the source won't fit. */
-static MemoryBlock *load_image(void)
+static MemoryBlock *load_image(unsigned char type)
 {
     MemoryBlock *block;
     BatchImage *image;
@@ -80,7 +80,9 @@ static MemoryBlock *load_image(void)
         image->dev = p1.dev;
         image->dirlength = prefix - sizeof(BatchImage);
         strcpy((char *)(image + 1), p1.dir);
-        if (!openread(&p1, 2)) {
+        /* A command search already resolved the exact entry. Avoid rereading
+         * a whole disk directory just to recover the type from a partial list. */
+        if (!(type ? openreadtype(&p1, 2, type) : openread(&p1, 2))) {
             memory_release(block);
             return (MemoryBlock *)0;
         }
@@ -113,12 +115,12 @@ static void activate(MemoryBlock *block)
     batching = 1;
 }
 
-__noinline int bank_runbatch(void)
+__noinline int bank_runbatch(unsigned char type)
 {
     MemoryBlock *block;
     if (!batching) batch_release();
     block = find_image();
-    if (!block) block = load_image();
+    if (!block) block = load_image(type);
     /* Load before retiring the current invocation, so a failed chain leaves
      * its parameters, blocks and loops intact. Older CALL continuations stay. */
     if (!block) return 0;
@@ -210,7 +212,7 @@ __noinline void bank_callcmd(void)
         return;
     }
     if (image) --image_data(image)->refs;
-    else image = load_image();
+    else image = load_image(0);
     if (!image) { memory_release(saved); return; }
     batch_calls = saved;
     activate(image);

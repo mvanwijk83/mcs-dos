@@ -200,7 +200,7 @@ mixed-case PETSCII used by the shell.
 ```asm
         .include "mcsdos.inc"
         native start, 0
-start:  callptr MCS_WRITE, greeting
+start:  callptr DOSWRITE, greeting
         rts
 greeting:
         .byte "Hello from MCS-DOS!",13,0
@@ -225,9 +225,9 @@ supplies the startup and links the wrappers used by your program.
 int main(void)
 {
     char tail[128];
-    if (mcs_getcmdline(tail)) return 1;
-    if (mcs_write(tail)) return 1;
-    return mcs_write("\n");
+    if (dosgetcmdline(tail)) return 1;
+    if (doswrite(tail)) return 1;
+    return doswrite("\n");
 }
 ```
 
@@ -247,28 +247,28 @@ also contains the binary, map and assembly listing for inspection.
 
 | Wrapper | Return value or effect |
 |---|---|
-| `mcs_getversion()` | Shell version as a 16-bit word, currently $0203 |
-| `mcs_getapi()` | API version as a 16-bit word, currently $0100 |
-| `mcs_getargc()` | Argument count including the program name |
-| `mcs_getarg(index, buffer, capacity)` | Copy one argument. Supply 128 bytes for any index. |
-| `mcs_getenv(name, buffer, capacity)` | Copy a stored environment value. Supply 33 bytes for any value. |
-| `mcs_getdrive()` | Numeric logical drive, including a SUBST alias |
-| `mcs_getcwd(buffer, capacity)` | Logical path from the root, up to 129 bytes including NUL |
-| `mcs_abortcheck()` | Nonzero after RUN/STOP |
-| `mcs_getmem()` | 16-bit exclusive limit address, not a byte count |
-| `mcs_getcmdline(char *buffer)` | Zero on success, otherwise a DOS error. Supply 128 writable bytes. |
-| `mcs_write(const char *text)` | Zero on success, otherwise a DOS error. Output uses the shell's PETSCII text path. |
-| `mcs_putchar(unsigned char c)`, `mcs_newline()` | Write one character or end a line. Return status. |
-| `mcs_writebuf(const char *text, unsigned int count)` | Output exactly count bytes as text. Returns status. |
-| `mcs_conwrite(const char *text)` | Write a terminated string directly to the console. Returns status. |
-| `mcs_isredirected()` | 0 for console, 1 for any other destination. |
-| `mcs_exit(unsigned char status)` | Ends the application even from a nested function. |
+| `dosgetversion()` | Shell version as a 16-bit word, currently $0203 |
+| `dosgetapi()` | API version as a 16-bit word, currently $0100 |
+| `dosgetargc()` | Argument count including the program name |
+| `dosgetarg(index, buffer, capacity)` | Copy one argument. Supply 128 bytes for any index. |
+| `dosgetenv(name, buffer, capacity)` | Copy a stored environment value. Supply 33 bytes for any value. |
+| `dosgetdrive()` | Numeric logical drive, including a SUBST alias |
+| `dosgetcwd(buffer, capacity)` | Logical path from the root, up to 129 bytes including NUL |
+| `dosabortcheck()` | Nonzero after RUN/STOP |
+| `dosgetmem()` | 16-bit exclusive limit address, not a byte count |
+| `dosgetcmdline(char *buffer)` | Zero on success, otherwise a DOS error. Supply 128 writable bytes. |
+| `doswrite(const char *text)` | Zero on success, otherwise a DOS error. Output uses the shell's PETSCII text path. |
+| `dosputchar(unsigned char c)`, `dosnewline()` | Write one character or end a line. Return status. |
+| `doswritebuf(const char *text, unsigned int count)` | Output exactly count bytes as text. Returns status. |
+| `dosconwrite(const char *text)` | Write a terminated string directly to the console. Returns status. |
+| `dosisredirected()` | 0 for console, 1 for any other destination. |
+| `dosexit(unsigned char status)` | Ends the application even from a nested function. |
 
 The three string queries return zero on success or an error code. Pass
 the actual capacity in bytes, including space for NUL. The compiler's
 `-psci` option maps string literals to PETSCII. The wrappers do not redirect
-standard C streams. Use `mcs_write` for DOS output. Return from main or use
-`mcs_exit`. The stock C64 exit and abort paths assume a different startup.
+standard C streams. Use `doswrite` for DOS output. Return from main or use
+`dosexit`. The stock C64 exit and abort paths assume a different startup.
 
 This example prints each argument on its own line. Starting at 1 skips
 the program name. Cancellation returns 3 to the calling batch.
@@ -279,11 +279,11 @@ the program name. Cancellation returns 3 to the calling batch.
 int main(void)
 {
     char arg[128];
-    unsigned char count = mcs_getargc();
+    unsigned char count = dosgetargc();
     for (unsigned char i = 1; i < count; ++i) {
-        if (mcs_abortcheck()) return 3;
-        if (mcs_getarg(i, arg, sizeof(arg))) return 1;
-        if (mcs_write(arg) || mcs_write("\n")) return 1;
+        if (dosabortcheck()) return 3;
+        if (dosgetarg(i, arg, sizeof(arg))) return 1;
+        if (doswrite(arg) || doswrite("\n")) return 1;
     }
     return 0;
 }
@@ -415,6 +415,13 @@ directly but must respect the shell's memory and channel ownership.
 
 ## API 1.0
 
+The public SDK prefix is `dos` without a separator, so service names
+can be entered using PETSCII. C uses `doswrite`, `dosgetarg` and `dosexit`.
+The ca65 equivalents are `DOSWRITE`, `DOSGETARG` and `DOSEXIT`, with
+`DOSAPI` for the gateway. Include filenames remain `mcsdos.h` and
+`mcsdos.inc`. The source rename leaves service numbers and executable
+bytes unchanged. All fourteen examples rebuilt into a byte-identical D64.
+
 Load A with the service number and call `JSR $09FC`. For pointers and words,
 X is low and Y high. For versions, X is major and Y minor in binary.
 Returning services clear carry and set A to zero on success. On failure
@@ -451,8 +458,8 @@ characters, including CONWRITE. They never insert bytes into a stream.
 ```asm
         lda #$0d            ; light green
         sta $0286
-        callptr MCS_CONWRITE, heading
-        callptr MCS_WRITE, report
+        callptr DOSCONWRITE, heading
+        callptr DOSWRITE, report
 ```
 
 WRITEBUF checks the four-byte request and the entire source range before
@@ -661,25 +668,164 @@ Keep the KERNAL available for ordinary I/O. DOS services should add shell
 semantics such as logical drives, SUBST, current paths and cartridge access.
 Copy results to caller-owned buffers rather than exposing internal structures.
 
-### File access proposal for a later phase
+### Phase 5 plan — native file services
 
-Audit storage routines that reuse command
-scratch before calling them from a service with a live native frame.
+**Planned, not yet implemented.** Keep API 1.0, format 1 and JSR $09FC.
+Service numbers are provisional. Assembly constants follow the same
+prefix rule as the C names below, e.g. `DOSFOPEN` and `DOSFSTAT`.
+The developer confirmed phase 4C on hardware before this planning pass.
 
-Start with a utility that reads a named file and sends its result to
-standard output, for example a file checksum. Let DOS resolve the path
-against the caller's logical drive, current directory and SUBST mappings,
-including cartridge files. A resolved string alone cannot provide access
-to the cartridge filesystem.
+| A | Call | Contract |
+|---|---|---|
+| $40 | dosfopen | Path, mode and file type in a request. Return opaque handle in X. |
+| $41 | dosfread | Handle, buffer address and 16-bit count. Return bytes transferred in X/Y. |
+| $42 | dosfwrite | Same request and result as dosfread. No text conversion. |
+| $43 | dosfclose | X = handle. Close a reader or finish and publish a writer. Report late failures. |
+| $44 | dosfstat | Path and destination record. Inspect a named entry without opening an application handle. |
+| $45 | dosfabort | X = writer. Abandon unpublished output and release the handle. |
+| $46 | dosgetfileerror | Copy the last file error, including available device status, to application memory. |
+| $47 | dosprintfileerror | Show that diagnostic directly on CON, even during redirection. |
 
-Consider FOPEN, FREAD, FWRITE and FCLOSE with opaque handles,
-caller-owned buffers and explicit byte counts. Keep the existing WRITE
-string service compatible. Start with one sequential reader alongside
-standard output. Add a writer once channel and device conflicts are
-handled. Preserve binary data, distinguish EOF from a failed read, report
-short writes and final close errors, and release application handles on
-both RTS and EXIT. Test with redirected output on the same drive and on
-another drive. Reject unsupported combinations before modifying files.
+Keep X/Y low byte first for request pointers and results. Use explicit
+byte offsets in the assembly and C SDKs. Validate the entire request,
+terminated path and buffer against the caller's allocation before I/O.
+Reject wrapping ranges and snapshot request fields before copying results.
+Use 16-bit transfer counts with bounded internal chunks and 32-bit file
+lengths. A successful zero-byte read for a nonzero request means EOF.
+A zero-length request does nothing. Return final data before EOF, including
+NUL, CR, LF and $FF. PRG load addresses are part of the stream.
+
+Return carry set and a stable DOS error in A on failure. Distinguish invalid
+requests and handles, missing files and paths, existing files, bad types,
+access denial, busy resources, unsupported operations, unavailable devices,
+full media and read, write or publication failures. Report confirmed progress
+on partial transfers. A failed writer cannot subsequently commit. Preserve
+the first meaningful failure through cleanup, including device code, track
+and sector where available. Keep recoverable errors out of stdout and leave
+ERRORLEVEL to the application, subject to the existing finalization rule.
+Provide MCS-DOS wording on request and report failed rollback with the
+recovery filenames. Do not prompt inside a file call.
+
+#### File policies
+
+* **Names.** Accept a single literal PETSCII DOS path, resolved once through
+  the shell's drive, working directory, partition, mount and SUBST logic.
+  Keep the caller's logical drive and directory. No command lookup, implicit
+  suffix, wildcard, device stream, SET expansion or embedded CBM mode suffix.
+  Reject ambiguous aliases. Compare resolved identities before modifying files.
+* **Concurrency.** Target two handles per application, either two readers
+  or a reader and writer, alongside stdout where supported. Reserve shell
+  logical files 2–6 and 14–15 during native execution, documenting secondary
+  addresses separately. Verify actual channel usage before freezing this.
+  Keep handle values independent of channel numbers. Reject closed or stale
+  handles. A device, partition or channel conflict returns BUSY before any
+  channel is displaced. No eviction of a live reader, batch or other owner.
+* **Types and modes.** READ accepts SEQ, PRG and USR. CREATE fails if the
+  target exists. REPLACE creates or replaces. APPEND creates or extends.
+  Default new files to SEQ, permit explicit PRG and USR where supported and
+  preserve existing types. Reject incompatible requests. Directories and
+  REL entries can be identified by FSTAT. Random access, REL records,
+  directory enumeration and filesystem mutations beyond writing a file
+  are separate work.
+* **Publication.** An explicit successful FCLOSE publishes a file. Both
+  RTS and EXIT close readers and abort unclosed writers. Report an abandoned
+  writer as an error if the program would otherwise return success. Explicit
+  FABORT is intentional. Protect the running executable, live batch chain,
+  active streams and alias-equivalent paths. Use recoverable disk staging
+  and unpublished cartridge records. Staged append may need space for a
+  complete second copy. No promise of power-loss atomicity.
+* **Metadata.** Report blocks by default. Supply an exact byte length only
+  when the filesystem explicitly provides it. Mark optional fields such as
+  byte length and local modification time with validity flags so unknown
+  differs from zero. Include entry kind, CBM type and read-only state.
+  Never estimate a length from blocks or scan file data in dosfstat.
+* **Redirection recommendation.** Prohibit sharing the same file between
+  redirected output and an application file handle, including aliases and
+  both `>` and `>>`. Reserve the resolved destination before entry. Stage
+  output privately because only the app knows which inputs it will open.
+  If dosfopen requests that destination, return BUSY, cancel publication
+  and preserve the original even if some output has already flushed.
+  Keep the conflict latched through exit. Preserve a nonzero program status
+  and turn an otherwise successful return into a failure on this conflict.
+  Ordinary silent output still creates an empty text file. Built-in
+  redirection stays unchanged. Direct KERNAL opens bypass this check.
+
+#### Implementation and acceptance order
+
+1. **5A — Ownership and errors.** Audit [channel routing](src/c64-support.c),
+   [path resolution](src/navigation.c), [scratch](src/native.h) and error
+   paths. Separate returning status from interactive diagnostics. Keep
+   dispatch in bank 33. At build 26347.1 only 96 resident bytes remain.
+   The idle tail $C430–$C6BF offers 656 bytes to investigate. Audit every
+   nested helper before assigning storage, particularly SoftIEC workspace
+   users. Preserve the program's allocation and the live gateway frame.
+   Check linked RAM, stack and bank budgets after each step.
+2. **5B — Stat and read.** Reuse directory, cartridge and host metadata.
+   Introduce private staging for native file redirection alongside
+   dosfopen so the original input survives a conflicting open. Exercise
+   the conflict before and after a flush, including through SUBST.
+   Exercise INFO.COM and HASH.COM on identical binary files and aliases.
+   Preserve the final EOI byte and test reads across the 120-byte cartridge
+   mailbox, 254-byte disk payload and 256-byte boundaries. Test short reads,
+   missing and empty files, long paths, invalid pointers and stale handles.
+3. **5C — Writers.** Build a noninteractive form of [staging](src/overwrite.c)
+   and use the [cartridge journal](src/easyflash/fs.c). Verify CREATE,
+   REPLACE, APPEND, FCLOSE and FABORT with a binary round-trip utility.
+   Check existing, locked and full destinations, close failures, failed
+   renames, rollback, timestamps and disk directory cache invalidation.
+   Check real device behaviour for zero-byte files and PRG headers.
+4. **5D — Coexistence.** Test file writers alongside redirected stdout.
+   Check devices, paths, secondary addresses and status-channel
+   ownership before opening a second stream. Cartridge storage has a single
+   writer. A 1581 partition switch can invalidate a sequential reader.
+   Test same-drive and cross-drive copies, aliases, redirected reports,
+   nested batches, repeated launches and cleanup after RTS, EXIT and errors.
+   Record supported combinations per backend.
+5. **5E — SDK and hardware qualification.** Add ca65 and Oscar64 wrappers
+   and tests alongside each call. Check isolated links and exact-fit apps.
+   Compare saved bytes independently. Run the existing suites, VICE
+   1541/1581 and cartridge tests, then SD2IEC, CMD and legacy/current
+   Ultimate configurations where available. Publish verified examples to
+   dev/native.d64 and update the service table only as calls become usable.
+
+#### Sharing rules for future TSRs
+
+Separate the lifetime of an open file from time spent executing a DOS
+service. Two readers can have independent positions while DOS serializes
+their actual I/O. Phase 5 should establish these ownership rules before
+resident callbacks exist.
+
+* Associate each handle with its owner. A foreground cleanup must never
+  release another owner's handles. Keep file errors local to the caller.
+* Allow shared reads when independent channels and device context permit.
+  CREATE, REPLACE and APPEND require exclusive access to the resolved
+  destination, even when the file does not exist yet. Keep the reservation
+  through publication or rollback. Release it on failed open or cleanup.
+* First compatible open wins. On conflict return BUSY immediately. Never
+  wait inside a callback or take a channel away from an existing owner.
+  Retrying later does not reserve a place in a queue.
+* Check the physical device, volume, directory and filename after resolving
+  aliases. Apply the same checks to shell writers, redirection, delete and
+  rename. Block incompatible media or partition changes while handles are
+  live. Direct KERNAL access bypasses these guarantees.
+* Initially allow TSR file calls only in a dedicated shell callback with
+  no foreground execution or filesystem operation in progress. An interrupt
+  may flag pending work. It must never enter DOS or IEC. Give the callback
+  an owner context and validated resident buffers. Close readers and abort
+  unfinished writers on callback return. No TSR handle survives between
+  callbacks in this first design.
+
+The shell calls a TSR synchronously at a safe point and resumes its own
+work only after the callback returns. During the callback the resident
+owns its handles and the shell executes requested file services on its
+behalf. Do not schedule another callback inside a service. Interrupts may
+record more pending work. Keep callbacks bounded to avoid a sluggish
+prompt. A later cooperative YIELD would need separate context management
+and would leave all existing foreground locks in force.
+
+Test with two simulated owners before enabling TSRs. Interleave reads,
+try conflicting opens through SUBST, exhaust channels, fail a staged close
+and check that the other owner's position, error and handles survive.
 
 ### Executing another program
 

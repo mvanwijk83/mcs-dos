@@ -19,10 +19,10 @@ static __noinline unsigned char recurse(unsigned char depth, unsigned int parent
         unsigned char result = recurse(depth - 1, sp);
         if (result) return result;
     } else {
-        if ((mcs_getapi() >> 8) != 1 || mcs_getversion() != 0x0203) return 7;
-        if (mcs_write("Nested calls OK\n")) return 8;
+        if ((dosgetapi() >> 8) != 1 || dosgetversion() != 0x0203) return 7;
+        if (doswrite("Nested calls OK\n")) return 8;
     }
-    if (STACK_POINTER != sp || mcs_getmem() != limit) return 9;
+    if (STACK_POINTER != sp || dosgetmem() != limit) return 9;
     for (unsigned char i = 0; i < 12; ++i)
         if (local[i] != depth + i) return 10;
     return 0;
@@ -30,7 +30,7 @@ static __noinline unsigned char recurse(unsigned char depth, unsigned int parent
 
 static __noinline void finish(void)
 {
-    mcs_exit(73);
+    dosexit(73);
 }
 
 int main(void)
@@ -42,13 +42,13 @@ int main(void)
         cleared[i] = 0x55;
     }
     label[0] = 'X';
-    limit = mcs_getmem();
+    limit = dosgetmem();
     /* Exercise the compiler runtime's 32-bit helpers and conversion. */
     ultoa((unsigned long)limit * 10 / 17, tail, 10);
     if (atoi(tail) != (unsigned int)((unsigned long)limit * 10 / 17)) return 13;
     /* Oscar64 may already have reserved main's outgoing argument area. */
     if (STACK_POINTER > limit - 2 || STACK_POINTER < limit - 32) return 3;
-    if (mcs_getcmdline(tail) || mcs_write((const char *)limit) != 1) return 4;
+    if (dosgetcmdline(tail) || doswrite((const char *)limit) != 1) return 4;
     char *a = malloc(100), *b = malloc(100);
     if (!a || !b || malloc(100)) return 5;
     strcpy(a, "C runtime passed\n");
@@ -61,7 +61,7 @@ int main(void)
     char *joined = malloc(210);
     if (!joined) return 12;
     strcpy(joined, "C runtime passed\n");
-    mcs_write(joined);
+    doswrite(joined);
     free(joined);
     if (!strcmp(tail, "exit")) finish();
     return 0;

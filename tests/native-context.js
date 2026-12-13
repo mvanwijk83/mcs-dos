@@ -37,7 +37,7 @@ require('./shell')('native-context', async ({disk,command,enter,keys,until}) => 
     await enter('cd\\');
     await enter('cls');
     const map = fs.readFileSync(out+'/sysstat.map','utf8');
-    const addr = map.match(/^([0-9a-f]+) - .* : mcs_abortcheck, NATIVE_CODE:/m)[1];
+    const addr = map.match(/^([0-9a-f]+) - .* : dosabortcheck, NATIVE_CODE:/m)[1];
     const id = (await command('break exec '+addr)).match(/(?:BREAK|WATCH):\s*(\d+)/i)[1];
     await keys('sysstat.com /v\\x0d');
     await until(t=>t.includes('Allocation: '));

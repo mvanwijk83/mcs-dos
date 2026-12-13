@@ -4,6 +4,10 @@ See the [2.3 developer guide](../NATIVE.md) for executable layout, API 1.0,
 memory ownership and implementation notes. [status.s](status.s) shows a
 service-free program. [hello.s](hello.s) uses the [API macros](mcsdos.inc).
 
+Public API names use a `dos` prefix with no underscore. In C use
+`doswrite(text)`. In ca65 use `callptr DOSWRITE, text` or load the
+service number into A and call `JSR DOSAPI`. The gateway remains $09FC.
+
 Run `HELLO` or `RUN HELLO` to launch HELLO.COM. The shell checks the exact
 local name, then local COM and BAT files, then cartridge COM and BAT files.
 Use `8:HELLO` to stay on drive 8. See the [lookup rules](../NATIVE.md#finding-programs-and-batch-files)
@@ -31,8 +35,8 @@ directory, arguments, SET variables and cancellation status. Try
 
 [OUTTEST](outtest.c) demonstrates coloured console text and redirectable
 output. Try `OUTTEST.COM > REPORT.TXT` followed by `TYPE REPORT.TXT`.
-Write 0x0D to $0286 for light green. Use `mcs_conwrite` for prompts and
-`mcs_write` for results. DOS restores the launch colour on return or EXIT.
+Write 0x0D to $0286 for light green. Use `dosconwrite` for prompts and
+`doswrite` for results. DOS restores the launch colour on return or EXIT.
 
 ## Assembly with ca65
 

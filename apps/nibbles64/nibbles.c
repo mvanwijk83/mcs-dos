@@ -140,7 +140,7 @@ static void leave(void)
     REG(0x291) = shift;
     memset(COLOR,REG(0x286),1000);
     REG(0xc6) = 0;
-    mcs_exit(0);
+    dosexit(0);
 }
 
 static void text(word at, const char *s, byte ink)

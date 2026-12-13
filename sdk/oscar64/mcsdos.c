@@ -1,72 +1,72 @@
 #include "mcsdos.h"
 
-#define MCSAPI 0x09fc
+#define DOSAPI 0x09fc
 #pragma optimize(push)
 #pragma optimize(noasm)
 
-unsigned int mcs_getversion(void)
+unsigned int dosgetversion(void)
 {
     return __asm {
         lda #1
-        jsr MCSAPI
+        jsr DOSAPI
         stx accu+1
         sty accu
     };
 }
 
-unsigned int mcs_getapi(void)
+unsigned int dosgetapi(void)
 {
     return __asm {
         lda #2
-        jsr MCSAPI
+        jsr DOSAPI
         stx accu+1
         sty accu
     };
 }
 
-unsigned int mcs_getmem(void)
+unsigned int dosgetmem(void)
 {
     return __asm {
         lda #6
-        jsr MCSAPI
+        jsr DOSAPI
         stx accu
         sty accu+1
     };
 }
 
-unsigned char mcs_getcmdline(char *buffer)
+unsigned char dosgetcmdline(char *buffer)
 {
     return __asm {
         ldx buffer
         ldy buffer+1
         lda #3
-        jsr MCSAPI
+        jsr DOSAPI
         sta accu
     };
 }
 
-unsigned char mcs_write(const char *text)
+unsigned char doswrite(const char *text)
 {
     return __asm {
         ldx text
         ldy text+1
         lda #$11
-        jsr MCSAPI
+        jsr DOSAPI
         sta accu
     };
 }
 
-__noinline unsigned char mcs_putchar(unsigned char c)
+__noinline unsigned char dosputchar(unsigned char c)
 {
     return __asm {
         ldx c
         lda #$10
-        jsr MCSAPI
+        jsr DOSAPI
         sta accu
     };
 }
 
-__noinline unsigned char mcs_writebuf(const char *text, unsigned int count)
+__noinline unsigned char doswritebuf(const char *text, unsigned int count)
 {
     unsigned int request[2];
     request[0] = (unsigned int)text;
@@ -76,63 +76,63 @@ __noinline unsigned char mcs_writebuf(const char *text, unsigned int count)
         ldx ptr
         ldy ptr+1
         lda #$12
-        jsr MCSAPI
+        jsr DOSAPI
         sta accu
     };
 }
 
-__noinline unsigned char mcs_newline(void)
+__noinline unsigned char dosnewline(void)
 {
     return __asm {
         lda #$13
-        jsr MCSAPI
+        jsr DOSAPI
         sta accu
     };
 }
 
-__noinline unsigned char mcs_conwrite(const char *text)
+__noinline unsigned char dosconwrite(const char *text)
 {
     return __asm {
         ldx text
         ldy text+1
         lda #$14
-        jsr MCSAPI
+        jsr DOSAPI
         sta accu
     };
 }
 
-__noinline unsigned char mcs_isredirected(void)
+__noinline unsigned char dosisredirected(void)
 {
     return __asm {
         lda #$15
-        jsr MCSAPI
+        jsr DOSAPI
         stx accu
     };
 }
 
-__noinline unsigned char mcs_getargc(void)
+__noinline unsigned char dosgetargc(void)
 {
     return __asm {
         lda #4
-        jsr MCSAPI
+        jsr DOSAPI
         stx accu
     };
 }
 
-__noinline unsigned char mcs_getdrive(void)
+__noinline unsigned char dosgetdrive(void)
 {
     return __asm {
         lda #$23
-        jsr MCSAPI
+        jsr DOSAPI
         stx accu
     };
 }
 
-__noinline unsigned char mcs_abortcheck(void)
+__noinline unsigned char dosabortcheck(void)
 {
     return __asm {
         lda #7
-        jsr MCSAPI
+        jsr DOSAPI
         stx accu
     };
 }
@@ -151,32 +151,32 @@ static __forceinline unsigned char query(unsigned char service, unsigned int sel
         ldx ptr
         ldy ptr+1
         lda service
-        jsr MCSAPI
+        jsr DOSAPI
         sta accu
     };
 }
 
-__noinline unsigned char mcs_getarg(unsigned char index, char *buffer, unsigned char capacity)
+__noinline unsigned char dosgetarg(unsigned char index, char *buffer, unsigned char capacity)
 {
     return query(5, index, buffer, capacity);
 }
 
-__noinline unsigned char mcs_getenv(const char *name, char *buffer, unsigned char capacity)
+__noinline unsigned char dosgetenv(const char *name, char *buffer, unsigned char capacity)
 {
     return query(0x20, (unsigned int)name, buffer, capacity);
 }
 
-__noinline unsigned char mcs_getcwd(char *buffer, unsigned char capacity)
+__noinline unsigned char dosgetcwd(char *buffer, unsigned char capacity)
 {
     return query(0x24, 0, buffer, capacity);
 }
 
-void mcs_exit(unsigned char status)
+void dosexit(unsigned char status)
 {
     __asm {
         ldx status
         lda #0
-        jsr MCSAPI
+        jsr DOSAPI
     }
 }
 #pragma optimize(pop)

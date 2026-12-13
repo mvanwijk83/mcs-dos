@@ -22,7 +22,7 @@ for (const call of ['getarg(0, b, 129)', 'getcwd(b, 129)', 'getenv("x", b, 129)'
                     'isredirected()']) {
     const name = call.split('(')[0], source = out+'/'+name+'.c';
     fs.writeFileSync(source,'#include <mcsdos.h>\nstatic char b[129];\n'+
-        'int main(void) { return mcs_'+call+'; }\n');
+        'int main(void) { return dos'+call+'; }\n');
     const binary = fs.readFileSync(build(source,{out}).file);
     assert.deepEqual([...binary.subarray(10,12)],[1,0],call);
     assert(binary.subarray(18).includes(Buffer.from([0x20,0xfc,0x09])),call);

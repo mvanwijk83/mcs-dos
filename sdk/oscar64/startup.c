@@ -2,8 +2,8 @@
  * The SDK places fixed frames below the dynamic stack's guaranteed space. */
 #pragma section(startup, 0)
 #pragma region(startup, 0x8010, 0x8021, , , {startup})
-#pragma region(main, 0x8021, MCS_FIXED_END, , , {code, data, bss, heap, stack})
-#pragma stacksize(MCS_FRAMES)
+#pragma region(main, 0x8021, DOSFIXEDEND, , , {code, data, bss, heap, stack})
+#pragma stacksize(DOSFRAMES)
 #pragma heapsize(0)
 
 int main(void);

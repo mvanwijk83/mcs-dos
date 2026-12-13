@@ -1,15 +1,15 @@
         .include "mcsdos.inc"
         native start, 0
-start:  lda #MCS_GETVERSION
-        jsr MCSAPI
+start:  lda #DOSGETVERSION
+        jsr DOSAPI
         bcs done
         jsr format
-        callptr MCS_WRITE, system
-        lda #MCS_GETAPI
-        jsr MCSAPI
+        callptr DOSWRITE, system
+        lda #DOSGETAPI
+        jsr DOSAPI
         bcs done
         jsr format
-        callptr MCS_WRITE, api
+        callptr DOSWRITE, api
 done:   rts
 
 ; Both version pairs use binary components. Format each as decimal.
@@ -25,7 +25,7 @@ format: tya
         jsr decimal
         lda #0
         sta digits,y
-        callptr MCS_WRITE, digits
+        callptr DOSWRITE, digits
         rts
 decimal:
         ldx #0

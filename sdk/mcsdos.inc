@@ -1,22 +1,22 @@
 ; ca65 helpers for the MCS-DOS 1.0 API. Text uses mixed-case PETSCII.
-MCSAPI         = $09fc
-MCS_EXIT       = $00
-MCS_GETVERSION = $01
-MCS_GETAPI     = $02
-MCS_GETCMDLINE = $03
-MCS_GETARGC    = $04
-MCS_GETARG     = $05
-MCS_GETMEM     = $06
-MCS_ABORTCHECK = $07
-MCS_PUTCHAR    = $10
-MCS_WRITE      = $11
-MCS_WRITEBUF   = $12
-MCS_NEWLINE    = $13
-MCS_CONWRITE   = $14
-MCS_ISREDIRECTED = $15
-MCS_GETENV     = $20
-MCS_GETDRIVE   = $23
-MCS_GETCWD     = $24
+DOSAPI          = $09fc
+DOSEXIT         = $00
+DOSGETVERSION   = $01
+DOSGETAPI       = $02
+DOSGETCMDLINE   = $03
+DOSGETARGC      = $04
+DOSGETARG       = $05
+DOSGETMEM       = $06
+DOSABORTCHECK   = $07
+DOSPUTCHAR      = $10
+DOSWRITE        = $11
+DOSWRITEBUF     = $12
+DOSNEWLINE      = $13
+DOSCONWRITE     = $14
+DOSISREDIRECTED = $15
+DOSGETENV       = $20
+DOSGETDRIVE     = $23
+DOSGETCWD       = $24
 
 .repeat 26, i
         .charmap $41+i, $c1+i
@@ -37,5 +37,5 @@ base:   jmp entry
         ldx #<address
         ldy #>address
         lda #service
-        jsr MCSAPI
+        jsr DOSAPI
 .endmacro

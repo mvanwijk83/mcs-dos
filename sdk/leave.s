@@ -3,10 +3,10 @@
 start:  jsr nested
         lda #99                 ; unreachable
         rts
-nested: callptr MCS_WRITE, message
+nested: callptr DOSWRITE, message
         ldx #37
-        lda #MCS_EXIT
-        jsr MCSAPI
+        lda #DOSEXIT
+        jsr DOSAPI
         rts
 message:
         .byte "Leaving via EXIT",13,0

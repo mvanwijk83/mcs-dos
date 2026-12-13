@@ -32,7 +32,7 @@ function build(source, {out = 'build/native-c', heap, stack = 256} = {}) {
     fs.writeFileSync(crt,runtime.replace('#pragma startup(startup)','').replace(/\bstartup\b/g,'runtime_startup'));
     function link(end, frames) {
         execFileSync(compiler,['-n','-Os','-psci','-tf=bin','-rt='+crt,'-i='+__dirname,
-            '-dMCS_FIXED_END='+end, '-dMCS_FRAMES='+frames, '-o='+prefix+'.bin',
+            '-dDOSFIXEDEND='+end, '-dDOSFRAMES='+frames, '-o='+prefix+'.bin',
             path.join(__dirname,'startup.c'),path.resolve(source)],{windowsHide:true,stdio:'inherit'});
         return fs.readFileSync(prefix+'.map','utf8');
     }
@@ -55,7 +55,7 @@ function build(source, {out = 'build/native-c', heap, stack = 256} = {}) {
     const [bottom, top] = range(map,'STACK, stack');
     if (first !== heapStart || last !== first + heap || bottom !== last || top < bottom || top > fixedEnd)
         throw Error('Oscar64 changed the measured memory layout');
-    if (/ : (?:exit|abort), NATIVE_CODE:/m.test(map)) throw Error('Use mcs_exit() or return from main');
+    if (/ : (?:exit|abort), NATIVE_CODE:/m.test(map)) throw Error('Use dosexit() or return from main');
     // The native entry saves compiler registers, but does not initialize
     // Oscar64's optional user zero-page section at $F7.
     const [zpStart,zpEnd] = range(map,'ZEROPAGE, zeropage');

@@ -1,6 +1,6 @@
         .include "mcsdos.inc"
         native start, 0
-start:  callptr MCS_WRITE, greeting
+start:  callptr DOSWRITE, greeting
         rts
 greeting:
         .byte "Hello from MCS-DOS!",13,0

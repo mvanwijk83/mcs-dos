@@ -1,11 +1,11 @@
 ; API 1.0 request validation. Invoke with exactly one argument, TEST.
         .include "mcsdos.inc"
         native start, 0
-start:  lda #MCS_GETARGC
-        jsr MCSAPI
+start:  lda #DOSGETARGC
+        jsr DOSAPI
         cpx #2
         bne usage
-        callptr MCS_GETARG, request
+        callptr DOSGETARG, request
         bcc fail                 ; four characters still need a terminator
         cmp #1
         bne fail
@@ -13,30 +13,30 @@ start:  lda #MCS_GETARGC
         cmp #$55
         bne fail
         inc request+2
-        callptr MCS_GETARG, request
+        callptr DOSGETARG, request
         bcs fail
         cpx #4
         bne fail
         lda text+4
         bne fail
         inc request+3
-        callptr MCS_GETARG, request
+        callptr DOSGETARG, request
         bcc fail
         cmp #2
         bne fail
-        callptr MCS_GETCWD, $ffff
+        callptr DOSGETCWD, $ffff
         bcc fail
-        callptr MCS_GETENV, badname
+        callptr DOSGETENV, badname
         bcc fail
         cmp #1
         bne fail
-        callptr MCS_WRITE, text
-        callptr MCS_WRITE, passed
+        callptr DOSWRITE, text
+        callptr DOSWRITE, passed
         lda #0
         rts
 fail:   lda #1
         rts
-usage:  callptr MCS_WRITE, hint
+usage:  callptr DOSWRITE, hint
         lda #2
         rts
 request: .word text

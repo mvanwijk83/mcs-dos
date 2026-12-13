@@ -2,8 +2,8 @@
         native start, 0
 start:  stx $02
         sty $03
-        lda #MCS_GETMEM
-        jsr MCSAPI
+        lda #DOSGETMEM
+        jsr DOSAPI
         bcs fail
         cpx $02
         bne fail
@@ -14,7 +14,7 @@ start:  stx $02
         jsr hexbyte
         lda $02
         jsr hexbyte
-        callptr MCS_WRITE, message
+        callptr DOSWRITE, message
         rts
 fail:   lda #1
         rts

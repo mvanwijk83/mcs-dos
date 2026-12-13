@@ -7,11 +7,11 @@ start:  stx $02
         sta $23
         sta $24
         lda #$fe
-        jsr MCSAPI
+        jsr DOSAPI
         bcc fail
         cmp #$ff
         bne fail
-        callptr MCS_WRITE, $7fff
+        callptr DOSWRITE, $7fff
         bcc fail
         cmp #1
         bne fail
@@ -26,19 +26,19 @@ low:    dec $02
         sta ($02),y
         ldx $02
         ldy $03
-        lda #MCS_WRITE
-        jsr MCSAPI
+        lda #DOSWRITE
+        jsr DOSAPI
         bcc fail
         ldx $02
         ldy $03
-        lda #MCS_GETCMDLINE
-        jsr MCSAPI
+        lda #DOSGETCMDLINE
+        jsr DOSAPI
         bcc usage
         ldy #0
         lda ($02),y
         cmp #$55
         bne fail
-        callptr MCS_WRITE, passed
+        callptr DOSWRITE, passed
         lda $23
         cmp #$55
         bne fail
@@ -46,7 +46,7 @@ low:    dec $02
         bne fail
         lda #0
         rts
-usage:  callptr MCS_WRITE, hint
+usage:  callptr DOSWRITE, hint
         lda #2
         rts
 fail:   lda #1

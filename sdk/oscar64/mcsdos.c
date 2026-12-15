@@ -222,6 +222,26 @@ static __forceinline unsigned char record(unsigned char service, void *ptr)
     return result;
 }
 
+static __forceinline unsigned char storage(unsigned char service, unsigned char drive, void *dst)
+{
+    unsigned char request[3];
+    request[0] = drive;
+    *(void **)(request+1) = dst;
+    unsigned char result = record(service, request);
+    if (!result) changed(dst);
+    return result;
+}
+
+__noinline unsigned char dosgetdriveinfo(unsigned char drive, DosDriveInfo *info)
+{
+    return storage(0x28, drive, info);
+}
+
+__noinline unsigned char dosgetdiskfree(unsigned char drive, DosDiskFree *space)
+{
+    return storage(0x29, drive, space);
+}
+
 __noinline unsigned char dosgetcountry(DosCountry *country)
 {
     return record(0x21, country);
@@ -402,5 +422,66 @@ __noinline unsigned char dosfindclose(void)
         jsr DOSAPI
         sta accu
     };
+}
+static __forceinline unsigned char change(unsigned char service, const void *ptr)
+{
+    return __asm {
+        ldx ptr
+        ldy ptr+1
+        lda service
+        jsr DOSAPI
+        sta accu
+    };
+}
+
+__noinline unsigned char dosfdelete(const char *path)
+{
+    return change(0x4d,path);
+}
+
+__noinline unsigned char dosfrename(const char *path, const char *newname)
+{
+    const char *request[2];
+    request[0] = path;
+    request[1] = newname;
+    return change(0x4e,request);
+}
+
+__noinline unsigned char dosmkdir(const char *path, unsigned int sectors)
+{
+    unsigned int request[2];
+    request[0] = (unsigned int)path;
+    request[1] = sectors;
+    return change(0x4f,request);
+}
+
+__noinline unsigned char dosrmdir(const char *path)
+{
+    return change(0x50,path);
+}
+
+__noinline unsigned char dosfcopy(const char *source, const char *destination, unsigned char mode)
+{
+    unsigned char request[5];
+    *(const char **)request = source;
+    *(const char **)(request+2) = destination;
+    request[4] = mode;
+    return change(0x51,request);
+}
+
+__noinline unsigned char dosfsetattr(const char *path, unsigned char readonly)
+{
+    unsigned char request[3];
+    *(const char **)request = path;
+    request[2] = readonly;
+    return change(0x52,request);
+}
+
+__noinline unsigned char dosfsettime(const char *path, const DosDateTime *time)
+{
+    unsigned char request[9];
+    *(const char **)request = path;
+    *(DosDateTime *)(request+2) = *time;
+    return change(0x53,request);
 }
 #pragma optimize(pop)

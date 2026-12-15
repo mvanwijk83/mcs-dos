@@ -1248,6 +1248,14 @@ __noinline void displaypath(unsigned char dev, const char *dir, char *dst)
     BANK_POP();
 }
 
+__noinline void bank_native_mkdir(void);
+__noinline void native_mkdir(void)
+{
+    BANK_PUSH(BANK_NAV);
+    bank_native_mkdir();
+    BANK_POP();
+}
+
 __noinline void bank_navcmd(unsigned char operation);
 __noinline void navcmd(unsigned char operation)
 {

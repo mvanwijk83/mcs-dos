@@ -84,7 +84,7 @@ for (const generation of [2, 3, 4]) {
     }
 }
 assert.deepEqual(
-    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'clock', 'locale', 'timestamp', 'batch', 'expand', 'call', 'overwrite', 'editor', 'session', 'memory', 'services', 'files']);
+    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'clock', 'locale', 'timestamp', 'batch', 'expand', 'call', 'overwrite', 'editor', 'session', 'memory', 'services', 'files', 'mutate']);
 for (const b of layout.commandBanks) {
     assert(b.used > 0 && b.used <= 8192);
     assert.equal(b.used + b.free, 8192);
@@ -125,6 +125,7 @@ assert(layout.hiddenState.end <= 0xc000);
 const ramMap = fs.readFileSync(base + 'shell.map', 'utf8');
 assert.equal(layout.commandBanks.find(b=>b.name==='services').bank,33);
 assert.equal(layout.commandBanks.find(b=>b.name==='files').bank,34);
+assert.equal(layout.commandBanks.find(b=>b.name==='mutate').bank,35);
 assert.match(ramMap,/^[ab][0-9a-f]{3} - [ab][0-9a-f]{3} : files_dispatch, NATIVE_CODE:files_code$/m);
 assert.match(ramMap,/^09fc - 09ff : native_api_stub, DATA:native_api$/m);
 assert.match(ramMap,/^[0-7][0-9a-f]{3} - [0-7][0-9a-f]{3} : native_enter, NATIVE_CODE:code$/m);

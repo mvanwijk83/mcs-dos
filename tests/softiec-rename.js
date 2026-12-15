@@ -143,7 +143,7 @@ static void reset(unsigned char m){
 ${fs.readFileSync('tests/native-stat.h','utf8').replace('/* FILE STATE */',
     fs.readFileSync('src/native-state.h','utf8').match(/typedef unsigned char Byte;[^]*?#define FS .*/)[0])
     .replace('/* FILE LOOKUP */',fs.readFileSync('src/native-files.c','utf8')
-    .match(/static int lookup\([^]*?(?=static Byte open_file)/)[0])}
+    .match(/static int lookup\([^]*?static Byte metadata\([^]*?\n\}/)[0])}
 int main(void){
     MountRecord native;
     reset(0);softiec_rename();

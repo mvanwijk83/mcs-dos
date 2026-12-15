@@ -33,6 +33,45 @@ unsigned char dosgetargc(void);
 unsigned char dosgetarg(unsigned char index, char *buffer, unsigned char capacity);
 unsigned char dosgetenv(const char *name, char *buffer, unsigned char capacity);
 unsigned char dosgetdrive(void);
+/* Query the remembered directory on logical drive 0 or 8..30.
+ * Model 0 means no identified IEC model. Check flags before using counts. */
+#define DOSMODEL_UNKNOWN 0
+#define DOSMODEL_1541 1
+#define DOSMODEL_1571 2
+#define DOSMODEL_1581 3
+#define DOSMODEL_1541II 4
+#define DOSMODEL_1570 5
+#define DOSMODEL_CMDHD 6
+#define DOSMODEL_CMDFD 7
+#define DOSMODEL_SOFTIEC 8
+#define DOSMODEL_SD2IEC 9
+#define DOSMODEL_SOFTIECPART 10
+#define DOSFS_UNKNOWN 0
+#define DOSFS_NATIVE 1
+#define DOSFS_1541 2
+#define DOSFS_1571 3
+#define DOSFS_1581 4
+#define DOSFS_HOST 5
+#define DOSFS_CART 6
+#define DOSFS_ROOT 7
+#define DOSVOL_FILES 1
+#define DOSVOL_DIRS 2
+#define DOSVOL_BLOCKS 4
+#define DOSVOL_BYTES 8
+#define DOSVOL_ALIAS 16
+#define DOSVOL_IMAGE 32
+#define DOSFREE_BLOCKS 1
+#define DOSFREE_BYTES 2
+typedef struct DosDriveInfo {
+    unsigned char logical, device, model, filesystem, flags;
+} DosDriveInfo;
+typedef struct DosDiskFree {
+    unsigned char flags;
+    unsigned int blocks;
+    unsigned long bytes;
+} DosDiskFree;
+unsigned char dosgetdriveinfo(unsigned char drive, DosDriveInfo *info);
+unsigned char dosgetdiskfree(unsigned char drive, DosDiskFree *space);
 unsigned char dosgetcwd(char *buffer, unsigned char capacity); /* 129 bytes */
 /* Absolute PETSCII paths include the drive, root and terminator.
  * No disk access. TRUENAME expands SUBST. Source and output may alias. */
@@ -116,6 +155,16 @@ unsigned char dosfseek(unsigned char handle, unsigned long offset);
 unsigned char dosfindfirst(const char *pattern, DosFind *entry);
 unsigned char dosfindnext(DosFind *entry);
 unsigned char dosfindclose(void);
+/* Exact names only. Close streams before changing files or directories.
+ * A bare new name stays in the source directory. FCOPY preserves type.
+ * MKDIR requires a sector count for 1581 media and zero elsewhere. */
+unsigned char dosfdelete(const char *path);
+unsigned char dosfrename(const char *path, const char *newname);
+unsigned char dosmkdir(const char *path, unsigned int sectors);
+unsigned char dosrmdir(const char *path);
+unsigned char dosfcopy(const char *source, const char *destination, unsigned char mode);
+unsigned char dosfsetattr(const char *path, unsigned char readonly);
+unsigned char dosfsettime(const char *path, const DosDateTime *time);
 unsigned char dosgetfileerror(DosError *info);
 unsigned char dosprintfileerror(void);
 

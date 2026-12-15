@@ -223,6 +223,88 @@ static Byte search(Byte op, Word addr)
     return result;
 }
 
+/* The remembered directory includes the SUBST prefix. Only the logical
+ * number changes on input. Never touch p1 or the live search pattern. */
+enum { VOLUME_FILES=1, VOLUME_DIRS=2, VOLUME_BLOCKS=4, VOLUME_BYTES=8,
+       VOLUME_ALIAS=16, VOLUME_IMAGE=32 };
+enum { SPACE_BLOCKS=1, SPACE_BYTES=2 };
+
+static __noinline Byte free_space(Byte dev, Byte flags, Byte *result)
+{
+    struct DirectoryEntry entry;
+    Byte r;
+    Word capacity, used;
+    if (flags & VOLUME_BYTES) {
+        capacity = (Word)strtoul(cart_stats(0),0,10);
+        if (cart_status()) return READERR;
+        used = (Word)strtoul(cart_stats(1),0,10);
+        if (cart_status() || used > capacity) return READERR;
+        result[0] = SPACE_BYTES;
+        *(unsigned long *)(result+3) = capacity - used;
+    } else if (flags & VOLUME_BLOCKS) {
+        /* Always read the current footer. An exchangeable disk may have
+         * changed since the executable or the last directory was read. */
+        cachevalid = 0;
+        r = directory_open(2,dev);
+        if (!r && !directory_read(2,&entry)) {
+            do { r = directory_read(2,&entry); } while (!r);
+        } else r = 1;
+        channel_close(2);
+        if (r != 2) return READERR;
+        result[0] = SPACE_BLOCKS;
+        *(Word *)(result+1) = entry.size;
+    }
+    return OK;
+}
+
+static __noinline Byte storage_info(Byte op, Word addr)
+{
+    Byte logical, dev, model=0, kind=6, flags=0, r, result[7];
+    Word dst;
+    Byte size = op == 0x28 ? 5 : 7;
+    Substitution *alias;
+    if (!owned(addr,3)) return INVALID;
+    logical = *(Byte *)addr;
+    dst = *(Word *)(addr+1);
+    if (!owned(dst,size) || (logical && (logical<8 || logical>30))) return INVALID;
+    if (streams_active()) return BUSY;
+    alias = subst_check(logical);
+    dev = alias ? alias->target : logical;
+    FS->diagnostic[1] = dev;
+    if (alias) flags = VOLUME_ALIAS;
+    if (!dev) flags |= VOLUME_FILES | VOLUME_BYTES;
+    else {
+        if (!drivepresent(dev)) return NODEVICE;
+        working_get(logical,p2.dir);
+        if (!location_select(dev,p2.dir)) return BADPATH;
+        model = location_models[location_index(dev)];
+        kind = location_kind();
+        if (location_root(dev,p2.dir)) {
+            kind = 7; /* synthetic volume list */
+            flags |= VOLUME_DIRS;
+        } else {
+            if (mount_active(dev)) flags |= VOLUME_IMAGE;
+            if (!kind && model) kind = model == DRIVE_1571 ? 3 : 2;
+            flags |= VOLUME_FILES;
+            if (kind == 1 || kind == 4 || kind == FS_HOST) flags |= VOLUME_DIRS;
+            if (kind && kind != FS_HOST) flags |= VOLUME_BLOCKS;
+        }
+    }
+    if (op == 0x28) {
+        result[0] = logical;
+        result[1] = dev;
+        result[2] = model;
+        result[3] = kind;
+        result[4] = flags;
+    } else {
+        memset(result,0,sizeof(result));
+        r = free_space(dev,flags,result);
+        if (r) return r;
+    }
+    memcpy((void *)dst,result,size);
+    return OK;
+}
+
 /* Bank 33 exposes the entire application at $8000 and above. */
 static __noinline void native_dispatch(void)
 {
@@ -310,11 +392,23 @@ static __noinline void native_dispatch(void)
         NATIVE_X = drive;
         NATIVE_Y = dosdrives();
         break;
+    case 0x28: /* GETDRIVEINFO */
+    case 0x29: /* GETDISKFREE */
+        optionalheader = 1;
+        memset(FS->diagnostic,0,5);
+        FS->diagnostic[0] = NATIVE_A = storage_info(service,address);
+        optionalheader = 0;
+        break;
     case 0x4a: case 0x4b: case 0x4c:
         optionalheader = 1;
         memset(FS->diagnostic,0,5);
         NATIVE_A = FS->diagnostic[0] = search(service,address);
         optionalheader = 0;
+        break;
+    case 0x4d: case 0x4e: case 0x4f: case 0x50:
+    case 0x51: case 0x52: case 0x53:
+        NATIVE_A = service;
+        native_mutate();
         break;
     case 0x40: case 0x41: case 0x42: case 0x43:
     case 0x48: case 0x49:

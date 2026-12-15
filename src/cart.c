@@ -283,7 +283,7 @@ unsigned char cart_config(unsigned char *devices, unsigned char *printer)
 /* Read or change a cartridge read-only flag; errors are obtained through cart_status.
  *
  * name: Native filename, at most 16 bytes.
- * mode: 0=query, 1=set read-only, 2=clear; return the previous flag. */
+ * mode: 0=query, 1=set read-only, 2=clear, 3=set time from CART_TEXT+32; return the previous flag. */
 unsigned char cart_attribute(const char *name, unsigned char mode)
 {
     strcpy(CART_TEXT, name);

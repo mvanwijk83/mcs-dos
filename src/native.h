@@ -15,5 +15,6 @@ __noinline void native_enter(unsigned int limit);
 #define FILE_BEGIN 0xf0
 #define FILE_END 0xf1
 #define FILE_SCAN 0xf2
+__noinline void native_mutate(void);
 __noinline unsigned char native_files(unsigned char op);
 #endif

@@ -1,0 +1,227 @@
+/* Included by native-files.c. Only resident gates may call into bank 34.
+ * Both slots are idle on entry. The first path is available as temporary
+ * storage for directory and rename checks without displacing p1 or FS->search. */
+#pragma code(mutate_code)
+#pragma data(mutate_data)
+
+__noinline void native_mkdir(void);
+enum { REMOVE_FILE=0x4d, RENAME_FILE, MAKE_DIR, REMOVE_DIR, COPY_FILE, SET_ATTR, SET_TIME };
+
+static Byte in_range(Word p, Word n)
+{
+    return p >= WORKSPACE_START && p < NATIVE_LIMIT && n <= NATIVE_LIMIT-p;
+}
+
+static Byte exact_path(Word addr)
+{
+    Byte n;
+    if (!in_range(addr,1)) return INVALID;
+    for (n=0; n<ABS_PATH_SIZE; ++n) {
+        if (addr+n >= NATIVE_LIMIT) return INVALID;
+        if (!*(char *)(addr+n)) break;
+    }
+    if (!n || n==ABS_PATH_SIZE || strpbrk((char *)addr,"*?=,\r")) return INVALID;
+    if (!path((char *)addr,&p2)) return BADPATH;
+    FS->diagnostic[1] = p2.dev;
+    if (!p2.name[0] || reserved_device(p2.name)) return INVALID;
+    return OK;
+}
+
+/* Return the exact match, including a host's native spelling. */
+static Byte inspect_target(int *index)
+{
+    Byte err = native_files(CHECK_TARGET);
+    if (err) return err;
+    *index = NATIVE_XY;
+    if (*index == -3) return DENIED;
+    if (*index == -2) return BADPATH;
+    return OK;
+}
+
+static Byte issue(void)
+{
+    Byte f, n;
+    cachevalid = 0;
+    if (!p2.dev) cart_command(diskcmd);
+    else {
+        f = statuschannel(p2.dev);
+        n = strlen(diskcmd);
+        POKE(144,0);
+        if (!f || channel_write(f,diskcmd,n)!=n) return NODEVICE;
+    }
+    return native_files(MUTATION_STATUS);
+}
+
+static Byte rename_file(Word dst)
+{
+    Path *source = &FS->slot[0].path;
+    int index;
+    Byte err;
+    *source = p2;
+    err = exact_path(dst);
+    if (err) return err;
+    if (!strpbrk((char *)dst,":\\")) {
+        p2.dev = source->dev;
+        p2.logical = source->logical;
+        strcpy(p2.dir,source->dir);
+        FS->diagnostic[1] = p2.dev;
+    }
+    if (source->dev!=p2.dev || strcmp(source->dir,p2.dir)) return BADPATH;
+    err = inspect_target(&index);
+    if (err) return err;
+    if (index >= 0) return EXISTS;
+    if (!location_file(p2.dev,p2.dir)) return BADPATH;
+    snprintf(diskcmd,sizeof(diskcmd),"r0:%s=%s",p2.name,source->name);
+    return issue();
+}
+
+/* Check physical working paths and every alias, even when RD names the
+ * backing device directly. Never descend into a partition-list root. */
+static Byte remove_dir(Byte kind)
+{
+    Path *child = &FS->slot[0].path;
+    Byte i, n, dev;
+    Substitution *alias;
+    *child = p2;
+    if (!path_join(child)) return BADPATH;
+    n = strlen(child->dir);
+    for (i=8; i<=30; ++i) {
+        alias = subst_find(i);
+        dev = alias ? alias->target : i;
+        if (dev!=p2.dev) continue;
+        working_get(i,(char *)io);
+        if (!strnicmp((char *)io,child->dir,n) && (!io[n] || io[n]==0x5c)) return BUSY;
+    }
+    if (kind == FS_HOST) return host_remove(&p2,0) ? OK : DENIED;
+    if (kind!=1 && kind!=4) return UNSUPPORTED;
+    if (!location_list(p2.dev,child->dir)) return READERR;
+    if (count) return DENIED;
+    if (!location_file(p2.dev,p2.dir)) return BADPATH;
+    snprintf(diskcmd,sizeof(diskcmd),kind==4 ? "s0:%s" : "rd:%s",p2.name);
+    return issue();
+}
+
+static Byte set_attr(Byte flag)
+{
+    Byte ok;
+    cachevalid = 0;
+    if (!p2.dev) {
+        cart_attribute(p2.name,flag ? 1 : 2);
+        return native_files(MUTATION_STATUS);
+    }
+    if (location_kind()==FS_HOST || !location_models[location_index(p2.dev)]) return UNSUPPORTED;
+    if (!fileentry(&p2)) return READERR;
+    if (flag) io[entryoffset+2] |= 64;
+    else io[entryoffset+2] &= 191;
+    if (!rawopen(p2.dev)) return WRITEERR;
+    ok = blockio(p2.dev,entrytrack,entrysector,1);
+    channel_close(2);
+    return ok ? OK : WRITEERR;
+}
+
+/* Open both through FOPEN, including its type, sharing and publication
+ * checks. Finish closes the reader and aborts the stage on any failure. */
+static Byte copy_file(Word addr)
+{
+    Stream *in = FS->slot, *out = FS->slot+1;
+    Byte err, late;
+    int n;
+    if (FS->next >= 254) return BUSY;
+    NATIVE_XY = addr;
+    err = native_files(COPY_SOURCE);
+    if (err) return err;
+    if (!in->id) return READERR;
+    NATIVE_XY = addr;
+    err = native_files(COPY_TARGET);
+    if (!err && (!out->id || !out->writing)) err = WRITEERR;
+    if (!err) {
+        do {
+            POKE(144,0);
+            n = channel_read(in->channel,io,120);
+            if (n<0 || (PEEK(144)&0xbf)) {
+                FS->diagnostic[1] = in->path.dev;
+                err = READERR;
+                break;
+            }
+            late = PEEK(144)&64;
+            if (n && channel_write(out->channel,io,n)!=n) {
+                err = native_files(MUTATION_STATUS);
+                if (!err) err = WRITEERR;
+                break;
+            }
+        } while (!late && n==120);
+    }
+    NATIVE_XY = err;
+    late = native_files(COPY_FINISH);
+    return err ? err : late;
+}
+
+static Byte change_file(Byte op, Word addr)
+{
+    Byte err, kind, type, *request = (Byte *)addr;
+    Word first = addr, arg=0;
+    int index;
+    if (op!=REMOVE_FILE && op!=REMOVE_DIR) {
+        if (!in_range(addr,op==SET_TIME ? 9 : op==SET_ATTR ? 3 : op==COPY_FILE ? 5 : 4)) return INVALID;
+        first = *(Word *)addr;
+        if (op==SET_ATTR) {
+            if (request[2]>1) return INVALID;
+        } else if (op==SET_TIME) {
+            if (!datetime_valid((DateTime *)(addr+2))) return INVALID;
+        } else arg = *(Word *)(addr+2);
+        if (op==COPY_FILE && request[4]!=CREATE && request[4]!=REPLACE) return INVALID;
+        if (op==MAKE_DIR && arg && (arg<120 || arg>3200 || arg%40)) return INVALID;
+    }
+    if (FS->slot[0].id || FS->slot[1].id) return BUSY;
+    if (op==COPY_FILE) return copy_file(addr);
+    err = exact_path(first);
+    if (err) return err;
+    if (location_root(p2.dev,p2.dir)) return DENIED;
+    err = inspect_target(&index);
+    if (err) return err;
+    if (!location_file(p2.dev,p2.dir)) return BADPATH;
+    kind = location_kind();
+    if (op==MAKE_DIR) {
+        if (index>=0) return EXISTS;
+        if (!p2.dev) return UNSUPPORTED;
+        if (kind==4) {
+            if (!arg) return INVALID;
+            NATIVE_XY = arg;
+            native_mkdir();
+            return NATIVE_X ? OK : WRITEERR;
+        }
+        if (arg || (kind!=1 && kind!=FS_HOST)) return UNSUPPORTED;
+        snprintf(diskcmd,sizeof(diskcmd),"md:%s",p2.name);
+        return issue();
+    }
+    if (index<0) return MISSING;
+    type = directory_entries[index].type;
+    if (op!=SET_ATTR && DIR_ACCESS(index)==CBM_A_RO) return DENIED;
+    if (op==REMOVE_DIR) {
+        if (type!=CBM_T_DIR && type!=CBM_T_CBM) return BADTYPE;
+        return remove_dir(kind);
+    }
+    if (type<CBM_T_SEQ || type>CBM_T_USR) return BADTYPE;
+    if (op==RENAME_FILE) return rename_file(arg);
+    if (op==SET_ATTR) return set_attr(request[2]);
+    if (op==SET_TIME) {
+        if (p2.dev) return UNSUPPORTED;
+        memcpy(CART_TEXT+32,request+2,7);
+        cart_attribute(p2.name,3);
+        cachevalid = 0;
+        return native_files(MUTATION_STATUS);
+    }
+    snprintf(diskcmd,sizeof(diskcmd),"s0:%s",p2.name);
+    return issue();
+}
+
+static __noinline void mutate_dispatch(void)
+{
+    Byte quiet = optionalheader, err;
+    optionalheader = 1;
+    memset(FS->diagnostic,0,5);
+    err = change_file(NATIVE_A,NATIVE_XY);
+    FS->diagnostic[0] = err;
+    optionalheader = quiet;
+    NATIVE_A = err;
+}

@@ -22,6 +22,46 @@ DOSGETCWD       = $24
 DOSGETPROGRAM   = $25
 DOSRESOLVEPATH  = $26
 DOSTRUENAME     = $27
+; X/Y -> logical drive byte, destination word
+DOSGETDRIVEINFO = $28
+DOSGETDISKFREE  = $29
+DOSDRIVELEN     = 5
+DOSDRIVELOGICAL = 0
+DOSDRIVEDEVICE  = 1
+DOSDRIVEMODEL   = 2
+DOSDRIVEFS      = 3
+DOSDRIVEFLAGS   = 4
+DOSFREELEN      = 7
+DOSFREEFLAGS    = 0
+DOSFREEBLOCKS   = 1
+DOSFREEBYTES    = 3
+DOSMODEL_UNKNOWN = 0
+DOSMODEL_1541 = 1
+DOSMODEL_1571 = 2
+DOSMODEL_1581 = 3
+DOSMODEL_1541II = 4
+DOSMODEL_1570 = 5
+DOSMODEL_CMDHD = 6
+DOSMODEL_CMDFD = 7
+DOSMODEL_SOFTIEC = 8
+DOSMODEL_SD2IEC = 9
+DOSMODEL_SOFTIECPART = 10
+DOSFS_UNKNOWN = 0
+DOSFS_NATIVE = 1
+DOSFS_1541 = 2
+DOSFS_1571 = 3
+DOSFS_1581 = 4
+DOSFS_HOST = 5
+DOSFS_CART = 6
+DOSFS_ROOT = 7
+DOSVOL_FILES = 1
+DOSVOL_DIRS = 2
+DOSVOL_BLOCKS = 4
+DOSVOL_BYTES = 8
+DOSVOL_ALIAS = 16
+DOSVOL_IMAGE = 32
+DOSFREE_BLOCKS = 1
+DOSFREE_BYTES = 2
 DOSPATHSIZE     = 131
 
 .repeat 26, i
@@ -58,6 +98,18 @@ DOSFSEEK        = $49
 DOSFINDFIRST    = $4a
 DOSFINDNEXT     = $4b
 DOSFINDCLOSE    = $4c
+DOSFDELETE      = $4d
+DOSFRENAME      = $4e
+DOSMKDIR        = $4f
+DOSRMDIR        = $50
+DOSFCOPY        = $51
+DOSFSETATTR     = $52
+DOSFSETTIME     = $53
+; FDELETE, RMDIR: X/Y points directly to the name. Others point to
+; a path word followed by the fields below (little-endian).
+; FRENAME: destination word. MKDIR: 1581 sector count word or zero.
+; FCOPY: destination word and DOSCREATE/DOSREPLACE byte.
+; FSETATTR: lock byte (0/1). FSETTIME: seven inline date/time bytes.
 ; TELL/SEEK handle byte + absolute offset dword (out/in).
 ; FIRST pattern word, result word. NEXT X/Y=result. FINDCLOSE no args.
 DOSFINDLEN      = 21

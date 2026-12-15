@@ -98,3 +98,6 @@
 #pragma section(files_code, 0)
 #pragma section(files_data, 0)
 #pragma region(files_bank, 0xa000, 0xc000, , 34, {files_code, files_data})
+#pragma section(mutate_code, 0)
+#pragma section(mutate_data, 0)
+#pragma region(mutate_bank, 0xa000, 0xc000, , 35, {mutate_code, mutate_data})

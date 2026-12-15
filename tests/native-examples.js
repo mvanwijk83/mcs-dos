@@ -1,6 +1,6 @@
 const fs = require('fs'), assert = require('assert/strict');
 const disk = require('../sdk/examples');
-for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir','envtest','pathinfo'])
+for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir','envtest','pathinfo','driveinfo','optest'])
     assert.deepEqual([...fs.readFileSync('build/native-examples/'+name+'.com').subarray(10,12)],[1,0],name);
 require('./shell')('native-examples', async session => {
     const {command,enter} = session;
@@ -8,7 +8,8 @@ require('./shell')('native-examples', async session => {
     await command(`attach "${disk}" 8`);
     async function check(cmd,...expected) {
         await enter('cls');
-        const text = await enter(cmd);
+        // IOTEST rescans the directory for every match on a real 1541.
+        const text = await enter(cmd,cmd.startsWith('iotest ') ? 300 : 160);
         console.log(cmd, text);
         for (const part of expected) assert(text.includes(part),text);
         return text;
@@ -23,12 +24,20 @@ require('./shell')('native-examples', async session => {
         'Stream OK','Workspace: '+spare,'ENVTEST passed']) assert(info.includes(part),info);
     await check('pathinfo tmp\\..\\new.txt','Program: 8:\\pathinfo.com',
         'Logical: 8:\\new.txt','Backing: 8:\\new.txt');
+    await check('driveinfo','Drive 8 -> 8','Filesystem: 1541',' blocks');
+    await check('driveinfo 0','Drive 0 -> 0','Filesystem: Cartridge',' bytes');
+    await check('optest copy status.com 0:trial','OPTEST OK');
+    await check('optest ren 0:trial saved.com','OPTEST OK');
+    await check('optest stamp 0:saved.com','OPTEST OK');
+    await enter('run 0:saved.com');
+    assert((await enter('echo COPIED=%ERRORLEVEL%')).includes('COPIED=42'));
+    await check('optest del 0:saved.com','OPTEST OK');
     await check('hello','Hello from MCS-DOS!');
     // Keep the candidate disk pristine by writing only on the disposable CRT.
     await check('filetest 0:pattern','Verified 513 bytes');
     await check('info 0:pattern','SEQ  Blocks: 3  Bytes: 513');
     await check('hash 0:pattern','CRC16=D433');
-    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 22');
+    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 24');
     await check('marc /?','MARC v1.0','Usage:','MARC [/]a archive source [option]',
         'MARC [/]t archive','LZSS compression, 2 KB dictionary');
     await check('marc a 0:pack 0:pattern','Done.');
@@ -36,15 +45,15 @@ require('./shell')('native-examples', async session => {
     // ARGPROBE.COM ends with a short input block that flushes the writer.
     // Exercise the real wildcard and all subsequent member boundaries.
     for (const [cmd,summary,success] of [
-        ['marc a 0:backup *.com','Archived 22 files','Done.'],
-        ['marc l 0:backup','xdir.com         ','22 files         '],
-        ['marc t 0:backup','xdir.com         OK','Tested 22 files: archive OK.']
+        ['marc a 0:backup *.com','Archived 24 files','Done.'],
+        ['marc l 0:backup','xdir.com         ','24 files         '],
+        ['marc t 0:backup','xdir.com         OK','Tested 24 files: archive OK.']
     ]) {
         await enter('cls');
         const text = await enter(cmd,600);
         console.log(cmd,text);
         if (cmd==='marc l 0:backup') {
-            const totals = text.split('\n').find(line=>line.startsWith('22 files'));
+            const totals = text.split('\n').find(line=>line.startsWith('24 files'));
             assert(totals && /^ *\d+ +\d+$/.test(totals.slice(17)) && totals.length===30,text);
         }
         assert(text.includes(summary) && text.includes(success),text);

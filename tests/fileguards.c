@@ -17,6 +17,9 @@ int main(void)
     if (dosfopen("*.txt",DOSREAD,DOSAUTO,&f)!=DOSINVALID) return 5;
     if (dosfopen("bad,s,w",DOSCREATE,DOSAUTO,&f)!=DOSINVALID) return 6;
     if (dosfopen("locked",DOSREAD,DOSSEQ,&f) || dosfclose(f)) return 7;
+    err = dosfcopy("fill","keep",DOSREPLACE);
+    if (err!=DOSFULL && err!=DOSWRITEERR) return 10;
+    if (dosgetfileerror(&detail) || detail.code!=err || detail.device!=8) return 11;
     err = dosfopen("keep",DOSREPLACE,DOSAUTO,&f);
     if (!err) {
         err = dosfwrite(f,payload,sizeof(payload),&n);

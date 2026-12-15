@@ -384,12 +384,15 @@ static void attribute(void)
     if (!mode)
         return;
     flag = mode == 1;
-    if (entry[22] == flag)
+    if (mode != 3 && entry[22] == flag)
         return;
     if (!prepare())
         return;
     record(index);
-    entry[22] = flag;
+    /* Mode 3 appends a timestamp-only metadata record, retaining the
+     * data extent, attribute and original creation slot. */
+    if (mode == 3) memcpy(entry + 32, CART_TEXT + 32, 7);
+    else entry[22] = flag;
     metadata(index, 2, 255);
 }
 

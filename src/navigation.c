@@ -2,6 +2,7 @@
  * string denotes a device root; CMD roots are synthetic partition lists.
  * The shell's working paths are independent of temporary drive selections. */
 #include "core.h"
+#include "native.h"
 #pragma code(nav_code)
 #pragma data(nav_data)
 
@@ -398,6 +399,13 @@ static unsigned char make1581(Path *p, unsigned int sectors)
     physicaldev = 255;
     snprintf(diskcmd, sizeof(diskcmd), "n0:%s,md", p->name);
     return command(p->dev, diskcmd);
+}
+
+/* The native API has already checked the size. Never prompt here. */
+__noinline void bank_native_mkdir(void)
+{
+    NATIVE_X = NATIVE_XY && make1581(&p2, NATIVE_XY);
+    physicaldev = 255;
 }
 
 /* Native RD accepts only empty real subdirectories, never CMD partitions. */

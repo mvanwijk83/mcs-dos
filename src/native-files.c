@@ -340,17 +340,29 @@ static Byte metadata(Word dst, int i)
     return OK;
 }
 
-static Byte open_file(Byte *request, Byte stat)
+/* Internal calls use the two pointers and mode of the FCOPY request.
+ * These selectors never pass through the public gateway. */
+enum { CHECK_TARGET=0xe0, COPY_SOURCE, COPY_TARGET, COPY_FINISH, MUTATION_STATUS };
+/* Use one inlined entry for FOPEN, FSTAT and both halves of FCOPY.
+ * Oscar64 1.32 loses the error byte when restoring a separate frame
+ * for open_file with two call sites (a rejected writer looked open). */
+static __forceinline Byte open_file(Byte *request, Byte op)
 {
-    Byte mode, type, i, err;
+    Byte mode, type, i, err, stat = op == 0x44;
     Word addr, dst;
     int index;
     Stream *s = 0;
     if (!valid((Word)request,4)) return INVALID;
     addr = *(Word *)request;
     dst = *(Word *)(request+2);
-    mode = stat ? 0 : request[2];
-    type = stat ? 0 : request[3];
+    if (op == COPY_TARGET) {
+        addr = dst;
+        mode = request[4];
+        type = FS->slot[0].type;
+    } else {
+        mode = op == 0x40 ? request[2] : 0;
+        type = op == 0x40 ? request[3] : 0;
+    }
     if (stat && !valid(dst,15)) return INVALID;
     if (!valid(addr,1) || mode > APPEND) return INVALID;
     for (i=0; i<ABS_PATH_SIZE; ++i) {
@@ -493,7 +505,8 @@ static Byte perform(Byte op, Word addr)
     Byte id = addr, i, err;
     Stream *s;
     NATIVE_XY = 0;
-    if (op == 0x40 || op == 0x44) return open_file((Byte *)addr,op == 0x44);
+    if (op == 0x40 || op == 0x44 || op == COPY_SOURCE || op == COPY_TARGET)
+        return open_file((Byte *)addr,op);
     if (op == 0x41 || op == 0x42 || op == 0x48 || op == 0x49) {
         if (!valid(addr,5)) return INVALID;
         id = *(Byte *)addr;
@@ -595,6 +608,20 @@ static __noinline Byte files_dispatch(Byte op)
 {
     Byte err;
     Word addr = NATIVE_XY;
+    if (op == CHECK_TARGET) {
+        err = reserve(&p2,1,0);
+        if (err) return err;
+        if (!statuschannel(p2.dev)) return NODEVICE;
+        if (!mount_guard(&p2)) return DENIED;
+        cachevalid = 0;
+        NATIVE_XY = lookup(&p2);
+        return OK;
+    }
+    if (op == COPY_FINISH) {
+        close_file(FS->slot,0);
+        return FS->slot[1].id ? close_file(FS->slot+1,!addr) : OK;
+    }
+    if (op == MUTATION_STATUS) return device_error(FS->diagnostic[1],WRITEERR);
     if (op == FILE_SCAN) return reserve(&p2,0,1);
     if (op == FILE_BEGIN) return begin();
     if (op == FILE_END) { finish(); return OK; }
@@ -607,13 +634,24 @@ static __noinline Byte files_dispatch(Byte op)
     optionalheader = 1;
     memset(FS->diagnostic,0,5);
     err = perform(op,addr);
-    optionalheader = 0;
+    optionalheader = op == COPY_SOURCE || op == COPY_TARGET;
     FS->diagnostic[0] = err;
     return err;
 }
 
+#include "native-mutate.h"
+
 #pragma code(code)
 #pragma data(data)
+/* Only the service dispatcher enters here. The native frame carries
+ * parameters and results so the resident gate needs no register saves. */
+__noinline void native_mutate(void)
+{
+    bank_leave(BANK_MUTATE);
+    mutate_dispatch();
+    bank_leave(BANK_SERVICES);
+}
+
 __noinline Byte native_files(Byte op)
 {
     Byte previous = bank_enter(BANK_FILES);

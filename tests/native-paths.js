@@ -6,10 +6,11 @@ const build = require('../sdk/oscar64/build');
 const out = 'build/native-paths';
 const app = build('sdk/pathinfo.c',{out});
 const guard = build('tests/pathguard.c',{out});
+const drives = build('sdk/driveinfo.c',{out});
 require('./shell')('native-paths', async ({disk,command,enter})=>{
     await command('detach 8');
     execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'pathinfo.com,p',
-        '-write',guard.file,'guard.com,p'],{windowsHide:true,stdio:'pipe'});
+        '-write',drives.file,'driveinfo.com,p','-write',guard.file,'guard.com,p'],{windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     async function check(cmd,...parts) {
         await enter('cls');
@@ -23,6 +24,8 @@ require('./shell')('native-paths', async ({disk,command,enter})=>{
     await check('remote future','Program: 0:\\remote.com','CWD: \\dir1','Logical: 8:\\dir1\\future');
     await enter('subst 9: 8:\\dir1');
     await enter('copy 8:\\pathinfo.com 9:view.com');
+    await check('8:\\driveinfo 9','Drive 9 -> 8 SUBST','Filesystem: 1581',
+        'Supports: files directories',' blocks');
     await check('9:view 9:..\\new','Program: 9:\\view.com','Logical: 9:\\new','Backing: 8:\\dir1\\new');
     await enter('cls');
     const guardResult = await enter('8:\\guard',160);

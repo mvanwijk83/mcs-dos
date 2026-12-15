@@ -39,5 +39,20 @@ require('./shell')('filename-completion', async ({disk, command, keys, enter, me
         await complete(expected);
         await keys('\\x03');
     }
+    // Each operation takes over the same scratch bytes. The saved SET
+    // value and F1 binding must survive both failure and completion.
+    await enter('key /f1:echo saved');
+    await enter('set sample=persistent');
+    const invalid = await enter('subst d: 8:abcdefghijklmnopq');
+    assert(invalid.includes('File name too long'), invalid);
+    await enter('cls');
+    await keys('t');
+    await complete(/^8:\\>"TEST D420 MONO"$/i);
+    const recalled = await keys('\\x85');
+    assert(/8:\\>echo saved$/i.test(recalled), recalled);
+    await keys('\\x03');
+    const expanded = await enter('echo value=%sample%');
+    assert(expanded.includes('value=persistent'), expanded);
+    console.log('PASS SET, SUBST diagnostics, filename completion and F1 scratch reuse');
     console.log('PASS first-token completion, spaced filenames, cycling, program execution, drive prefixes, quotes and built-in argument completion');
 }).catch(error => { console.error(error); process.exitCode = 1; });

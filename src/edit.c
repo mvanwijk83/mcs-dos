@@ -710,7 +710,9 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
     unsigned char x = ox, y = oy, w = 39 - ox, c, oldmod = 0;
     unsigned char h = histcount, dirty = 1, comp = 0;
     unsigned int ci = 0;
-    static char token[LINE];
+    /* Only prompt completion writes token. The prefix and lead survive
+     * cycling separately. EDIT and COPY CON input must leave scratch alone. */
+    char *token = workspace;
     char prefix[17], shown[40], lead[PATHSIZE];
     unsigned char mod, quoted;
     Path cp;

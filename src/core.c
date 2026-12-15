@@ -60,7 +60,22 @@ char *batch;
  * workspace; EDIT initializes it before use. Keep batch storage separate:
  * a batch can invoke any of these commands and must survive their return. */
 #pragma bss(command_scratch)
-char workspace[EDITROWS * 40];
+char workspace[COMMAND_SCRATCH_SIZE];
+/* The native file table has a separate size check in native-state.h.
+ * The upper bound and gateway location are enforced by the linker/build. */
+#if COMMAND_SCRATCH_SIZE < KEYBUFSIZE || COMMAND_SCRATCH_SIZE < ENVVALUE + 1 || COMMAND_SCRATCH_SIZE < PATHSIZE
+#error Command scratch too small for KEY, SET or navigation
+#endif
+#if COMMAND_SCRATCH_SIZE < 512 + LINE || COMMAND_SCRATCH_SIZE < 2 * MAXFILES
+#error Command scratch too small for FIND or directory sort indices
+#endif
+#if COMMAND_SCRATCH_SIZE < 768 + PATHSIZE || COMMAND_SCRATCH_SIZE < 512 + 447 + 1
+#error Preserve recursive directory state and the full SoftIEC path reply
+#endif
+#if COMMAND_SCRATCH_SIZE < TAPE_DIRECTORY_ADDRESS - 0xc300 + TAPE_DIRECTORY_SIZE
+#error TAPECOPY directory exceeds command scratch
+#endif
+typedef char ScratchStatusFits[832 + sizeof(statusbuf) <= sizeof(workspace) ? 1 : -1];
 #pragma bss(bss)
 unsigned int batchpos, batchlen;
 unsigned char batchstop;
@@ -871,7 +886,7 @@ __noinline void bank_memcmd(void)
     unsigned long reserved;
     unsigned char width;
     unsigned int shell = WORKSPACE_START - 0x0801U + 0xa000U - WORKSPACE_END +
-        EDITROWS * 40U + HIDDEN_STATE_SIZE + sizeof(History) + 256U + CART_CACHE_SIZE;
+        COMMAND_SCRATCH_SIZE + HIDDEN_STATE_SIZE + sizeof(History) + 256U + CART_CACHE_SIZE;
     unsigned int used = WORKSPACE_SIZE - freememory();
     if (argc > 2 || (argc == 2 && stricmp(args[1], "/C"))) {
         error(SYSOUT_INVALID_PARAM);

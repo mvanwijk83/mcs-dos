@@ -18,7 +18,7 @@ static unsigned char driveids,argc;
 static const char *args[3];
 static unsigned int envused;
 static unsigned char fg = 15, bg, bd, errors, envready, startupdevice, colorcalls;
-static char output[160];
+static char output[160], workspace[${constant('COMMAND_SCRATCH_SIZE')}];
 
 /* Format the supplied values into captured output for independent report comparisons.
  *
@@ -88,7 +88,10 @@ int main(void)
     unsigned char i;
     unsigned int j;
     char b[65];
+    memset(workspace,42,sizeof(workspace));
     setcmd("abcdefgh=12345678901234567890123456789012");
+    if (workspace[ENVVALUE] || workspace[ENVVALUE+1]!=42) return 50;
+    memset(workspace,0,sizeof(workspace));
     if (!envget("ABCDEFGH") || strlen(envget("ABCDEFGH")) != 32)
         return 1;
     setcmd("abcdefghi=x");

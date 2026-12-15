@@ -28,7 +28,8 @@ require('./shell')('batch-language', async ({disk, command, enter, keys, until})
     await command(`attach "${disk}" 8`);
     await enter('cls');
     let text = await enter('echo CD=%CD% DRV=%DRIVE% VER=%VER%');
-    assert(text.includes('CD=8:\\ DRV=8 VER=2.2'), text);
+    const version = require('./source').header.match(/^#define VERSION "([^"]+)"/m)[1];
+    assert(text.split('\n').includes('CD=8:\\ DRV=8 VER=' + version), text);
     await enter('mode drv ids=dos');
     text = await enter('echo CD=%CD% DRV=%DRIVE%');
     assert(text.includes('CD=A:\\ DRV=A'), text);

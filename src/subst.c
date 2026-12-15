@@ -3,16 +3,16 @@
 Substitution substitutions[SUBST_COUNT];
 static unsigned char subst_checked[SUBST_COUNT];
 unsigned char subst_validating;
-char subst_error[64];
 
-/* Capture diagnostics while validating a new mapping. Missing directories
- * share SUBST's Invalid path wording; syntax, length and I/O errors survive. */
+/* SUBST owns the first status-sized slice of command scratch while
+ * validating. Keep the saved diagnostic independent of live statusbuf.
+ * Report missing directories as Invalid path and preserve other errors. */
 void subst_diagnostic(const char *message)
 {
     /* diskstatus reports a heading followed by the actual CBM DOS status. */
     if (!strcmp(message, SYSOUT_DISK_ERR))
         return;
-    if (subst_error[0])
+    if (workspace[0])
         return;
     if (!strcmp(message, SYSOUT_PARTITION_NOT_FOUND) ||
         !strcmp(message, SYSOUT_DIRECTORY_NOT_FOUND) ||
@@ -21,8 +21,8 @@ void subst_diagnostic(const char *message)
         !strcmp(message, SYSOUT_SUBDIRECTORIES_NOT_SUPPORTED) ||
         !strncmp(message, "62,", 3))
         message = SYSOUT_INVALID_PATH;
-    strncpy(subst_error, message, sizeof(subst_error) - 1);
-    subst_error[sizeof(subst_error) - 1] = 0;
+    strncpy(workspace, message, sizeof(statusbuf) - 1);
+    workspace[sizeof(statusbuf) - 1] = 0;
 }
 
 /* Lookups never touch the bus; physical-device enumeration stays physical. */
@@ -217,13 +217,13 @@ __noinline void bank_substcmd(void)
         error(SYSOUT_SUBST_FULL);
         return;
     }
-    subst_error[0] = 0;
+    workspace[0] = 0;
     subst_validating = 1;
     ok = path(args[2], &p1) && !strpbrk(p1.name, "*?") &&
          path_directory(&p1) && !p1.name[0] && location_select(p1.dev, p1.dir);
     subst_validating = 0;
     if (!ok) {
-        error(subst_error[0] ? subst_error : SYSOUT_INVALID_PATH);
+        error(workspace[0] ? workspace : SYSOUT_INVALID_PATH);
         return;
     }
     if (p1.dev == dev) {

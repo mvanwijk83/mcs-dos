@@ -105,6 +105,12 @@ assert.equal(layout.tapeBufferBytes, 45056);
 assert.deepEqual(
     image.get('11:40960').subarray(0, layout.tapeBytes), fs.readFileSync(base + 'tape.bin'));
 assert.equal(layout.filesystemVersion, 4);
+assert.deepEqual(layout.commandScratch, {start:0xc300, end:0xc6c0});
+assert.equal(layout.commandScratch.end-layout.commandScratch.start,
+    require('./source').constant('COMMAND_SCRATCH_SIZE'));
+const shellMap = fs.readFileSync(base+'shell.map','utf8');
+assert.doesNotMatch(shellMap,/^\w+ - \w+ : (?:token|value|subst_error), DATA:bss$/m,
+    'completion, SET and SUBST must share command scratch');
 assert.equal(layout.residentBytes, layout.workspace.start - 0x801 + 0xa000 - layout.workspace.end +
     960 + layout.hiddenStateBytes + 1440 + 256 + (layout.flashCache.end-layout.flashCache.start));
 assert.equal(layout.freeRam, layout.freeRanges.reduce((n, [a, b]) => n + b - a, 0));

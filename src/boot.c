@@ -569,7 +569,9 @@ __noinline void bank_bootsplash(unsigned char wait)
  * s: Unparsed text following SET; an empty string lists all variables. */
 __noinline void bank_setcmd(const char *s)
 {
-    static char value[ENVVALUE + 1];
+    /* Shell SET only. A native SETENV must supply separate storage
+     * because the application frame occupies command scratch. */
+    char *value = workspace;
     char name[9], *old, *v;
     const char *eq;
     unsigned int n, len, pos, size;

@@ -83,10 +83,12 @@ int main(void) {
     scan=3;held=5;if(controlkey()!=140)return 33;
     prepare(13,4,1);used=0;held=4;scan=4;
     if(!input(buf,65,1) || strcmp(buf,"HELP") || reads || newlines!=1)return 34;
-    prepare('X',0,0);events[1]=CH_STOP;
+    memset(workspace,42,sizeof(workspace));
+    prepare('X',2,0);events[1]=CH_STOP;
     if(input(buf,65,INPUT_COPY_CON) || strcmp(buf,"X") || newlines!=1)return 35;
     prepare('X',0,0);events[1]=CH_STOP;
     if(input(buf,65,0) || *buf || newlines!=1)return 36;
+    for(i=0;i<sizeof(workspace);++i)if(workspace[i]!=42)return 37;
     return 0;
 }
 `;

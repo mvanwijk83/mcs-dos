@@ -908,6 +908,14 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    and releases the allocation. IEC stdout flushes in closed 128-byte
    chunks under a staging name. The ordinary bank gate restores its caller.
 
+Command scratch occupies $C300–$C6BF (960 bytes). Outside a native
+program, prompt completion, shell SET and SUBST validation each borrow
+the start of the buffer. SET copies the value into the environment before
+returning. SUBST keeps its first diagnostic until validation finishes.
+EDIT and COPY CON retain their text across input calls. A future native
+SETENV must use separate temporary storage because the native frame is
+live throughout the call.
+
 The scratch layout below is private. All future services must preserve
 these live bytes, including any nested file or console helpers they call.
 
@@ -988,7 +996,8 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| Phase 8B | Build 26349.2 passed all 81 unit and image suites and the VICE example disk run with 22 programs, including MARC with its default method. Explicit lh0 and lzs arguments await manual testing. [1581 path tests](tests/native-paths.js) on 26349.2 confirmed cartridge fallback from a subdirectory, running through SUBST, drive-only queries, parent clamping, DOS letters, spaces, wildcard output and redirection. [Path guard](tests/pathguard.c) checked invalid addresses and names, a 130-byte path, a short destination, in-place conversion and continued operation of a live reader and directory search. |
+| 8B memory review | Build 26349.3 passed all 80 unit suites and the linked image checks. VICE verified [scratch reuse](tests/filename-completion.js) across KEY, SET, failed SUBST and completion, plus PETSCII recall, SUBST mappings, batch variables and loops, EDIT recovery, COPY CON on disk and cartridge, and ENVTEST with 5,823 bytes of SDK workspace. |
+| Phase 8B | Build 26349.2 passed all 81 unit and image suites and the VICE example disk run with 22 programs, including MARC with its default method. Hardware testing confirmed the path queries and explicit lh0 and lzs arguments. [1581 path tests](tests/native-paths.js) on 26349.2 confirmed cartridge fallback from a subdirectory, running through SUBST, drive-only queries, parent clamping, DOS letters, spaces, wildcard output and redirection. [Path guard](tests/pathguard.c) checked invalid addresses and names, a 130-byte path, a short destination, in-place conversion and continued operation of a live reader and directory search. |
 | Phase 8A | Build 26348.0 passed 81 unit and image suites, the 1581 context tests and the example disk run with 21 programs. [ENVTEST](tests/native-info.js) used a 2,344-byte minimum and saw 5,823 bytes of workspace at the prompt, 5,738 inside CHECK.BAT and zero with a 6,079-byte stack. VICE verified the previous status, invalid record bounds, in-place GETENV, missing clock, redirected output and a live reader surviving a blocked clock query. A separate disposable VICE session substituted clock snapshots at 23:59:59 on 29 February 2024 (NL) and 00:00:00 on 1 March (US). Both binary and localized results matched. The developer subsequently confirmed all Phase 8A hardware checks, including the RTC and locale changes. |
 | Phase 6A–B | VICE covered cartridge and 1541 seeks, EOF, a 32-bit out-of-range offset, rewind with a live writer, wildcard ordering and independent readback. The 1581 SUBST test blocked a directory switch, preserved the reader and resumed the search. A cartridge test kept one writer open through 254 two-pass reads, checked the next open returned DOSBUSY and continued using the writer. The host simulator tested private names, metadata and retry after a scan failure. The developer confirmed FILETEST and IOTEST on physical 1541, cartridge and SoftIEC. |
 | Phase 5 | Build 26347.3 passed 79 unit and linked-image suites. VICE tested 513-byte binary transfers on the cartridge and 1541, independent readers, staged APPEND and abort, output alongside FILETEST, full and locked media, stale handles, invalid ranges, normal and EXIT cleanup, flushed output conflicts, suspended CALL protection through SUBST, exact zero-length cartridge metadata and SUBST aliases on a 1581. The simulator injected failed close, rename, rollback and backup cleanup. |
@@ -1116,8 +1125,17 @@ skips device detection and partition lookup. GETPROGRAM reads the
 retained executable path in p1, while the other queries use p2 and io
 as temporary storage. The existing path gate accepts the full absolute
 form so file calls can consume the result. Resident RAM has 26 bytes
-free, with 4,578 bytes available in the services bank. The following
-groups are planned.
+free, with 4,578 bytes available in the services bank.
+
+**8B memory review.** Build 26349.3 removes three dedicated buffers
+for filename completion (128 bytes), SET (33) and SUBST (64). This
+saves 225 bytes of static storage and 11 bytes of resident code, leaving
+262 bytes below $8000. The linked shell stack uses 400 bytes, down
+from 402. The 8 KiB application area and API 1.0 are unchanged.
+[Capacity checks](src/core.c) preserve the full SoftIEC reply at
+offset 512 (447 bytes plus NUL) and the other fixed scratch layouts.
+
+The following groups are planned.
 
 **8C — Storage information.** GETDRIVEINFO describes the selected drive,
 backing device and current filesystem capabilities. GETDISKFREE reports

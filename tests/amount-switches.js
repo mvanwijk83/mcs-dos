@@ -36,7 +36,7 @@ static char BSSEnd;
 #define WORKSPACE_END 40960U
 #define WORKSPACE_SIZE (WORKSPACE_END-WORKSPACE_START)
 #define HIDDEN_STATE_SIZE 4415U
-#define EDITROWS 24
+#define COMMAND_SCRATCH_SIZE ${require('./source').constant('COMMAND_SCRATCH_SIZE')}
 typedef struct {char data[1440];} History;
 #define MEMORY_RUN 1
 #define MEMORY_BATCH 1

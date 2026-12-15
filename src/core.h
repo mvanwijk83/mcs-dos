@@ -44,7 +44,7 @@ extern unsigned char batchstop;
 #include "sysout.h"
 
 #define MAXFILES 296
-#define EDITROWS 24
+#define COMMAND_SCRATCH_SIZE 960
 
 typedef struct Path {
     unsigned char dev; /* 0 is cartridge storage; disk devices are 8-30. */
@@ -61,7 +61,6 @@ typedef struct Substitution {
 } Substitution;
 extern Substitution substitutions[SUBST_COUNT];
 extern unsigned char subst_validating;
-extern char subst_error[64];
 void subst_diagnostic(const char *message);
 Substitution *subst_find(unsigned char dev);
 Substitution *subst_check(unsigned char dev);
@@ -104,6 +103,8 @@ extern unsigned char transfer_errors;
  *                      retain no pointer across another status/display call.
  * workspace == editbuf EDIT/COPY CON own live text until completion; DIR/FIND,
  *                      sorting and REL transfers may borrow it only when idle.
+ *                      Prompt completion, KEY, shell SET and SUBST validation
+ *                      each borrow the start for the duration of their operation.
  *                      Native frame owns 0..303, file state uses the tail to 959.
  *                      EDIT capacity/metadata helpers must not borrow this RAM.
  * line[LINE]           Current input or sub-prompt (FORMAT, COPY CON, save-as).
@@ -166,7 +167,7 @@ extern unsigned char eof[16];
 extern unsigned char cmddev[2], cmdslot;
 extern unsigned char headertrack, labeloff, idoff, disktracks;
 extern char *batch;
-extern char workspace[EDITROWS * 40];
+extern char workspace[COMMAND_SCRATCH_SIZE];
 #define editbuf workspace
 extern unsigned int batchpos, batchlen;
 extern char *args[MAXARGS];

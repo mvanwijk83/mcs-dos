@@ -369,7 +369,7 @@ static __noinline void parse(void)
 {
     B argc=dosgetargc();
     char arg[4];
-    doswrite("MARC v1.0 - File archiver & packer\nCopyright (C)2026 MCS Labs\n----------------------------------------");
+    doswrite("MARC v1.0 - File archiver & packer\n(C)2026 MCS Labs\n\n");
     if (dosisredirected()) dosnewline();
     if (argc>1 && !dosgetarg(1,arg,4)) {
         char *p=arg+(arg[0]=='/');
@@ -378,11 +378,13 @@ static __noinline void parse(void)
     if (!op || !strchr("axlt",op) || argc<3 || argc>(op=='a'?5:op=='x'?4:3) ||
         dosgetarg(2,archive,128) || (op=='a' && argc<4) ||
         (argc>=4 && dosgetarg(3,path,128)) ||
-        (argc==5 && (dosgetarg(4,arg,4) || arg[1] || (*arg!='0' && *arg!='1')))) {
-        doswrite("Usage:\nMARC [/]a archive source [option]\nMARC [/]x archive [destination]\nMARC [/]l archive\nMARC [/]t archive\n\nCommands:\n  a: Create a new archive.\n  l: View list of files in archive.\n  t: Test integrity of archive.\n  x: Extract files from archive.\n\nOptions:\n  0: No compression is used.\n  1: LZSS, 2 KB dictionary.\n");
+        (argc==5 && (dosgetarg(4,arg,4) || tolower(arg[0])!='l' ||
+            !((tolower(arg[1])=='h' && arg[2]=='0') ||
+              (tolower(arg[1])=='z' && tolower(arg[2])=='s'))))) {
+        doswrite("Usage:\n  MARC [/]a archive source [option]\n  MARC [/]x archive [destination]\n  MARC [/]l archive\n  MARC [/]t archive\n\nCommands:\n  a: Create a new archive.\n  l: View list of files in archive.\n  t: Test integrity of archive.\n  x: Extract files from archive.\n\nOptions:\n  lh0: No compression.\n  lzs: LZSS compression, 2 KB dictionary\n");
         dosexit(argc>1 && op!='?');
     }
-    compress=argc!=5 || *arg=='1';
+    compress=argc!=5 || arg[2]!='0';
     char *name=base(archive);
     if (!*name || (op=='a' && !*base(path))) fail("Missing filename.");
     if (!strchr(name,'.')) strcat(archive,".lha");

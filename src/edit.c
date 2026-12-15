@@ -1005,7 +1005,7 @@ __noinline int bank_commandid(const char *s)
 }
 
 /* Pending native output is separate from the live stream during loading. */
-unsigned char native_redirect, native_destination, native_append;
+unsigned char previous_status, native_redirect, native_destination, native_append;
 
 /* Commands that transfer control or change media need special ownership.
  * Keep file-mutating operations out of file streams until they can check
@@ -1055,8 +1055,9 @@ __noinline void bank_execute(char *s)
     char *r, *op = 0, *input_op = 0, *target, *end;
     unsigned char quote = 0, append = 0, helping, kind, modifies = 0, native = 0;
     int id, i;
-    errorlevel = 0;
     aborted = 0;
+    previous_status = errorlevel;
+    errorlevel = 0;
     subst_begin();
     /* KEY stores redirection text rather than opening its future destination. */
     r = s;

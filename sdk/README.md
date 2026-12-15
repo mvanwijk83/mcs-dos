@@ -39,6 +39,25 @@ shows how to retrieve the logical working
 directory, arguments, SET variables and cancellation status. Try
 `SYSSTAT.COM /V "two words" /X` or `SYSSTAT.COM /E PAGE` with PAGE set.
 
+[ENVTEST](envtest.c) reads system information variables, the country record
+and a binary clock snapshot. Try `ENVTEST STATUS.COM` to exercise the
+stream guard. Build it with the optional fixed stack and workspace.
+
+```text
+node sdk/oscar64/build.js sdk/envtest.c --workspace --stack 256
+```
+
+With this option, `dosgetworkspace()` points beyond the reserved stack.
+Check `dosgetworkspacesize()` before writing any bytes. See the
+[workspace layout](../NATIVE.md#optional-oscar64-workspace).
+
+[PATHINFO](pathinfo.c) compares the selected executable and current
+directory with the logical and backing paths for an optional argument.
+Try `PATHINFO ..\new.txt` or `PATHINFO 8:`. Use DOSPATHSIZE (131)
+bytes for absolute paths, including the terminating NUL. Both
+`dosresolvepath` and `dostruename` allow in-place conversion without
+accessing the drive. The latter expands SUBST.
+
 [OUTTEST](outtest.c) demonstrates coloured console text and redirectable
 output. Try `OUTTEST.COM > REPORT.TXT` followed by `TYPE REPORT.TXT`.
 Write 0x0D to $0286 for light green. Use `dosconwrite` for prompts and

@@ -33,7 +33,7 @@ require('./shell')('marc',async ({disk,command,enter})=>{
     const test=await run('t test','Tested 4 files: archive OK.');
     for (const name of ['edge.dat','one.dat','two.dat','usr123456789.dat'])
         assert(test.includes(name.padEnd(17)+'OK'),test);
-    await run('a plain.lzh 0:*.dat 0','Done.');
+    await run('a plain.lzh 0:*.dat lh0','Done.');
     await command('detach 8');
     for (const name of ['test.lha','plain.lzh']) drive('-read',name+',s',out+name);
     for (const name of ['test.lha','plain.lzh']) {

@@ -1,5 +1,8 @@
 /* Shell-wide percent expansion and batch services in a separate ROM bank. */
 #include "core.h"
+#ifndef MCS_BUILD_NUMBER
+#include "../build/easyflash/build-number.h"
+#endif
 #pragma code(expand_code)
 #pragma data(expand_data)
 
@@ -12,6 +15,44 @@ static unsigned char append(char *dst, unsigned int *used, unsigned int capacity
     return 1;
 }
 
+/* Share named lookup without invoking the batch parser from GETENV. */
+enum { IO_BUSY = 3, IO_BLOCKED = 4 };
+static __noinline const char *variable(const char *name, char *value, unsigned char saved,
+    DateTime *dt, unsigned char *clockread)
+{
+    const char *v = "";
+    if (!strcmp(name, "ERRORLEVEL")) {
+        snprintf(value, PATHSIZE + 8, "%u", saved); v = value;
+    } else if (!strcmp(name, "DRIVE")) v = (char *)drivename(drive);
+    else if (!strcmp(name, "BOOTDRIVE")) v = drivename(startupdevice);
+    else if (!strcmp(name, "COUNTRY")) v = locale_code;
+    else if (!strcmp(name, "BUILD")) v = MCS_BUILD_NUMBER;
+    else if (!strcmp(name, "CWD")) {
+        value[0] = 0x5c;
+        subst_cwd(drive, value + 1);
+        v = value;
+    } else if (!strcmp(name, "VER")) v = VERSION;
+    else if (!strcmp(name, "CD")) {
+        strcpy(value, drivename(drive)); strcat(value, ":\\");
+        v = value + strlen(value);
+        subst_cwd(drive, (char *)v);
+        if (subst_find(drive)) uppername(v, (char *)v);
+        else if (*clockread == IO_BUSY && *v == '@') { *clockread = IO_BLOCKED; return 0; }
+        else displaypath(drive, v, (char *)v);
+        v = value;
+    } else if (!strcmp(name, "DATE") || !strcmp(name, "TIME")) {
+        if (*clockread == IO_BUSY) { *clockread = IO_BLOCKED; return 0; }
+        if (!*clockread) *clockread = clock_snapshot(dt) ? 1 : 2;
+        if (*clockread == 1) {
+            if (name[0] == 'D') date_format(dt, value); else time_format(dt, value);
+            v = value;
+        }
+    } else {
+        v = envget(name);
+    }
+    return v;
+}
+
 __noinline unsigned char bank_shell_expand(const char *src, unsigned int length, char *dst, unsigned int capacity)
 {
     unsigned int p = 0, end, used = 0;
@@ -19,6 +60,17 @@ __noinline unsigned char bank_shell_expand(const char *src, unsigned int length,
     char name[11], value[PATHSIZE + 8];
     const char *v;
     DateTime dt;
+    /* GETENV shares the gateway and local buffers. Device probes can
+     * overwrite io. Return only RAM data and leave batchraw intact. */
+    if (!src) {
+        strcpy(name, io);
+        clockread = length ? IO_BUSY : 0;
+        v = variable(name, value, previous_status, &dt, &clockread);
+        errorlevel = saved;
+        if (!v) return clockread == IO_BLOCKED ? 8 : 2;
+        strcpy(io, v);
+        return 0;
+    }
     memset(batchraw, 0, sizeof(batchraw));
     while (p < length) {
         c = src[p++];
@@ -45,27 +97,8 @@ __noinline unsigned char bank_shell_expand(const char *src, unsigned int length,
                 if (end - p <= 10) {
                     memcpy(name, src + p, end - p); name[end - p] = 0;
                     uppername(name, name);
-                    if (!strcmp(name, "ERRORLEVEL")) {
-                        snprintf(value, sizeof(value), "%u", saved); v = value;
-                    } else if (!strcmp(name, "DRIVE")) v = (char *)drivename(drive);
-                    else if (!strcmp(name, "VER")) v = VERSION;
-                    else if (!strcmp(name, "CD")) {
-                        strcpy(value, drivename(drive)); strcat(value, ":\\");
-                        v = value + strlen(value);
-                        subst_cwd(drive, (char *)v);
-                        if (subst_find(drive)) uppername(v, (char *)v);
-                        else displaypath(drive, v, (char *)v);
-                        v = value;
-                    } else if (!strcmp(name, "DATE") || !strcmp(name, "TIME")) {
-                        if (!clockread) { clockread = clock_snapshot(&dt) ? 1 : 2; errorlevel = saved; }
-                        if (clockread == 1) {
-                            if (name[0] == 'D') date_format(&dt, value); else time_format(&dt, value);
-                            v = value;
-                        }
-                    } else {
-                        v = envget(name);
-                        if (!v) v = "";
-                    }
+                    v = variable(name, value, saved, &dt, &clockread);
+                    if (!v) v = "";
                 }
                 p = end + 1;
             }

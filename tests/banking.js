@@ -19,6 +19,7 @@ fs.writeFileSync('build/test-banking.c', `
 #include "../src/memory.h"
 #include <string.h>
 #define PATHSIZE 128
+#define ABS_PATH_SIZE (PATHSIZE + 3)
 #define SYSOUT_PATH_TOO_LONG "Path too long"
 ${mapping}
 #define POKE(a,v) (*(volatile unsigned char *)(a)=(v))
@@ -148,10 +149,10 @@ __noinline int bank_editspace(const Path *p, unsigned int bytes) {
 }
 int main(void) {
     unsigned char i, j, k, sp, disabled;
-    char longname[129], hidden[128], visible[128];
+    char longname[ABS_PATH_SIZE+1], hidden[128], visible[128];
     Path p;
     ImageLabel title={73};
-    memset(longname, 'x', 128); longname[128] = 0;
+    memset(longname, 'x', ABS_PATH_SIZE); longname[ABS_PATH_SIZE] = 0;
     for (i = 0; i < 2; ++i) {
         if (i) { __asm { sei } } else { __asm { cli } }
         disabled = irq();

@@ -11,6 +11,16 @@
 
 int main(void);
 __asm startup {
+#ifdef DOSWORKSPACE
+    /* Same 17-byte startup layout in both modes. */
+    lda #<DOSSTACKLO
+    sta $23
+    lda #<DOSSTACKHI
+    sta $24
+    nop
+    nop
+    nop
+#else
     txa
     sec
     sbc #2
@@ -18,6 +28,7 @@ __asm startup {
     tya
     sbc #0
     sta $24
+#endif
     jsr main
     lda accu
     rts

@@ -23,6 +23,10 @@ fs.writeFileSync(fixture, `
 #define LINE 128
 #define PATHSIZE 128
 #define VERSION "2.2"
+#define native_variable(busy) shell_expand(0,busy,0,0)
+#define MCS_BUILD_NUMBER "12345.6"
+char locale_code[7]="INT";
+static unsigned char startupdevice=9, previous_status=42;
 #define CH_STOP 3
 #define CBM_T_DIR 20
 #define CBM_T_CBM 21
@@ -161,6 +165,11 @@ int main(void) {
     strcpy(working[1],"GAMES");strcpy(env,"VALUE");errorlevel=7;
     CHECK(1,shell_expand("%errorlevel%/%DRIVE%/%CD%/%VER%/%V%/%DATE%/%TIME%/%MISSING%",strlen("%errorlevel%/%DRIVE%/%CD%/%VER%/%V%/%DATE%/%TIME%/%MISSING%"),text,sizeof(text)));
     CHECK(2,!strcmp(text,"7/8/8:\\\\GAMES/2.2/VALUE///")&&errorlevel==7);
+    strcpy(line,"%BUILD%/%COUNTRY%/%BOOTDRIVE%/%CWD%");
+    CHECK(90,shell_expand(line,strlen(line),text,sizeof(text))&&!strcmp(text,"12345.6/INT/9/\\\\GAMES"));
+    strcpy(io,"ERRORLEVEL");CHECK(91,!native_variable(0)&&!strcmp(io,"42"));
+    strcpy(io,"DATE");CHECK(92,native_variable(1)==8);
+    strcpy(io,"MISSING");CHECK(93,native_variable(1)==2);
     strcpy(line,"TEST.BAT one \\"two words\\" /C:ABC");batching=1;batch_parameters(1);
     CHECK(3,shell_expand("%0|%1|%2|%3|%9",strlen("%0|%1|%2|%3|%9"),text,sizeof(text)));
     CHECK(4,!strcmp(text,"TEST.BAT|one|\\"two words\\"|/C:ABC|"));

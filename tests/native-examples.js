@@ -1,6 +1,6 @@
 const fs = require('fs'), assert = require('assert/strict');
 const disk = require('../sdk/examples');
-for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir'])
+for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir','envtest','pathinfo'])
     assert.deepEqual([...fs.readFileSync('build/native-examples/'+name+'.com').subarray(10,12)],[1,0],name);
 require('./shell')('native-examples', async session => {
     const {command,enter} = session;
@@ -14,28 +14,37 @@ require('./shell')('native-examples', async session => {
         return text;
     }
     await check('ver','2.3');
+    await enter('cls');
+    await enter('status');
+    const info = await enter('envtest status.com');
+    console.log(info);
+    const spare = 8167 - fs.readFileSync('build/native-examples/envtest.com').readUInt16LE(15);
+    for (const part of ['ERRORLEVEL=42','VER=2.3','BUILD=','BOOTDRIVE=0','DRIVE=8',
+        'Stream OK','Workspace: '+spare,'ENVTEST passed']) assert(info.includes(part),info);
+    await check('pathinfo tmp\\..\\new.txt','Program: 8:\\pathinfo.com',
+        'Logical: 8:\\new.txt','Backing: 8:\\new.txt');
     await check('hello','Hello from MCS-DOS!');
     // Keep the candidate disk pristine by writing only on the disposable CRT.
     await check('filetest 0:pattern','Verified 513 bytes');
     await check('info 0:pattern','SEQ  Blocks: 3  Bytes: 513');
     await check('hash 0:pattern','CRC16=D433');
-    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 20');
+    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 22');
     await check('marc /?','MARC v1.0','Usage:','MARC [/]a archive source [option]',
-        'MARC [/]t archive','LZSS, 2 KB dictionary.');
+        'MARC [/]t archive','LZSS compression, 2 KB dictionary');
     await check('marc a 0:pack 0:pattern','Done.');
     await check('marc t 0:pack','Tested 1 file: archive OK.');
     // ARGPROBE.COM ends with a short input block that flushes the writer.
     // Exercise the real wildcard and all subsequent member boundaries.
     for (const [cmd,summary,success] of [
-        ['marc a 0:backup *.com','Archived 20 files','Done.'],
-        ['marc l 0:backup','xdir.com         ','20 files         '],
-        ['marc t 0:backup','xdir.com         OK','Tested 20 files: archive OK.']
+        ['marc a 0:backup *.com','Archived 22 files','Done.'],
+        ['marc l 0:backup','xdir.com         ','22 files         '],
+        ['marc t 0:backup','xdir.com         OK','Tested 22 files: archive OK.']
     ]) {
         await enter('cls');
         const text = await enter(cmd,600);
         console.log(cmd,text);
         if (cmd==='marc l 0:backup') {
-            const totals = text.split('\n').find(line=>line.startsWith('20 files'));
+            const totals = text.split('\n').find(line=>line.startsWith('22 files'));
             assert(totals && /^ *\d+ +\d+$/.test(totals.slice(17)) && totals.length===30,text);
         }
         assert(text.includes(summary) && text.includes(success),text);

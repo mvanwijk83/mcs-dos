@@ -12,7 +12,7 @@ function range(map, name) {
     return [parseInt(m[1],16), parseInt(m[2],16)];
 }
 
-function build(source, {out = 'build/native-c', heap, stack = 256, codeStart = 0x8021} = {}) {
+function build(source, {out = 'build/native-c', heap, stack = 256, workspace = false, codeStart = 0x8021} = {}) {
     if (!Number.isInteger(codeStart) || codeStart < 0x8021 || codeStart >= limit)
         throw Error('Invalid start of persistent code');
     const name = path.parse(source).name;
@@ -33,7 +33,9 @@ function build(source, {out = 'build/native-c', heap, stack = 256, codeStart = 0
     const crt = prefix + '-crt.c';
     fs.writeFileSync(crt,runtime.replace('#pragma startup(startup)','').replace(/\bstartup\b/g,'runtime_startup'));
     function link(end, frames) {
+        const sp = end + stack - 2;
         execFileSync(compiler,['-n','-Os','-psci','-tf=bin','-rt='+crt,'-i='+__dirname,
+            ...(workspace ? ['-dDOSWORKSPACE=1','-dDOSSTACKLO='+(sp&255),'-dDOSSTACKHI='+(sp>>8)] : []),
             ...(codeStart===0x8021?[]:['-dDOSCODESTART='+codeStart]), '-dDOSFIXEDEND='+end, '-dDOSFRAMES='+frames, '-o='+prefix+'.bin',
             path.join(__dirname,'startup.c'),path.resolve(source)],{windowsHide:true,stdio:'inherit'});
         return fs.readFileSync(prefix+'.map','utf8');
@@ -82,9 +84,9 @@ function build(source, {out = 'build/native-c', heap, stack = 256, codeStart = 0
 
 if (require.main === module) {
     const {values,positionals} = require('util').parseArgs({allowPositionals:true,options:{
-        heap:{type:'string'},stack:{type:'string'},out:{type:'string'}
+        workspace:{type:'boolean'},heap:{type:'string'},stack:{type:'string'},out:{type:'string'}
     }});
-    if (positionals.length !== 1) throw Error('Usage: node sdk/oscar64/build.js file.c [--heap N] [--stack N] [--out directory]');
+    if (positionals.length !== 1) throw Error('Usage: node sdk/oscar64/build.js file.c [--heap N] [--stack N] [--workspace] [--out directory]');
     for (const key of ['heap','stack']) if (values[key] !== undefined) values[key] = Number(values[key]);
     build(positionals[0],values);
 }

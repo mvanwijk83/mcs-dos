@@ -19,7 +19,7 @@ static char subst_error[64];
 static void subst_diagnostic(const char *s);
 static char working[24][128],component[17],io[256],output[1024];
 static const char *args[4],*message;
-static Path p1;
+static Path p1,p2;
 unsigned char location_index(unsigned char d){return d?d-7:0;}
 static void error(const char *s){if(subst_validating){subst_diagnostic(s);return;}++errors;message=s;}
 static void nav_invalidate(void){++invalidations;}
@@ -57,6 +57,11 @@ int main(void){
  pathdisplay(&p,shown);if(*shown)return 4;
  if(subst_guard(&p,"blocked")||strcmp(message,"blocked"))return 5;
  strcpy(working[4],"games\\\\sub");
+ subst_begin();i=probes[11];present[11]=1;
+ if(!parse_path("D:",&p2,0)||p2.dev!=11||strcmp(p2.dir,"sub"))return 60;
+ if(!parse_path("D:..\\\\..\\\\future",&p2,0)||*p2.dir||strcmp(p2.name,"future"))return 61;
+ if(!subst_resolve(&p2)||p2.dev!=8||strcmp(p2.dir,"games")||probes[11]!=i)return 62;
+ present[11]=0;
  if(!path("D:file",&p)||strcmp(p.dir,"games\\\\sub"))return 6;
  pathdisplay(&p,shown);if(strcmp(shown,"SUB"))return 7;
  if(!path("D:..\\\\file",&p)||strcmp(p.dir,"games"))return 8;

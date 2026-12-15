@@ -1171,9 +1171,9 @@ __noinline unsigned char drivemode(unsigned char dev, unsigned char doublesided)
 __noinline unsigned char bank_path(const char *s, Path *p);
 __noinline unsigned char path(const char *s, Path *p)
 {
-    char text[PATHSIZE];
+    char text[ABS_PATH_SIZE];
     unsigned char result;
-    if (strlen(s) >= PATHSIZE) {
+    if (strlen(s) >= sizeof(text)) {
         error(SYSOUT_PATH_TOO_LONG);
         return 0;
     }

@@ -171,6 +171,21 @@ __noinline unsigned char dosgetcwd(char *buffer, unsigned char capacity)
     return query(0x24, 0, buffer, capacity);
 }
 
+__noinline unsigned char dosgetprogram(char *buffer, unsigned char capacity)
+{
+    return query(0x25, 0, buffer, capacity);
+}
+
+__noinline unsigned char dosresolvepath(const char *path, char *buffer, unsigned char capacity)
+{
+    return query(0x26, (unsigned int)path, buffer, capacity);
+}
+
+__noinline unsigned char dostruename(const char *path, char *buffer, unsigned char capacity)
+{
+    return query(0x27, (unsigned int)path, buffer, capacity);
+}
+
 void dosexit(unsigned char status)
 {
     __asm {
@@ -192,6 +207,29 @@ static __noinline void changed(void *buffer)
 {
     volatile unsigned char *p = buffer;
     *p = *p;
+}
+
+static __forceinline unsigned char record(unsigned char service, void *ptr)
+{
+    unsigned char result = __asm {
+        ldx ptr
+        ldy ptr+1
+        lda service
+        jsr DOSAPI
+        sta accu
+    };
+    if (!result) changed(ptr);
+    return result;
+}
+
+__noinline unsigned char dosgetcountry(DosCountry *country)
+{
+    return record(0x21, country);
+}
+
+__noinline unsigned char dosgetdatetime(DosDateTime *dt)
+{
+    return record(0x22, dt);
 }
 
 __noinline unsigned char dosfopen(const char *path, unsigned char mode, unsigned char type, unsigned char *handle)

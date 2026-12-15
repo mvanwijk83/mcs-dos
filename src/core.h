@@ -33,6 +33,7 @@ extern unsigned char batchstop;
 #define LINE 128
 #define INPUT_COPY_CON 2
 #define PATHSIZE 128
+#define ABS_PATH_SIZE (PATHSIZE + 3) /* 30:\\ plus 126 bytes and NUL */
 #define LOCATIONCOUNT 24
 #define MAXARGS 33
 #define ENVVALUE 32
@@ -191,7 +192,9 @@ extern unsigned int launchaddress;
 extern unsigned char noseparators;
 #define COMMANDCOUNT 50
 #include "batch.h"
-extern unsigned char errorlevel;
+extern unsigned char errorlevel, previous_status, startupdevice;
+/* A null source selects single-name lookup in the existing expansion gate. */
+#define native_variable(busy) shell_expand(0, busy, 0, 0)
 #include "tape.h"
 extern const char *const commands[COMMANDCOUNT];
 /* Display and loader services implemented in resident RAM or generated code. */

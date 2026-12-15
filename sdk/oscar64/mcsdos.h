@@ -5,14 +5,41 @@
 unsigned int dosgetversion(void);
 unsigned int dosgetapi(void);
 unsigned int dosgetmem(void); /* exclusive limit */
+/* Header sizes include the 16-byte header. Extra bytes normally belong
+ * to the stack. Only --workspace makes them available to the program. */
+#define dosgetimagesize() (*(const unsigned int *)0x800b)
+#define dosgetminimum() (*(const unsigned int *)0x800d)
+#define dosgetextrasize() (dosgetmem() - 0x8000u - dosgetminimum())
+#ifdef DOSWORKSPACE
+#define dosgetworkspace() ((unsigned char *)(0x8000u + dosgetminimum()))
+#define dosgetworkspacesize() dosgetextrasize()
+#endif
+
+typedef struct DosCountry {
+    char code[7];
+    unsigned char order, thousands, decimal, datesep, timesep, hours;
+} DosCountry;
+typedef struct DosDateTime {
+    unsigned int year;
+    unsigned char month, day, hour, minute, second;
+} DosDateTime;
+unsigned char dosgetcountry(DosCountry *country);
+unsigned char dosgetdatetime(DosDateTime *dt); /* 2 unavailable, DOSBUSY during I/O */
 unsigned char dosgetcmdline(char *buffer); /* supply 128 bytes */
 /* argc includes the invoked program at index zero. Capacities include NUL.
- * String queries return 0 on success, 1 for bounds, 2 for missing entries. */
+ * String queries return 0 on success, 1 for bounds, 2 for missing entries,
+ * DOSBUSY if a device probe would interfere with an open stream. */
 unsigned char dosgetargc(void);
 unsigned char dosgetarg(unsigned char index, char *buffer, unsigned char capacity);
 unsigned char dosgetenv(const char *name, char *buffer, unsigned char capacity);
 unsigned char dosgetdrive(void);
 unsigned char dosgetcwd(char *buffer, unsigned char capacity); /* 129 bytes */
+/* Absolute PETSCII paths include the drive, root and terminator.
+ * No disk access. TRUENAME expands SUBST. Source and output may alias. */
+#define DOSPATHSIZE 131
+unsigned char dosgetprogram(char *buffer, unsigned char capacity);
+unsigned char dosresolvepath(const char *path, char *buffer, unsigned char capacity);
+unsigned char dostruename(const char *path, char *buffer, unsigned char capacity);
 unsigned char dosabortcheck(void);
 unsigned char doswrite(const char *text); /* NUL-terminated PETSCII */
 unsigned char dosputchar(unsigned char c);

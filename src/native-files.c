@@ -353,11 +353,11 @@ static Byte open_file(Byte *request, Byte stat)
     type = stat ? 0 : request[3];
     if (stat && !valid(dst,15)) return INVALID;
     if (!valid(addr,1) || mode > APPEND) return INVALID;
-    for (i=0; i<LINE; ++i) {
+    for (i=0; i<ABS_PATH_SIZE; ++i) {
         if (addr+i >= NATIVE_LIMIT) return INVALID;
         if (!*(char *)(addr+i)) break;
     }
-    if (!i || i == LINE || strpbrk((char *)addr,"*?=,\r")) return INVALID;
+    if (!i || i == ABS_PATH_SIZE || strpbrk((char *)addr,"*?=,\r")) return INVALID;
     if (!path((char *)addr,&p2)) return BADPATH;
     FS->diagnostic[1] = p2.dev;
     if (!p2.name[0] || reserved_device(p2.name)) return INVALID;

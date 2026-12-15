@@ -1,6 +1,6 @@
 # Native programs in MCS-DOS 2.3
 
-**Development reference · Phase 6 · executable format 1 · API 1.0**
+**Development reference · Phase 8B · executable format 1 · API 1.0**
 
 This is the working specification for the 2.3 branch. Update the examples,
 service table, limitations and verification notes together when behaviour
@@ -54,7 +54,9 @@ NIBBLES
 | [CHELLO.COM](sdk/chello.c) | Prints a greeting from C and returns 23 from main. |
 | [CRC16.COM](sdk/crc16.c) | Computes CRC-16/CCITT-FALSE over the PETSCII tail. Try `CRC16.COM 123456789` for `CRC16=29B1`. |
 | [CTEST.COM](sdk/ctest.c) | Exercises the C runtime. Returns zero on success, or 73 via nested EXIT with the lowercase argument `exit`. |
-| [SYSSTAT.COM](sdk/sysstat.c) | Shows versions, logical drive, current directory and total allocation. /V lists arguments. /E name reads a SET variable. |
+| [SYSSTAT.COM](sdk/sysstat.c) | Shows versions, logical drive, current directory and total allocation. /V lists arguments. /E name reads a stored or system information variable. |
+| [PATHINFO.COM](sdk/pathinfo.c) | Shows the launched program, working directory and logical and backing paths for an optional argument (default dot). |
+| [ENVTEST.COM](sdk/envtest.c) | Displays system information, country, clock and workspace. Supply a nonempty file such as STATUS.COM to test stream protection. |
 | [ARGPROBE.COM](sdk/argprobe.s) | With TEST, checks exact fit, short buffers, invalid addresses and missing argument handling from ca65. |
 | [OUTTEST.COM](sdk/outtest.c) | Demonstrates colour and separate console and standard output. LONG crosses buffer boundaries. EXIT returns 37. |
 | DEMO.BAT | Runs twelve examples, displays exit codes and resumes after EXIT. |
@@ -200,8 +202,21 @@ start of channel_close. Totals use the same endpoints as 26347.12.
 
 A second run using the stock VICE 1541-II ROM (`--1541ii`) gave
 20.553 seconds for MARC, 20.645 for MARC.COM and 2.012 for STATUS.
-These measurements used stock ROMs. JiffyDOS, DolphinDOS and physical
-drive timings remain unverified.
+These VICE measurements used stock ROMs.
+
+On a C64 Ultimate running firmware 1.1.0, the developer hand-timed
+one launch per program and KERNAL after the lookup optimization.
+
+| Program | Standard KERNAL | DolphinDOS |
+|---|---:|---:|
+| MARC | About 22 s | About 5 s |
+| STATUS.COM | About 3 s | Under 2 s |
+
+These approximate end-to-end times compare KERNALs on the same machine.
+They do not isolate lookup time or measure the change from an earlier
+build. JiffyDOS was unavailable. Retain the KERNAL loader for 2.3 and
+the manual's recommendation to use a speeder KERNAL. A custom fastloader
+is deferred.
 
 Savings depend on the directory size, number of matching names and
 drive state. On the separate ten-entry STATUS disk, lookup took
@@ -341,7 +356,12 @@ also contains the binary, map and assembly listing for inspection.
 | `dosgetapi()` | API version as a 16-bit word, currently $0100 |
 | `dosgetargc()` | Argument count including the program name |
 | `dosgetarg(index, buffer, capacity)` | Copy one argument. Supply 128 bytes for any index. |
-| `dosgetenv(name, buffer, capacity)` | Copy a stored environment value. Supply 33 bytes for any value. |
+| `dosgetenv(name, buffer, capacity)` | Copy a stored or system information variable. Supply 33 bytes for SET values or 136 for all results. |
+| `dosgetcountry(&country)` | Fill a DosCountry record. |
+| `dosgetdatetime(&dt)` | Read one DosDateTime snapshot. |
+| `dosgetprogram(buffer, capacity)` | Full logical executable path including .COM |
+| `dosresolvepath(path, buffer, capacity)` | Make an absolute logical path |
+| `dostruename(path, buffer, capacity)` | Expand an absolute or relative path through SUBST |
 | `dosgetdrive()` | Numeric logical drive, including a SUBST alias |
 | `dosgetcwd(buffer, capacity)` | Logical path from the root, up to 129 bytes including NUL |
 | `dosabortcheck()` | Nonzero after RUN/STOP |
@@ -414,7 +434,7 @@ The default minimum stack reservation is 256 bytes. Programs linked with
 malloc/free get a 256-byte heap by default. Others reserve no heap.
 Override these settings when necessary. The heap is rounded up to eight
 bytes and includes allocator overhead. Additional memory at launch extends
-the stack space only. The builder rejects a minimum over 8,167 bytes.
+the stack space only in the default configuration. The builder rejects a minimum over 8,167 bytes.
 
 ```text
 node sdk/oscar64/build.js sdk/chello.c --stack 512 --heap 128 --out build/custom
@@ -425,6 +445,25 @@ frames. The actual downward-growing stack starts at the runtime limit.
 Neither compiler analysis nor the loader guarantees that recursive calls
 fit the reserved stack. Budget for worst-case recursion and test with
 less free memory. The hardware return stack on page one is also finite.
+
+### Optional Oscar64 workspace
+
+The preceding stack layout is the default. Build with `--workspace` or
+`{workspace:true}` to cap the downward-growing stack at the declared
+minimum. The initial software stack pointer then equals $8000 plus the
+minimum minus two. The default stack budget remains 256 bytes.
+
+```text
+node sdk/oscar64/build.js sdk/envtest.c --workspace --stack 256
+```
+
+All builds can read `dosgetimagesize()` and `dosgetminimum()` from
+the header. `dosgetextrasize()` subtracts the minimum from the current
+allocation. Only workspace builds expose `dosgetworkspace()` and
+`dosgetworkspacesize()`. This uninitialized range starts at $8000 plus
+the minimum and ends immediately before GETMEM. Its size may be zero.
+Use it only while the application owns the allocation. A calling batch
+can reduce it. The heap and fixed frames remain below the stack.
 
 ### Full-screen C example
 
@@ -535,9 +574,14 @@ other flags and unspecified registers as volatile.
 | $13 | NEWLINE | — | End a line on standard output |
 | $14 | CONWRITE | X/Y = source | Print a zero-terminated PETSCII string directly on screen |
 | $15 | ISREDIRECTED | — | X = 0 for console, 1 for file, printer or NUL |
-| $20 | GETENV | X/Y = request | Copy a stored variable by name |
+| $20 | GETENV | X/Y = request | Copy a stored or system information variable |
+| $21 | GETCOUNTRY | X/Y = destination | Copy a 13-byte locale record |
+| $22 | GETDATETIME | X/Y = destination | Copy one 7-byte binary clock snapshot |
 | $23 | GETDRIVE | — | X = logical device number, Y = DOS drive-letter mode flag |
 | $24 | GETCWD | X/Y = request | Copy the current logical directory without a drive prefix |
+| $25 | GETPROGRAM | X/Y = request | Copy the logical executable path selected by the loader |
+| $26 | RESOLVEPATH | X/Y = request | Normalize a logical path |
+| $27 | TRUENAME | X/Y = request | Normalize and apply SUBST |
 | $40–$4C | File services | See [requests and results](#native-file-services) | Streams, metadata, diagnostics, reader positioning and directory search |
 
 ### Native file services
@@ -570,7 +614,9 @@ carry set on error. Test the result before using output parameters.
 
 #### Names, modes and ownership
 
-Supply a NUL-terminated literal PETSCII DOS path of up to 127 bytes.
+Supply a NUL-terminated literal PETSCII DOS path of up to 130 bytes.
+The absolute path may contain 126 bytes after the drive and root prefix.
+The shell command line retains its existing 127-byte limit.
 The shell resolves the logical drive, current directory, mount, partition
 and SUBST mapping. There is no command search, suffix insertion, wildcard
 expansion, environment substitution or CBM mode suffix. Special device
@@ -735,21 +781,74 @@ can close other data files. DOS closes the loader's file 2 before entry.
 |---|---|---|
 | 0 | 2 | Destination address, low byte first |
 | 2 | 1 | Writable capacity including NUL, 1–255 |
-| 3 | 0, 1 or 2 | GETCWD ends before this field. GETARG adds a byte index. GETENV adds a little-endian pointer to a NUL-terminated name. |
+| 3 | 0, 1 or 2 | GETCWD and GETPROGRAM end before this field. GETARG adds a byte index. GETENV, RESOLVEPATH and TRUENAME add a little-endian pointer to a NUL-terminated string. |
 
 On success X/Y returns the string length excluding NUL. The request,
 the entire declared destination and any name must fit below the exclusive
 limit in application memory. A failed query leaves the destination intact.
-GETENV may use the same buffer for name and value.
+GETENV, RESOLVEPATH and TRUENAME allow in-place conversion.
 
 GETARG uses the shell tokens. Argument zero is the invoked spelling,
 including any path and excluding RUN. Quotes are removed, empty quoted
-arguments survive and adjacent unquoted switches split. GETENV looks up
-case-insensitive SET names of 1–8 characters. Computed substitutions like
-%CD% are separate. GETCWD returns a leading backslash and the stored
+arguments survive and adjacent unquoted switches split. GETENV accepts
+case-insensitive names without percent signs. System information variables
+take precedence over stored SET names (1-8 characters). The shell and
+GETENV share the same resolver. A query never expands text in the result.
+
+| Name | Value |
+|---|---|
+| ERRORLEVEL | Status before dispatching this program. Shell expansion keeps its usual block timing. |
+| VER, BUILD | Version and build strings |
+| DRIVE, BOOTDRIVE | Current logical drive and startup drive in the selected drive naming mode, without a colon |
+| COUNTRY | Selected country code |
+| CWD | Same path as GETCWD |
+| CD | Display path with drive prefix, including partition labels when available |
+| DATE, TIME | Localized text, empty on an unavailable clock |
+
+GETCWD returns a leading backslash and the stored
 logical path relative to the SUBST root. The stored spelling can differ
 from the uppercase prompt. Partition components keep their
 canonical @number form to avoid disk access during a query.
+
+**Program and path queries.** Pass DOSPATHSIZE (131) bytes to cover a
+two-digit drive, colon, root backslash, 126 bytes of path and the NUL.
+Drive names follow MODE DRV. GETPROGRAM includes the drive and .COM
+suffix chosen by the loader. It preserves a SUBST drive. Pass that result
+to TRUENAME to obtain its backing location. For example, from a disk
+directory, a command typed as VIEWER may have GETARG(0) equal to VIEWER
+and GETPROGRAM equal to `0:\viewer.com` after cartridge fallback.
+
+RESOLVEPATH and TRUENAME accept drive-relative and rooted paths. A drive
+alone uses its remembered directory. Use a dot for the current directory.
+Parents stop at the logical root before TRUENAME expands SUBST. With
+`9:` mapped to `8:\games`, resolving `9:\..\next.dat` yields
+`9:\next.dat` logically and `8:\games\next.dat` on the backing drive.
+
+Both calls operate on strings and the current mappings. Neither probes
+devices, verifies existence, resolves a partition label to a number,
+or opens a file. Stored @number components remain usable. A final
+wildcard pattern is preserved for FIND. Empty input, malformed paths,
+reserved device names and paths exceeding the limits return $04. Invalid
+pointers and insufficient destination capacity return $01. File error
+details, working directories and open streams are unchanged.
+
+GETCOUNTRY writes seven bytes of NUL-padded country code followed by six
+bytes in COUNTRY.SYS order. The date order is 0 for MDY, 1 for DMY or 2
+for YMD. The next four bytes are the thousands separator (zero disables
+grouping), decimal mark, date separator and time separator. The last byte
+is 0 for 12-hour or 1 for 24-hour time.
+
+GETDATETIME returns the year as a little-endian word followed by month,
+day, hour (0-23), minute and second as single bytes. Use this for a
+consistent pair near midnight. Separate GETENV calls read independently.
+An unavailable clock returns $02. Both record services return $01 for
+out-of-range destinations and leave the destination unchanged on failure.
+
+Clock discovery can disturb IEC channels. While a native file is open or
+standard output is redirected, GETDATETIME and GETENV for DATE or TIME
+return $08 (DOSBUSY). CD also returns $08 if displaying a partition would
+require probing the device. CWD works without probing. Read the clock
+before opening files. These guards include redirection to NUL.
 
 ABORTCHECK removes a queued RUN/STOP, preserves other typeahead and
 latches cancellation for the command. The application decides when to
@@ -889,6 +988,8 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Phase 8B | Build 26349.2 passed all 81 unit and image suites and the VICE example disk run with 22 programs, including MARC with its default method. Explicit lh0 and lzs arguments await manual testing. [1581 path tests](tests/native-paths.js) on 26349.2 confirmed cartridge fallback from a subdirectory, running through SUBST, drive-only queries, parent clamping, DOS letters, spaces, wildcard output and redirection. [Path guard](tests/pathguard.c) checked invalid addresses and names, a 130-byte path, a short destination, in-place conversion and continued operation of a live reader and directory search. |
+| Phase 8A | Build 26348.0 passed 81 unit and image suites, the 1581 context tests and the example disk run with 21 programs. [ENVTEST](tests/native-info.js) used a 2,344-byte minimum and saw 5,823 bytes of workspace at the prompt, 5,738 inside CHECK.BAT and zero with a 6,079-byte stack. VICE verified the previous status, invalid record bounds, in-place GETENV, missing clock, redirected output and a live reader surviving a blocked clock query. A separate disposable VICE session substituted clock snapshots at 23:59:59 on 29 February 2024 (NL) and 00:00:00 on 1 March (US). Both binary and localized results matched. The developer subsequently confirmed all Phase 8A hardware checks, including the RTC and locale changes. |
 | Phase 6A–B | VICE covered cartridge and 1541 seeks, EOF, a 32-bit out-of-range offset, rewind with a live writer, wildcard ordering and independent readback. The 1581 SUBST test blocked a directory switch, preserved the reader and resumed the search. A cartridge test kept one writer open through 254 two-pass reads, checked the next open returned DOSBUSY and continued using the writer. The host simulator tested private names, metadata and retry after a scan failure. The developer confirmed FILETEST and IOTEST on physical 1541, cartridge and SoftIEC. |
 | Phase 5 | Build 26347.3 passed 79 unit and linked-image suites. VICE tested 513-byte binary transfers on the cartridge and 1541, independent readers, staged APPEND and abort, output alongside FILETEST, full and locked media, stale handles, invalid ranges, normal and EXIT cleanup, flushed output conflicts, suspended CALL protection through SUBST, exact zero-length cartridge metadata and SUBST aliases on a 1581. The simulator injected failed close, rename, rollback and backup cleanup. |
 | Phase 4C | VICE covered built-in precedence, exact-name shadows, COM before BAT, local BAT before cartridge COM, both cartridge fallback types, explicit paths, quotes, status propagation, batch replacement and redirection. The 1581 test used a drive letter and a SUBST alias. The disk tour and Nibbles both ran without their suffixes. |
@@ -984,7 +1085,7 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 
 | Range | Proposed additions |
 |---|---|
-| $20–$2F | SETENV, GETCONFIG, RESOLVEPATH, GETDATETIME, GETCOUNTRY |
+| $20–$2F | SETENV |
 | $30–$3F | Memory and resident program management |
 | $4D–$4F | Additional file operations |
 | $50–$5F | CHAIN and possibly EXEC |
@@ -994,6 +1095,51 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 Keep the KERNAL available for ordinary I/O. DOS services should add shell
 semantics such as logical drives, SUBST, current paths and cartridge access.
 Copy results to caller-owned buffers rather than exposing internal structures.
+
+### Phase 8 — Native services before TSRs
+
+Keep API 1.0 and the existing call numbers. The service table above
+describes the running implementation. The groups below are implementation
+and test milestones. Assign new call numbers as each group is built.
+
+**8A — Shell information and SDK workspace.** Implemented in build
+26348.0. See the [API table](#api-10) and [Oscar64 workspace](#optional-oscar64-workspace).
+GETENV uses the existing expansion bank gate in single-name mode. A null
+source selects that mode, with the length argument carrying the stream
+guard. The call leaves batch expansion masks intact. The linked shell
+has 58 resident bytes free, down from 77.
+
+**8B — Program and path identity.** Build 26349.2 adds three
+[string queries](#string-requests). The navigation and services banks
+compile the same [path parser](src/path-parse.h). The services bank
+skips device detection and partition lookup. GETPROGRAM reads the
+retained executable path in p1, while the other queries use p2 and io
+as temporary storage. The existing path gate accepts the full absolute
+form so file calls can consume the result. Resident RAM has 26 bytes
+free, with 4,578 bytes available in the services bank. The following
+groups are planned.
+
+**8C — Storage information.** GETDRIVEINFO describes the selected drive,
+backing device and current filesystem capabilities. GETDISKFREE reports
+available space where supported. Distinguish unknown space from a full
+disk. Test SUBST and media changes on the same drive. Applications must
+handle operation errors even after a successful capability check.
+
+**8D — File and directory operations.** Start with single-file FDELETE,
+same-directory FRENAME, MKDIR and empty-directory RMDIR. FCOPY uses two
+handles and staged publication. Test alias conflicts, protected files,
+full media and cleanup after failure. Follow with FSETATTR and FSETTIME
+on supporting filesystems. Keep creation through FOPEN with DOSCREATE.
+
+**8E — Persistent environment changes.** SETENV shares SET validation,
+including DIRCMD. Allow every stored variable, including shell defaults.
+An empty value removes the entry. Reject writes to system information
+variables in both interfaces. Validate before replacing an entry. Test
+that a calling batch file sees the change and a failed replacement
+preserves the prior value.
+
+Defer CHDIR and SETDRIVE. Leave out drive enumeration, FMOVE, formatting
+services, GETSYSTEMINFO and GETTICKS. Revisit these if a program needs them.
 
 ### Phase 6 and the MARC open budget
 
@@ -1154,13 +1300,13 @@ SoftIEC hardware checks, including same-volume MIX.
 ### Phase 7 MARC
 
 [MARC v1.0](apps/marc/README.md) is a standalone Oscar64 utility.
-Run `MARC A archive source [0|1]`, `MARC X archive [directory]`,
+Run `MARC A archive source [lh0|lzs]`, `MARC X archive [directory]`,
 `MARC L archive` or `MARC T archive`. A accepts one required filename or
 wildcard pattern. Creation is flat and excludes the active output via
 the native search filter. Missing extensions default to .LHA.
 The header and status lines use DOS output so they can be redirected.
-The console wraps automatically after the 40th dash. A redirected
-stream receives an explicit newline there.
+The optional method is case-insensitive. Use `lh0` for stored data or
+`lzs` (default) to try compression. Numeric options are no longer accepted.
 
 **Format.** The SEQ archive consists of level 0 LHA members followed by
 a zero byte. Multi-byte quantities are little-endian. For an ASCII name
@@ -1244,7 +1390,7 @@ The 257-byte PRG and three-byte USR were stored. Lhasa 0.6.0 extracted
 all 2,430 bytes exactly from the mixed archive. Windows tar extracted
 the stored archive byte for byte and 7-Zip 19.00 tested it successfully.
 Both Windows tar and that 7-Zip version rejected LZS decompression.
-Use option 0 for those readers. [Negative tests](tests/marc-errors.js)
+Use option `lh0` for those readers. [Negative tests](tests/marc-errors.js)
 covered CRC rollback, an existing destination, untagged SEQ fallback,
 invalid paths, unsupported LH5, truncated data, a missing source and an
 empty wildcard followed by a successful retry.

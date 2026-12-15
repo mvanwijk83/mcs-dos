@@ -6,7 +6,7 @@ The executable requires API 1.0 and 8,048 free bytes at $8000.
 Run it directly at the prompt if a batch file leaves too little room.
 
 ```text
-MARC A archive source [0|1]
+MARC A archive source [lh0|lzs]
 MARC X archive [destination]
 MARC L archive
 MARC T archive
@@ -23,7 +23,7 @@ For example, with MARC on drive 8 and a writable cartridge filesystem,
 8:MARC L 0:TOOLS
 8:MARC T 0:TOOLS
 8:MARC X 0:TOOLS 11:\USB1\RESTORE
-8:MARC A 0:TEXT.LZH 8:README.TXT 0
+8:MARC A 0:TEXT.LZH 8:README.TXT lh0
 ```
 
 Use existing directories with fresh output names. DOSCREATE protects
@@ -33,8 +33,8 @@ a SEQ file. Directories are skipped. All members use bare filenames.
 The native API's [live directory restrictions](../../NATIVE.md#phase-6-and-the-marc-open-budget)
 apply to both archive and data paths.
 
-Option 1 (default) tries LArc LZS with a 2 KiB window, storing a member
-uncompressed if that saves at least as much space. Use 0 for readers
+Option `lzs` (default) tries LArc LZS with a 2 KiB window, storing a member
+uncompressed if that saves at least as much space. Use `lh0` for readers
 without LZS support. Creation shows the percentage saved. Listing shows
 the percentage retained for stored or reduced members. Sizes count
 payload bytes, excluding archive headers. Numbers expand past six digits.

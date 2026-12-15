@@ -29,8 +29,48 @@ static unsigned char copy_result(unsigned int dst, unsigned int capacity, const 
     return 0;
 }
 
+static unsigned char streams_active(void)
+{
+    return redirected || FS->slot[0].id || FS->slot[1].id;
+}
+
+#include "path-parse.h"
+
+/* Keep this call separate. Oscar64 otherwise merges GETPROGRAM with
+ * the five-byte input queries and reads a nonexistent source pointer. */
+static __noinline Byte full_name(Word address, Byte dev, const char *dir, const char *leaf)
+{
+    Byte *request = (Byte *)address;
+    if (!owned(address, 3)) return INVALID;
+    strcpy(io, drivename(dev));
+    strcat(io, ":\\");
+    strcat(io, dir);
+    if (*dir && *leaf) strcat(io, "\\");
+    strcat(io, leaf);
+    return copy_result(*(Word *)request, request[2], io);
+}
+
+/* Parse without bus access. Only TRUENAME applies the current mapping.
+ * p1 remains the loader's selection throughout execution. */
+static __noinline Byte resolve_path(Byte service, Word address)
+{
+    const char *text;
+    Byte quiet = optionalheader, ok;
+    if (!owned(address, 5)) return INVALID;
+    text = *(const char **)(address + 3);
+    if (!terminated((Word)text)) return INVALID;
+    if (!*text || strlen(text) >= ABS_PATH_SIZE || strpbrk(text, "=,\r")) return BADPATH;
+    optionalheader = 1;
+    filename(text, io);
+    ok = parse_path(io, &p2, 0) && !reserved_device(p2.name);
+    if (ok && service == 0x27) ok = subst_resolve(&p2);
+    optionalheader = quiet;
+    if (!ok) return BADPATH;
+    return full_name(address, p2.dev, p2.dir, p2.name);
+}
+
 /* X/Y points at { destination word, capacity byte, optional selector }.
- * GETARG adds a byte index, GETENV a pointer to a terminated name. */
+ * GETARG adds a byte index. Named queries add a pointer to a string. */
 static unsigned char query(unsigned char service, unsigned int address)
 {
     unsigned char *request = (unsigned char *)address;
@@ -47,10 +87,11 @@ static unsigned char query(unsigned char service, unsigned int address)
     } else if (service == 0x20) {
         name = *(unsigned int *)(request + 3);
         if (!terminated(name)) return 1;
-        if (!*(char *)name || strlen((char *)name) > 8 || strchr((char *)name, '=')) return 2;
+        if (!*(char *)name || strlen((char *)name) > 10 || strchr((char *)name, '=')) return 2;
         uppername((char *)name, io);
-        value = envget(io);
-        if (!value) return 2;
+        index = native_variable(streams_active());
+        if (index) return index;
+        value = io;
     } else {
         /* Use the logical suffix and canonical @partition form. Resolving
          * display labels here would perform disk I/O during an API call. */
@@ -169,7 +210,7 @@ static Byte search(Byte op, Word addr)
         if (!owned(addr,4)) return INVALID;
         pattern = *(Word *)addr;
         addr = *(Word *)(addr+2);
-        if (!terminated(pattern) || strlen((char *)pattern) >= LINE ||
+        if (!terminated(pattern) || strlen((char *)pattern) >= ABS_PATH_SIZE ||
             strpbrk((char *)pattern,"=,\r")) return INVALID;
         if (!path((char *)pattern,&p2)) return BADPATH;
         if (!p2.name[0] || !owned(addr,sizeof(SearchResult))) return INVALID;
@@ -208,6 +249,13 @@ static __noinline void native_dispatch(void)
     case 0x24: /* GETCWD */
         NATIVE_A = query(service, address);
         break;
+    case 0x25: /* GETPROGRAM */
+        NATIVE_A = full_name(address, p1.logical, pathdir(&p1), p1.name);
+        break;
+    case 0x26: /* RESOLVEPATH */
+    case 0x27: /* TRUENAME */
+        NATIVE_A = resolve_path(service, address);
+        break;
     case 6: /* GETMEM */
         NATIVE_XY = NATIVE_LIMIT;
         break;
@@ -240,6 +288,23 @@ static __noinline void native_dispatch(void)
         break;
     case 0x15: /* ISREDIRECTED */
         NATIVE_X = redirected;
+        break;
+    case 0x21: /* GETCOUNTRY */
+        if (!owned(address, 13)) NATIVE_A = INVALID;
+        else {
+            memset((void *)address, 0, 7);
+            strcpy((char *)address, locale_code);
+            memcpy((void *)(address + 7), &locale, 6);
+        }
+        break;
+    case 0x22: /* GETDATETIME */
+        if (!owned(address, sizeof(DateTime))) NATIVE_A = INVALID;
+        else if (streams_active()) NATIVE_A = BUSY;
+        else {
+            DateTime dt;
+            if (!clock_snapshot(&dt)) NATIVE_A = 2;
+            else memcpy((void *)address, &dt, sizeof(dt));
+        }
         break;
     case 0x23: /* GETDRIVE */
         NATIVE_X = drive;

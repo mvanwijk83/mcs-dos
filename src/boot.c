@@ -17,7 +17,7 @@ __noinline unsigned char bank_victype(void);
 __noinline unsigned char bank_vicalias(unsigned char first, unsigned char second);
 __noinline unsigned char bank_kawari(void);
 
-static unsigned char startupdevice;
+unsigned char startupdevice;
 
 /* -psci encodes uppercase literals with bit 7 set. ROM banners use $41-$5A.
  * Only compare the short supplied prefix; never search the ROM.
@@ -615,7 +615,8 @@ __noinline void bank_setcmd(const char *s)
     name[n] = 0;
     uppername(name, name);
     if (!strcmp(name, "CD") || !strcmp(name, "DRIVE") || !strcmp(name, "VER") ||
-        !strcmp(name, "DATE") || !strcmp(name, "TIME")) {
+        !strcmp(name, "DATE") || !strcmp(name, "TIME") || !strcmp(name, "COUNTRY") ||
+        !strcmp(name, "BUILD") || !strcmp(name, "CWD")) {
         error(SYSOUT_ENV_INVALID_NAME);
         return;
     }

@@ -8,10 +8,14 @@ fs.writeFileSync('build/test-softiec-storage.c', `
 #include <stdlib.h>
 #include <stdio.h>
 #define MEMORY_TEMP 3
-typedef struct MemoryBlock {unsigned char marker;} MemoryBlock;
+#define MEMORY_NATIVE 2
+typedef struct MemoryBlock {unsigned char kind;} MemoryBlock;
+static MemoryBlock *memory_blocks;
+static unsigned char cachevalid;
 struct DirectoryEntry {unsigned int size;char name[17];};
 ${scratch}
 static HostStorageScratch arena;
+static unsigned char files[sizeof(arena)+1];
 static MemoryBlock block;
 static unsigned char allocated,released,oom;
 static MemoryBlock *memory_alloc(unsigned int size,const char *name,unsigned char kind){
@@ -103,6 +107,8 @@ int main(void){
     reset();missing=1;strcpy(cwd,"/");parts=2;entries[1].id=2;strcpy(entries[1].name,names[0]);
     entries[1].path[0]=47;strcpy(entries[1].path+1,names[0]);strcat(entries[1].path,"/");
     if(!host_storage(11)||parts!=4||adds!=2||entries[1].id!=2||allocated)return 14;
+    reset();oom=cachevalid=1;block.kind=MEMORY_NATIVE;memory_blocks=&block;
+    if(!host_storage(11)||cachevalid||released||allocated||adds!=3||strcmp(cwd,original))return 15;
     return 0;
 }
 `);

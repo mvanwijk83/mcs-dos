@@ -13,11 +13,11 @@ static Byte valid(Word p, Word n)
     return p >= WORKSPACE_START && p < NATIVE_LIMIT && n <= NATIVE_LIMIT-p;
 }
 
-static void describe(void)
+static const char *description(Byte code)
 {
     const char *s;
-    switch (FS->diagnostic[0]) {
-    case OK: return;
+    switch (code) {
+    case OK: return "";
     case ENDSEARCH: s = "No more files"; break;
     case RANGE: s = "Seek past end of file"; break;
     case INVALID: s = "Invalid file request"; break;
@@ -35,8 +35,7 @@ static void describe(void)
     case WRITEERR: s = SYSOUT_WRITE_FAULT_ERR; break;
     default: s = "Cannot publish file";
     }
-    consoleout(s);
-    consoleline();
+    return s;
 }
 
 /* Keep the first device failure across CLOSE, rollback and scratch. */
@@ -273,7 +272,7 @@ static Byte close_file(Stream *s, Byte commit)
 
 /* A streamed host directory can expose two entries under one alias.
  * Finish enumeration before accepting a match or approving a creation. */
-static int lookup(Path *p)
+static int lookup(Path *p, Byte stat)
 {
     HostCursor cursor;
     struct DirectoryEntry entry;
@@ -281,13 +280,16 @@ static int lookup(Path *p)
     int index = -1;
     FS->softiec = FS->remainder = 0;
     if (!host_device(p->dev)) return findfile(p);
-    if (!host_open(p,&cursor,6,1)) return -2;
+    /* Request the dated listing only for partitioned SoftIEC FSTAT.
+     * SD2IEC needs its ordinary hidden-file listing for exact lookup. */
+    if (!host_open(p,&cursor,6,stat && drivemodel(p->dev,0)==DRIVE_SOFTIEC_PART ? 3 : 1)) return -2;
     while (!(r = host_next(&cursor,&entry))) {
         if (stricmp(entry.name,p->name)) continue;
         if (index >= 0) { channel_close(6); return -3; }
         index = 0;
         strcpy(directory_entries[0].name,entry.name);
         directory_entries[0].blocks = entry.size;
+        if (stat) memcpy(directory_entries+1,&entry.modified,7);
         directory_entries[0].type = entry.type;
         directory_locks[0] = entry.access == CBM_A_RO ? 1 : 0;
         if (!cursor.partitions && entry.type != CBM_T_DIR &&
@@ -312,19 +314,27 @@ static Byte metadata(Word dst, int i)
     out[1] = DIR_ACCESS(i) == CBM_A_RO;
     if (out[0] == CBM_T_DIR || out[0] == CBM_T_CBM) out[1] |= 8;
     *(Word *)(out+2) = directory_entries[i].blocks;
+    if (FS->softiec && ((DateTime *)(directory_entries+1))->year) {
+        memcpy(out+8,directory_entries+1,7);
+        out[1] |= 4;
+    }
     if (FS->remainder >= 2 && (directory_entries[i].blocks || FS->remainder == 2)) {
         unsigned long bytes = (unsigned long)directory_entries[i].blocks * 254;
         if (FS->remainder > 2) bytes -= 256 - FS->remainder;
         *(unsigned long *)(out+4) = bytes;
         out[1] |= 2;
     }
-    else if (FS->softiec && !(out[1] & 8)) {
+    if (FS->softiec && !(out[1] & 8) && (out[1] & 6) != 6) {
         /* host_next closed the stream and invalidated the directory cache.
          * Entry 0 holds our match. The idle tail is disjoint from the live
          * gateway, handle table, output buffer and application allocation. */
         if (softiec_metadata(&p2,p2.name,(char *)(directory_entries+1)) & 2) {
-            *(unsigned long *)(out+4) = softiec_file_size;
-            out[1] |= 2;
+            if (!(out[1] & 2)) {
+                *(unsigned long *)(out+4) = softiec_file_size;
+                out[1] |= 2;
+            }
+            if (!(out[1] & 4) && fat_datetime((Byte *)(directory_entries+1)+512,(DateTime *)(out+8)))
+                out[1] |= 4;
         }
     }
     if (!p2.dev) {
@@ -378,7 +388,7 @@ static __forceinline Byte open_file(Byte *request, Byte op)
     if (!stat) {
         for (i=0; i<2; ++i)
             if (!FS->slot[i].id) { s = FS->slot+i; break; }
-        if (!s || FS->next == 255) return BUSY;
+        if (!s || (op==0x40 && FS->next == 255)) return BUSY;
         s->channel = i+3;
         for (i=0; i<PEEK(0x98); ++i)
             if (PEEK(0x259+i) == s->channel) return BUSY;
@@ -388,7 +398,7 @@ static __forceinline Byte open_file(Byte *request, Byte op)
     if (!statuschannel(p2.dev)) return NODEVICE;
     if (mode && !mount_guard(&p2)) return DENIED;
     cachevalid = 0;
-    index = lookup(&p2);
+    index = lookup(&p2,stat);
     if (index == -2) return BADPATH;
     if (index == -3) return DENIED;
     if (stat) return metadata(dst,index);
@@ -423,7 +433,8 @@ static __forceinline Byte open_file(Byte *request, Byte op)
             return err;
         }
     }
-    NATIVE_XY = s->id = ++FS->next;
+    /* FCOPY owns both slots exclusively and never exposes their IDs. */
+    NATIVE_XY = s->id = op==0x40 ? ++FS->next : s->channel;
     return OK;
 }
 
@@ -540,7 +551,7 @@ static Byte begin(void)
         return DENIED;
     }
     cachevalid = 0;
-    index = lookup(&outputpath);
+    index = lookup(&outputpath,0);
     if (index == -3) { error(SYSOUT_INVALID_DEST); return DENIED; }
     if (index == -2) return BADPATH;
     if (index >= 0 && directory_entries[index].type != CBM_T_SEQ) {
@@ -585,6 +596,8 @@ static void finish(void)
 {
     Byte i, status = errorlevel, failed = 0, file = outputkind == OUTPUT_FILE;
     Stream *s;
+    if (FS->paging==1) channel_close(6);
+    FS->paging=0;
     for (i=0; i<2; ++i) {
         s = FS->slot+i;
         if (s->id) {
@@ -614,7 +627,7 @@ static __noinline Byte files_dispatch(Byte op)
         if (!statuschannel(p2.dev)) return NODEVICE;
         if (!mount_guard(&p2)) return DENIED;
         cachevalid = 0;
-        NATIVE_XY = lookup(&p2);
+        NATIVE_XY = lookup(&p2,0);
         return OK;
     }
     if (op == COPY_FINISH) {
@@ -630,7 +643,24 @@ static __noinline Byte files_dispatch(Byte op)
         memcpy((void *)addr,FS->diagnostic,5);
         return OK;
     }
-    if (op == 0x47) { describe(); return OK; }
+    if (op == 0x47) {
+        if (FS->diagnostic[0]) {
+            consoleout(description(FS->diagnostic[0]));
+            consoleline();
+        }
+        return OK;
+    }
+    if (op == 0x55) {
+        Byte *req = (Byte *)addr;
+        const char *s;
+        Word dst;
+        if (!valid(addr,4) || req[3]>RANGE) return INVALID;
+        dst = *(Word *)addr;
+        s = description(req[3]);
+        if (!valid(dst,req[2]) || strlen(s)>=req[2]) return INVALID;
+        strcpy((char *)dst,s);
+        return OK;
+    }
     optionalheader = 1;
     memset(FS->diagnostic,0,5);
     err = perform(op,addr);

@@ -833,7 +833,7 @@ __noinline void bank_renamecmd(void)
     if (!location_file(p1.dev, p1.dir))
         return;
     if (directory && drivemodel(p1.dev, 0) == DRIVE_SOFTIEC) {
-        softiec_rename();
+        softiec_rename(&p1, workspace);
         return;
     }
     snprintf(diskcmd, sizeof(diskcmd), "r0:%s=%s", p2.name, p1.name);

@@ -65,6 +65,8 @@ static unsigned char softiec_file(const Path *p, const char *name, unsigned char
             length >= 12 && !(io[11] & 16)) {
             softiec_file_size = (unsigned long)io[0] | ((unsigned long)io[1] << 8) |
                 ((unsigned long)io[2] << 16) | ((unsigned long)io[3] << 24);
+            /* Preserve the FAT date and time across path restoration for FSTAT. */
+            memcpy(work + 512, io, 8);
             component[0] = '.'; memcpy(component + 1, io + 8, 3); component[4] = 0;
             softiec_file_kind = imagekind(component);
             ok = 3;
@@ -287,12 +289,12 @@ finished:
 
 /* Track whether the DOS target was originally inside the directory being
  * renamed. Such a saved path must follow the rename before restoration. */
-static unsigned int softiec_prefix(unsigned int offset, const char *name)
+static unsigned int softiec_prefix(const char *work, unsigned int offset, const char *name)
 {
     unsigned int n = strlen(name);
-    if (!offset || strnicmp(workspace + offset, name, n) ||
-        (workspace[offset + n] && workspace[offset + n] != '/')) return 0;
-    return offset + n + (workspace[offset + n] == '/');
+    if (!offset || strnicmp(work + offset, name, n) ||
+        (work[offset + n] && work[offset + n] != '/')) return 0;
+    return offset + n + (work[offset + n] == '/');
 }
 
 /* Original firmware FAT spelling for a new CBM name: lowercase ASCII and
@@ -468,56 +470,60 @@ finish:
     return ok;
 }
 
-/* Reuse the idle editor workspace: saved DOS path, resolved source, error.
+/* Caller provides scratch: saved DOS path, resolved source, error.
  * Shell paths and the Software IEC drive's own location are never changed. */
-__noinline void bank_softiec_rename(void)
+__noinline unsigned char bank_softiec_rename(const Path *source, char *work)
 {
     unsigned int length, offset = 0, oldlength = 0, newlength = 0;
     unsigned char more, ok = 0, saved = 0, changed = 0, n;
-    const char *q = p1.dir;
+    const char *q = source->dir;
     char component[17];
     if (!ultimatebase || PEEK(ultimatebase + 1) != 0xc9 || (PEEK(ultimatebase) & 0xfd)) {
         error(SYSOUT_ULTIMATE_DOS_FAILED);
-        return;
+        return 0;
     }
-    if (!softiec_dos(0x12, 0, 0, (unsigned char *)workspace, 508, &length, &more)) goto finish;
-    workspace[length] = 0;
-    if (!length || workspace[0] != '/') {
+    if (!softiec_dos(0x12, 0, 0, (unsigned char *)work, 508, &length, &more)) goto finish;
+    work[length] = 0;
+    if (!length || work[0] != '/') {
         strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED); goto finish;
     }
     saved = 1;
-    if (workspace[0] == '/') offset = 1;
+    if (work[0] == '/') offset = 1;
     changed = 1;
     if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more)) goto finish;
     while (*q) {
         n = 0;
         while (*q && (unsigned char)*q != 0x5c && n < 16) component[n++] = *q++;
         component[n] = 0;
-        if (!softiec_resolve(component)) goto finish;
-        offset = softiec_prefix(offset, workspace + 512);
-        if (!softiec_dos(0x11, workspace + 512, 0, io, sizeof(io), &length, &more)) goto finish;
+        if (!softiec_resolve_at(component, work)) goto finish;
+        offset = softiec_prefix(work, offset, work + 512);
+        if (!softiec_dos(0x11, work + 512, 0, io, sizeof(io), &length, &more)) goto finish;
         if (*q) ++q;
     }
-    if (!softiec_resolve(p1.name)) goto finish;
-    softiec_native(p2.name, workspace + 768);
-    if (softiec_prefix(offset, workspace + 512)) {
-        oldlength = strlen(workspace + 512);
-        newlength = strlen(workspace + 768);
-        if (strlen(workspace) - oldlength + newlength > 508) {
+    if (!softiec_resolve_at(source->name, work)) goto finish;
+    softiec_native(p2.name, work + 768);
+    if (softiec_prefix(work, offset, work + 512)) {
+        oldlength = strlen(work + 512);
+        newlength = strlen(work + 768);
+        if (strlen(work) - oldlength + newlength > 508) {
             strcpy(statusbuf, SYSOUT_PATH_TOO_LONG); goto finish;
         }
     } else offset = 0;
-    ok = softiec_dos(0x0a, workspace + 512, workspace + 768, io, sizeof(io), &length, &more);
+    ok = softiec_dos(0x0a, work + 512, work + 768, io, sizeof(io), &length, &more);
     if (ok && offset) {
-        memmove(workspace + offset + newlength, workspace + offset + oldlength,
-                strlen(workspace + offset + oldlength) + 1);
-        memcpy(workspace + offset, workspace + 768, newlength);
+        memmove(work + offset + newlength, work + offset + oldlength,
+                strlen(work + offset + oldlength) + 1);
+        memcpy(work + offset, work + 768, newlength);
     }
 finish:
     /* Preserve the operation's status while restoring the DOS target's path. */
-    strcpy(workspace + 832, statusbuf);
-    if (saved && changed && !softiec_dos(0x11, workspace, 0, io, sizeof(io), &length, &more))
+    strcpy(work + 832, statusbuf);
+    if (saved && changed && !softiec_dos(0x11, work, 0, io, sizeof(io), &length, &more))
+    {
         error(SYSOUT_ULTIMATE_DOS_RESTORE_FAILED);
-    if (!ok && !aborted) error(workspace + 832);
+        if (ok) return 0;
+    }
+    if (!ok && !aborted) error(work + 832);
+    return ok;
 }
 #pragma optimize(pop)

@@ -34,8 +34,16 @@ int main(void)
             doswrite("\n");
             return 0;
         }
+        if (count == 4 && option == 'S') {
+            unsigned char r;
+            if (dosgetarg(2, text, 9) || dosgetarg(3, text+9, 33)) r = DOSINVALID;
+            else r = dossetenv(text, text+9);
+            if (r) doswrite(r == DOSFULL ? "Environment full\n" : "Invalid name or value\n");
+            else doswrite(text[9] ? "Variable set\n" : "Variable removed\n");
+            return r;
+        }
         if (option != 'V') {
-            doswrite("SYSSTAT.COM [/V ... | /E name]\n");
+            doswrite("SYSSTAT /V ... | /E name | /S name value\n");
             return 1;
         }
     }

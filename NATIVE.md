@@ -1,6 +1,6 @@
 # Native programs in MCS-DOS 2.3
 
-**Development reference · Phase 8D · executable format 1 · API 1.0**
+**Development reference · Phase 9B · executable format 1 · API 1.0**
 
 This is the working specification for the 2.3 branch. Update the examples,
 service table, limitations and verification notes together when behaviour
@@ -39,6 +39,7 @@ HASH STATUS.COM
 FILETEST FRESH.BIN
 HASH FRESH.BIN
 DEMO
+FILEMAN
 NIBBLES
 ```
 
@@ -54,8 +55,9 @@ NIBBLES
 | [CHELLO.COM](sdk/chello.c) | Prints a greeting from C and returns 23 from main. |
 | [CRC16.COM](sdk/crc16.c) | Computes CRC-16/CCITT-FALSE over the PETSCII tail. Try `CRC16.COM 123456789` for `CRC16=29B1`. |
 | [CTEST.COM](sdk/ctest.c) | Exercises the C runtime. Returns zero on success, or 73 via nested EXIT with the lowercase argument `exit`. |
-| [SYSSTAT.COM](sdk/sysstat.c) | Shows versions, logical drive, current directory and total allocation. /V lists arguments. /E name reads a stored or system information variable. |
+| [SYSSTAT.COM](sdk/sysstat.c) | Shows versions, logical drive, current directory and total allocation. /V lists arguments. `/E name` reads a stored or system information variable. `/S name value` updates a stored variable. Use `""` to remove it. |
 | [OPTEST.COM](sdk/optest.c) | Exercises [single-file and directory changes](#file-and-directory-changes). Use disposable files. |
+| [DIRPAGE.COM](sdk/dirpage.c) | `DIRPAGE [directory [offset]]` prints up to 19 entries in filesystem order. `DIRPAGE /D [upper]` lists drive numbers. |
 | [DRIVEINFO.COM](sdk/driveinfo.c) | Reports one logical drive, its backing device, filesystem, capabilities and available space. Try `DRIVEINFO`, `DRIVEINFO 0` or `DRIVEINFO 11`. |
 | [PATHINFO.COM](sdk/pathinfo.c) | Shows the launched program, working directory and logical and backing paths for an optional argument (default dot). |
 | [ENVTEST.COM](sdk/envtest.c) | Displays system information, country, clock and workspace. Supply a nonempty file such as STATUS.COM to test stream protection. |
@@ -67,6 +69,7 @@ NIBBLES
 | [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
 | [IOTEST.COM](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
 | [XDIR.COM](sdk/xdir.c) | Cross-directory transfers and two-pass processing with the public API. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
+| [FILEMAN.COM](apps/fileman/README.md) | Two-pane browser. Cursor keys navigate, F1 chooses a drive, RETURN enters a directory, SPACE selects and RUN/STOP exits. |
 | [MARC.COM](apps/marc/README.md) | Create, extract, list and test flat LHA archives. See [Phase 7](#phase-7-marc). |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
@@ -358,6 +361,7 @@ also contains the binary, map and assembly listing for inspection.
 | `dosgetapi()` | API version as a 16-bit word, currently $0100 |
 | `dosgetargc()` | Argument count including the program name |
 | `dosgetarg(index, buffer, capacity)` | Copy one argument. Supply 128 bytes for any index. |
+| `dossetenv(name, value)` | Update the parent shell's environment. Supply an empty string to remove a name. |
 | `dosgetenv(name, buffer, capacity)` | Copy a stored or system information variable. Supply 33 bytes for SET values or 136 for all results. |
 | `dosgetcountry(&country)` | Fill a DosCountry record. |
 | `dosgetdatetime(&dt)` | Read one DosDateTime snapshot. |
@@ -374,6 +378,7 @@ also contains the binary, map and assembly listing for inspection.
 | `doswritebuf(const char *text, unsigned int count)` | Output exactly count bytes as text. Returns status. |
 | `dosconwrite(const char *text)` | Write a terminated string directly to the console. Returns status. |
 | `dosisredirected()` | 0 for console, 1 for any other destination. |
+| `doscls()` | Clear the console and home the shell cursor. Returns status. |
 | `dosexit(unsigned char status)` | Ends the application even from a nested function. |
 
 The three string queries return zero on success or an error code. Pass
@@ -576,6 +581,7 @@ other flags and unspecified registers as volatile.
 | $13 | NEWLINE | — | End a line on standard output |
 | $14 | CONWRITE | X/Y = source | Print a zero-terminated PETSCII string directly on screen |
 | $15 | ISREDIRECTED | — | X = 0 for console, 1 for file, printer or NUL |
+| $16 | CLS | — | Clear the console and set the shell cursor to (0,0). Leaves redirected output alone. |
 | $20 | GETENV | X/Y = request | Copy a stored or system information variable |
 | $21 | GETCOUNTRY | X/Y = destination | Copy a 13-byte locale record |
 | $22 | GETDATETIME | X/Y = destination | Copy one 7-byte binary clock snapshot |
@@ -586,9 +592,20 @@ other flags and unspecified registers as volatile.
 | $27 | TRUENAME | X/Y = request | Normalize and apply SUBST |
 | $28 | GETDRIVEINFO | X/Y = request | Copy a five-byte [drive record](#storage-queries) |
 | $29 | GETDISKFREE | X/Y = request | Copy a seven-byte [free-space record](#storage-queries) |
-| $40–$53 | File services | See [requests and results](#native-file-services) | Streams, metadata, diagnostics, reader positioning, directory search and changes |
+| $2A | SETENV | X/Y = request | [Set or remove a stored variable](#setting-environment-variables) |
+| $2B | GETDRIVES | X/Y = request | Copy a four-byte availability bitmap |
+| $40–$55 | File services | See [requests and results](#native-file-services) | Streams, metadata, diagnostics, reader positioning, directory search and changes |
 
 ### Storage queries
+
+`dosgetdrives(upper, &mask)` takes an unsigned long output. X/Y points
+to the upper bound byte followed by the destination pointer. Zero selects
+15. Other valid bounds are 8 through 30 inclusive. Bit 0 represents the
+cartridge. Bits 8 through 30 include IEC listeners up to the bound and
+all known logical SUBST mappings, including aliases above it. Other bits
+are clear. This is a presence check. It does not open a disk, validate an
+alias target or establish media readiness. An active stream or redirection
+returns DOSBUSY. Invalid bounds and buffers return DOSINVALID.
 
 Call `dosgetdriveinfo(drive, &info)` and `dosgetdiskfree(drive, &space)`
 with a logical drive number (0 for cartridge, 8 through 30 for IEC).
@@ -684,6 +701,8 @@ needs no buffer. No file function prompts for confirmation.
 | $51 | `dosfcopy(source, destination, mode)` | X/Y → source pointer at 0, destination pointer at 2, mode byte at 4 |
 | $52 | `dosfsetattr(path, readonly)` | X/Y → path pointer at 0, lock byte at 2 |
 | $53 | `dosfsettime(path, &time)` | X/Y → path pointer at 0, seven inline date/time bytes at 2 |
+| $54 | `dosreaddir(path, offset, entries, capacity, flags, &count)` | X/Y → directory pointer at 0, offset word at 2, result pointer at 4, capacity byte at 6, flags byte at 7. Returns count in X. |
+| $55 | `dosgeterrortext(code, buffer, capacity)` | X/Y → output pointer at 0, capacity at 2, file error code at 3. |
 
 The SDKs are [Oscar64](sdk/oscar64/mcsdos.h) and [ca65](sdk/mcsdos.inc).
 C functions return the error code. Assembly returns the code in A with
@@ -704,7 +723,12 @@ and device details where available.
 * FDELETE removes one existing unlocked file. FRENAME takes either a
   bare new leaf in the same directory or a full path resolving to the
   same physical directory. An existing destination returns DOSEXISTS.
-  No overwrite prompt or implicit move is available.
+  No overwrite prompt or implicit move is available. FRENAME also accepts
+  directories, including nonempty ones. The directory cannot contain a
+  remembered working path, an alias target, a running program, live batch,
+  redirected file or mounted source. Legacy SoftIEC uses the DOS target.
+  Native directory renames update the child header after the parent entry.
+  These are separate operations. Check the directory after a device error.
 * MKDIR takes zero sectors for a native or host directory. On 1581
   filesystems supply 120 through 3200 sectors in multiples of 40. DOS
   uses the same allocation and selection checks as MD without prompting.
@@ -712,8 +736,9 @@ and device details where available.
   directories and their ancestors, including SUBST targets. The cartridge
   and ordinary 1541 filesystems do not support directory creation.
 * FCOPY takes DOSCREATE or DOSREPLACE. It opens a reader and a staged
-  writer using the ordinary FOPEN rules. The two opens consume two
-  handle numbers on success. A replacement must match the source type.
+  writer using the ordinary FOPEN rules. Their IDs are private to the
+  synchronous copy. FCOPY consumes no public handles and remains available
+  after the last public ID is issued. A replacement must match the source type.
   DOS transfers binary data in 120-byte chunks and commits only after
   successful transfer. A copy receives the destination's normal creation
   metadata. Locks and source dates are not copied.
@@ -774,7 +799,7 @@ can have independent positions, including on the same file except on
 the 1581, where a second open of that file returns DOSBUSY. Only one
 application writer may be open. It excludes other opens on that file.
 Handles expire at close or abort. This implementation issues at most
-255 successful opens per invocation to avoid recycling stale byte values.
+255 successful public opens per invocation to avoid recycling stale byte values.
 No call waits for a lock. Switching directories on a device with an open
 stream requires unmounted SoftIEC storage on the same resolved volume.
 Other switches, a second cartridge writer or unavailable channels can
@@ -808,6 +833,54 @@ a fresh scan on streamed hosts. Large host searches can therefore be slow.
 This is a live view. A new name after the cursor may appear. Active writer
 and redirected output targets, stages and backups are omitted.
 
+#### Directory pages
+
+READDIR takes a directory path such as `.`, `8:\` or `11:\USB1`.
+Wildcards are invalid. Supply 1–255 slots of 21 bytes each and flags of zero
+or `DOSPAGEKEEP` (1). The complete buffer must fit in the application allocation. The offset is
+a zero-based unsigned 16-bit position among visible entries. A successful
+call yields zero to capacity records, using the DosFind layout. A short
+page indicates end of directory. An exact multiple can require one more
+call returning zero. Ignore the buffer and count on failure.
+
+Entries retain filesystem order, including repeated names and zero-block
+DEL records (type DOSDEL, 0). The ordinary DOS directory parser still
+trims padding. This is a listing, not a byte-for-byte raw disk reader.
+No synthetic parent, sorting, wildcard filtering or image detection is
+applied. Private stage, target and backup names are hidden as with FIND.
+A listing alone does not grant permission to open or change a file.
+
+READDIR leaves any FIND cursor intact. With flags zero it reuses the ordinary cache or
+streams from the start through the requested window, closing the channel
+before returning. Each page is a live view. Restart after mutations.
+The ordinary cached directory limit still applies. On partitioned SoftIEC,
+volume discovery borrows invalidated directory cache space because the
+native application holds the user arena.
+
+Build 26350.3 adds the optional DOSPAGEKEEP flag for consecutive host
+pages. DOS can retain logical file 6 and the last 256 visible records in
+the invalidated directory cache. The application must leave the channel
+and IEC state alone between these calls. Pass the same path spelling for
+each page. A different path, a request before the retained window or a
+zero flag starts a new scan. EOF closes the channel and retains the last
+window. A read error discards the window. Any other DOS service or
+program exit releases the listing. Use a zero flag to request a fresh
+host listing after a media change. Streams, redirection and requests
+that would overflow the 16-bit next position use independent scans.
+Ordinary floppy and cartridge listings use the separate complete-directory
+cache, with or without DOSPAGEKEEP. Build 26350.7 checks the physical
+device and canonical directory through ram_equal before probing the
+backend. The saved path is in RAM underneath cartridge ROM. READDIR
+and FIND share the one cached directory. READDIR indexes directly by
+ordinal unless private files need filtering. GETDRIVES invalidates the
+snapshot so F1 can refresh a changed disk. A different listing or file
+operation can also displace it.
+
+GETERRORTEXT converts an explicit file status (0–16) to NUL-terminated
+PETSCII without a newline, console output or changes to GETFILEERROR.
+Success code 0 maps to the empty string. Capacity includes the terminator.
+Unknown codes or insufficient space return DOSINVALID.
+
 #### Stat and errors
 
 `DosStat` occupies 15 bytes. Numbers are unsigned.
@@ -822,12 +895,14 @@ and redirected output targets, stages and backups are omitted.
 
 The cartridge supplies a journal length and optional local time. A host
 listing can supply a valid last-block remainder on an unsaturated count.
-For a SoftIEC file without a usable remainder, FSTAT asks the Ultimate
-DOS target for FILE_STAT ($08) after resolving the actual FAT name.
-This is a metadata query. It preserves the IEC block count and sets
-DOSEXACT only on a successful lookup, including a zero-byte result.
-If the interface is unavailable, the native name is ambiguous or the
-query fails, the IEC result remains valid with DOSEXACT clear.
+FSTAT requests the dated listing on partitioned SoftIEC. If a SoftIEC
+file lacks either exact size or modification time, FSTAT resolves its
+FAT name and asks the Ultimate DOS target for FILE_STAT ($08). On older
+firmware this single query provides both fields. The first eight reply
+bytes survive DOS path restoration in the caller's scratch buffer.
+Only missing fields are filled. A zero-byte file can have DOSEXACT,
+and only a valid local date and time set DOSDATED. Ambiguous names,
+unavailable interfaces and failed queries leave the IEC result intact.
 Ordinary 1541 listings provide blocks only. DOS never scans file data to
 infer length. Always check the flags before using optional fields.
 
@@ -906,6 +981,36 @@ Keep application data channels distinct on the same device. The cartridge
 uses its own driver. Close only your own files, avoid CLALL, and restore
 default KERNAL I/O before calling DOS. Closing a 1541 command channel
 can close other data files. DOS closes the loader's file 2 before entry.
+
+### Setting environment variables
+
+Call `dossetenv(name, value)` or use DOSSETENV ($2A) with X/Y pointing
+to four bytes. The first little-endian word points to the name and the
+second points to the value. The request and both NUL-terminated PETSCII
+strings must be inside the application's allocation. An empty value
+removes the entry. Removing a missing name succeeds. A null pointer
+is invalid.
+
+Supply the bare name, for example `TEMP`. Percent signs are literal.
+Names are case insensitive and 1 to 8 bytes long. Surrounding spaces
+and equals signs are invalid in names. Values up to 32 bytes
+preserve spaces, equals signs and literal percent references. Quotes
+and line breaks are invalid. The shell's system information variables
+are read-only. All stored variables, including shell defaults, are
+writable. DIRCMD must pass the same switch validation as SET.
+
+The return code is DOSOK (0), DOSINVALID (1) for invalid input or
+DOSFULL (11) for insufficient environment space. The packed environment
+holds 256 bytes. Each entry uses the name length plus the value length
+plus two bytes. A rejected replacement preserves the previous entry.
+SETENV does not print, change the file diagnostic or access a drive.
+It works with an open stream, directory search or redirected output.
+
+The shell and calling batch file see the change immediately. Percent
+references already expanded in a parenthesized batch block keep their
+original values. The next separately expanded line sees the new value.
+Changes last for the shell session. They are independent of CONFIG.SYS
+and AUTOEXEC.BAT.
 
 ### String requests
 
@@ -1044,9 +1149,10 @@ Command scratch occupies $C300–$C6BF (960 bytes). Outside a native
 program, prompt completion, shell SET and SUBST validation each borrow
 the start of the buffer. SET copies the value into the environment before
 returning. SUBST keeps its first diagnostic until validation finishes.
-EDIT and COPY CON retain their text across input calls. A future native
-SETENV must use separate temporary storage because the native frame is
-live throughout the call.
+EDIT and COPY CON retain their text across input calls. SETENV stages
+NAME=value in io[0..41] and validates a separate copy in io[42..74].
+The existing SET gate passes a null command pointer to select this
+silent path, keeping command scratch available to the native frame.
 
 The scratch layout below is private. All future services must preserve
 these live bytes, including any nested file or console helpers they call.
@@ -1067,9 +1173,9 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26349.7 leaves 170 bytes below $8000. Bank 33 uses
-4,464 bytes, bank 34 uses 7,668 bytes and [bank 35](src/native-mutate.h)
-uses 2,106 bytes. Recheck the generated report
+development build 26350.8 leaves 120 bytes below $8000. Bank 33 uses
+6,364 bytes, bank 34 uses 8,006 bytes and [bank 35](src/native-mutate.h)
+uses 2,506 bytes. Recheck the generated report
 after every change to resident code.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
@@ -1129,7 +1235,14 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| Phase 8D | Build 26349.7 passed 81 unit and image suites, the existing native file regression suite and the 24-program VICE disk run including MARC wildcard creation, listing and CRC tests, DEMO.BAT and Nibbles return. It passed the [mutation checks](tests/native-mutations.js), [full disk test](tests/native-guards.js) and [1581 directory tests](tests/native-directories.js). The [guard](tests/opguard.c) also passed on Ultimate 1.1.0 using cartridge storage and an unlinked temporary 1541 image at 9 through SUBST 10. Tests covered self-copy, running program and live batch protection, locked files, timestamp and leap-day validation, staged replacement and comparison of all 513 bytes. VICE independently checked the redirected original, media-full preservation, 1581 size errors, busy and nonempty directories and empty removal. SD2IEC and SoftIEC writes remain unverified for this phase. |
+| Phase 9D | FILEMAN v1.0 completed. Build 26350.8 passed cartridge checks and VICE exit tests with the exact banner, blank line and shell prompt on 1541 and 1581 images. The 1541 test also verifies the restored text, background and border colours. |
+| Phase 9C cursor controls | VICE verified the Petmate legend against all 40 screen and colour cells, SPACE details and dismissal, direct operations without SPACE, and guards on empty panes and the parent link. The user confirmed the previous file operations and faster 1541 paging on hardware. |
+| Phase 9C | [VICE operations](tests/fileman-ops.js) passed on a fresh 1581 disk and disposable cartridge, including creation, overwrite refusal and replacement, cancelled prompts, backspace, file and directory rename, deletion and the 400-sector prompt. The 1541 example disk, 1581 SUBST navigation and simulated layout tests passed. Hardware operation tests are pending. |
+| Phase 9B | The [FILEMAN layout tests](tests/fileman-layout.js) passed for ellipsis, DEL, pagination, read failures, large sizes and timestamps. VICE passed [1541 navigation](tests/fileman.js) and [1581 directories](tests/fileman-dirs.js) including drive letters, SUBST and shell return. Build 26350.2 passed the 26-program example disk run with MARC creation, listing and CRC tests, DEMO.BAT, FILEMAN and Nibbles. The original preview was tested on hardware, with increasing delays on successive USB pages. Build 26350.3 passed targeted 1541 and 1581 navigation, including the updated picker, single selection and pane separator. The [streamed directory test](tests/native-search.js) covers continuation, backwards reads, cache wrap, EOF, retry and channel release. The 26350.4 regression test feeds a simulated USB1 listing through the partition parser and checks DOSDIRECTORY on ordinary reads, retained reads and cache hits. All 81 unit suites, cartridge image checks and VICE 1541 and 1581 navigation tests passed on 26350.4. Firmware 1.2.1 hardware confirmed partition and subdirectory navigation and satisfactory paging speed. |
+| Phase 9B timestamps | Build 26350.5 adds SoftIEC modification times to FSTAT. The [simulator](tests/native-stat.h) checks dated IEC entries, FAT fallback, invalid dates and preservation of exact sizes. FILEMAN.COM needs no change. The user confirmed correct SoftIEC timestamps on hardware. |
+| Phase 9A | Build 26350.2 passed all 81 unit and image suites, the [1541 page tests](tests/native-pages.js) and [1581 directory tests](tests/native-directories.js). The [guard](tests/pageguard.c) covers bounds, diagnostics, high aliases, blank and duplicate DEL records, FIND independence and a live writer. Simulated SoftIEC tests cover legacy rename with separate scratch and partition discovery with the native arena occupied. Build 26350.1 passed native mutations, the [handle budget test](tests/budget.c) including FCOPY after all 255 public opens, and the 25-program disk run including MARC wildcard creation and CRC verification, DEMO.BAT and Nibbles return. The user confirmed the phase 9A hardware checks on Ultimate 1.1.0 and 1.2.1, including the SoftIEC root, USB storage and DEL entries. |
+| Phase 8E | Build 26349.8 passed all 81 unit and image suites, the [SETENV](tests/native-setenv.js) and system information suites and the 24-program VICE disk run including MARC wildcard creation, listing and CRC checks, DEMO.BAT and Nibbles return. The [boundary tests](tests/envguard.c) covered invalid pointers, a full 256-byte environment, preservation on failure, DIRCMD validation and an open reader and search. VICE also verified batch expansion timing, redirected output, and the cartridge checklist below. The user confirmed that the applicable [8C–8E hardware checks](#ultimate-verification-for-phases-8c-8d-and-8e) passed on C64 Ultimate firmware 1.1.0 and 1.2.1, including SoftIEC on both machines. |
+| Phase 8D | Build 26349.7 passed 81 unit and image suites, the existing native file regression suite and the 24-program VICE disk run including MARC wildcard creation, listing and CRC tests, DEMO.BAT and Nibbles return. It passed the [mutation checks](tests/native-mutations.js), [full disk test](tests/native-guards.js) and [1581 directory tests](tests/native-directories.js). The [guard](tests/opguard.c) also passed on Ultimate 1.1.0 using cartridge storage and an unlinked temporary 1541 image at 9 through SUBST 10. Tests covered self-copy, running program and live batch protection, locked files, timestamp and leap-day validation, staged replacement and comparison of all 513 bytes. VICE independently checked the redirected original, media-full preservation, 1581 size errors, busy and nonempty directories and empty removal. SoftIEC writes passed on both firmware versions with build 26349.8. SD2IEC writes remain unverified for this phase. |
 | Phase 8C | Build 26349.4 passed all 81 unit and image suites. The 23-program example disk passed in VICE, including MARC wildcard creation and CRC verification, DEMO.BAT and Nibbles return. [Storage tests](tests/native-storage.js) verified 664 and zero free blocks across a disk exchange on one alias, NUL redirection and [record bounds and stream guards](tests/storageguard.c). [1581 tests](tests/native-paths.js) reported 357 free blocks inside a 400-block subpartition through SUBST. On C64 Ultimate 1.1.0, DRIVEINFO returned 59,068 bytes for the cartridge and 534 blocks on the 1541 at 9. SD2IEC at 8 and legacy SoftIEC at 11 reported volume lists. Temporary aliases to `8:\@1` and `11:\USB1` reported their backing models, host filesystems and unknown free space. |
 | 8B memory review | Build 26349.3 passed all 80 unit suites and the linked image checks. VICE verified [scratch reuse](tests/filename-completion.js) across KEY, SET, failed SUBST and completion, plus PETSCII recall, SUBST mappings, batch variables and loops, EDIT recovery, COPY CON on disk and cartridge, and ENVTEST with 5,823 bytes of SDK workspace. |
 | Phase 8B | Build 26349.2 passed all 81 unit and image suites and the VICE example disk run with 22 programs, including MARC with its default method. Hardware testing confirmed the path queries and explicit lh0 and lzs arguments. [1581 path tests](tests/native-paths.js) on 26349.2 confirmed cartridge fallback from a subdirectory, running through SUBST, drive-only queries, parent clamping, DOS letters, spaces, wildcard output and redirection. [Path guard](tests/pathguard.c) checked invalid addresses and names, a 130-byte path, a short destination, in-place conversion and continued operation of a live reader and directory search. |
@@ -1229,15 +1342,181 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 
 | Range | Proposed additions |
 |---|---|
-| $20–$2F | SETENV |
 | $30–$3F | Memory and resident program management |
-| $54–$5F | Additional file operations, CHAIN and possibly EXEC |
+| $56–$5F | Additional file operations, CHAIN and possibly EXEC |
 | $60–$6F | Device and hardware information |
 | $70–$7F | Cooperative events |
 
 Keep the KERNAL available for ordinary I/O. DOS services should add shell
 semantics such as logical drives, SUBST, current paths and cartridge access.
 Copy results to caller-owned buffers rather than exposing internal structures.
+
+### Phase 9 — FILEMAN.COM
+
+Use [fileman1](assets/fileman1.petmate) for the main screen. Sketches
+2 through 5 illustrate the drive, delete, name and copy prompts only.
+An initial Oscar64 sizing probe used 4,904 bytes including two 19-entry
+windows and a 128-byte stack. This was an incomplete compile-only experiment.
+
+**9A — API additions and improvements.** [READDIR](#directory-pages),
+[GETDRIVES](#storage-queries), GETERRORTEXT, directory renaming and
+private FCOPY stream IDs. API version remains 1.0.
+
+**Enumeration cost before the disk cache fix.** In VICE with a 1541 and 27 directory entries
+(the example disk plus a timing program), reading the first 19 entries
+took 167 and 172 KERNAL ticks in two successive READDIR calls. A
+FINDFIRST followed by 18 FINDNEXT calls and FINDCLOSE took 3,173 and
+3,194 ticks. Each pair followed GETDISKFREE to invalidate the cache.
+The timer excluded program loading, free space checks and printing.
+These numbers included repeated disk reads because the original path
+comparison read cartridge ROM instead of the hidden directory key.
+
+**1541 retest.** VICE used a 28-entry D64 (the phase 9C example disk
+plus a timing program). Each row starts after GETDISKFREE. READDIR
+requested 20 records at offsets 0, 19, 0 and 19, checking counts and
+first names. Times are KERNAL ticks, excluding FILEMAN drawing.
+
+| Build | Flags | First page | Next | Back | Next |
+|---|---|---:|---:|---:|---:|
+| 26350.5 | 0 | 175 | 173 | 171 | 172 |
+| 26350.5 | DOSPAGEKEEP | 170 | 182 | 168 | 168 |
+| 26350.7 | 0 | 178 | 2 | 2 | 2 |
+| 26350.7 | DOSPAGEKEEP | 165 | 1 | 3 | 2 |
+
+VICE also confirmed FILEMAN page changes in both directions and F1
+refresh after exchanging the D64. The [cache test](tests/native-search.js)
+checks physical path and device changes, invalidation, private names
+and FIND sharing the same cache. The user confirmed faster navigation on a physical 1541.
+
+The [streamed fixture](tests/native-search.js) with 200 visible entries
+counts one open and 19 reads for offset 0, then one open and 38 reads
+for offset 19. These counts exclude device selection and volume discovery.
+
+**Hardware checks.** From the example disk, try `DIRPAGE /D` and
+`DIRPAGE /D 30`. A SUBST drive above 15 should appear in both. Compare
+`DIRPAGE 8: 0` and `DIRPAGE 8: 19` with the disk listing. The second page
+on the phase 9B example disk contains eight entries. Check `DIRPAGE 11:\`
+and `DIRPAGE 11:\USB1` on both Ultimate firmware versions. Use a fresh
+directory for the following checks and stop if creation fails.
+
+```bat
+OPTEST MD 11:\USB1\P9TEST
+OPTEST COPY STATUS.COM 11:\USB1\P9TEST\INNER
+OPTEST REN 11:\USB1\P9TEST P9MOVED
+DIRPAGE 11:\USB1\P9MOVED
+OPTEST DEL 11:\USB1\P9MOVED\INNER
+OPTEST RD 11:\USB1\P9MOVED
+```
+
+Expect INNER to survive the rename. Use unused names for both directories.
+
+**9B — UI and navigation.** The [FILEMAN preview](apps/fileman/README.md)
+uses DOSPAGEKEEP from build 26350.3 and retries with zero flags on 26350.2.
+Use cartridge build 26350.4 or later. In 26350.3 cached host entries lost
+DOSDIRECTORY, so partitions and folders appeared as `?` and RETURN
+ignored them. READDIR now sets the flag before caching each record.
+The same FILEMAN.COM works with the corrected cartridge.
+Its [Oscar64 source](apps/fileman/fileman.c)
+draws directly into the shell screen at $E000 and colour RAM at $D800.
+It retains the active font and restores border, background and sprite
+enable state on exit. The phase 9B 5,153-byte image, 1,679 bytes of BSS and
+padding, 48 bytes of frames and 128-byte stack total 7,008 bytes.
+That left 1,159 bytes on a system with no other user-space owners.
+
+Each pane stores 19 DosFind records, a logical path and a page offset.
+READDIR fills a temporary 20-record buffer before
+committing a new page. One lookahead record avoids fetching an empty
+page after an exact multiple. Below root, the synthetic parent occupies
+the first row and subsequent offsets account for it. Errors leave the
+old page intact. The same temporary storage holds FSTAT and drive-picker
+data between reads. DOS manages a single optional host listing across consecutive calls.
+With the 20-record initial request and 19-record stride the simulated
+400-entry directory needed 381 reads for the first 20 pages instead of
+4,010 independent reads. The application never opens a FIND cursor.
+
+**Hardware checks.** Start on the cartridge with `0:` and launch
+`8:FILEMAN`. The left pane should show the cartridge and the right pane
+should show `<none>` above a blank listing. Move down to CGA.CPI, press SPACE, then move away.
+The status line should clear without an asterisk appearing. Press right and check that
+`<none>` is highlighted. Press F1 and RUN/STOP to cancel. Press F1,
+right and RETURN to open 8 on the other side. Cross the 19th row in both directions
+and press SPACE twice on a file to show and dismiss its details.
+
+Try the same with drive 11. Check that USB1 shows `D`. Enter it with RETURN and use `..` to
+go back. Check a long path, a large directory and a drive containing
+DEL separators. A SUBST root should never show `..`. F1 also cancels
+the picker. Outside the picker RUN/STOP returns to the original shell
+path.
+
+Press SPACE on a dated file and compare the status line
+(`YY-MM-DD HH:MM`) with DIR /D. Try both a root file and a file inside
+a subdirectory on each SoftIEC firmware. A missing date stays blank.
+
+For a speed comparison, cross five consecutive page boundaries without
+pressing SPACE. Then move back two pages and forward again within the
+cache. Finally request file details and cross one more boundary. FSTAT
+releases the listing, so the first read after SPACE can take longer.
+
+**9C — File operations.** F3 confirms copying to the opposite pane and
+asks separately before replacing an existing file. F5 renames files or
+directories. F6 confirms deletion of files or empty directories. F7 creates
+a directory, prompting for sectors on a 1581. An empty name cancels. Errors remain
+on the status line until a keypress.
+
+F3, F5 and F6 use the highlighted DosFind record in the active pane.
+They bypass the separate FSTAT lookup. Empty panes and the synthetic
+parent are excluded. F7 uses the active pane even if it is empty.
+SPACE shows details until the next key. A second SPACE dismisses them
+without a second lookup. The next command still acts on the cursor.
+The [Petmate legend](assets/fileman1.petmate) uses white keys on blue
+and reverse cyan actions with the existing screen background. It needs
+no raster interrupt.
+
+Only Y commits a confirmation.
+RUN/STOP cancels a prompt. DEL backspaces in the 16-character name
+field. F3 uses FCOPY with DOSCREATE first, retrying with DOSREPLACE
+only after DOSEXISTS and a second confirmation. DOS retains control
+of file types, staging, locks and publication. FRENAME takes a bare
+leaf name. FDELETE and RMDIR are selected by DOSDIRECTORY.
+MKDIR initially requests zero sectors. A DOSINVALID response triggers
+a size prompt for 1581 media (120–3200 sectors in multiples of 40).
+
+The page buffer doubles as dialog storage and holds the source path
+while the destination is built. Decimal subtraction replaces the
+general division routines for six-digit sizes and two-digit dates.
+The 6,099-byte image, 1,653 bytes of BSS and padding, 48 bytes of
+frames and 128-byte stack total 7,928 bytes. This leaves 239 bytes
+at an otherwise empty prompt. A batch that occupies more can prevent
+FILEMAN from launching.
+
+The changed pane reloads its current page or returns to the first
+page if the last entry vanished. Identical logical paths refresh
+together. Reopen other aliases or descendants with F1 after a change.
+New entries follow filesystem order and may be on another page.
+
+**Hardware checks.** Use two disposable directories. Create a folder
+with F7, highlight it and rename it with F5, then open it in the other pane.
+Highlight a small SEQ or PRG file and copy with F3. Repeat and decline the
+overwrite, then retry and accept. Check the contents with HASH after
+leaving FILEMAN. Verify that F6 refuses a nonempty directory. Delete
+the test copy, leave the folder and remove it with F6. Repeat across
+drives, including a SoftIEC target. Keep the originals backed up.
+
+**9D — FILEMAN v1.0.** RUN/STOP restores the original border, background
+and sprite state. CLS ($16, API 1.0, build 26350.8) clears the screen and
+homes both the hardware and shell cursors. CONWRITE prints the two lines
+below in the shell text colour, including a newline after the copyright.
+The interactive shell supplies the blank line and the current prompt.
+
+```text
+FILEMAN v1.0 - File manager for MCS-DOS
+(C)2026 MCS Labs
+
+8:\>
+```
+
+On earlier development cartridges FILEMAN clears the screen itself but
+cannot reset the shell's cursor position.
 
 ### Phase 8 — Native services before TSRs
 
@@ -1284,17 +1563,110 @@ The 1581 allocation gate uses the existing MD implementation with an
 explicit size. Cartridge time changes use a metadata-only journal entry
 and leave the on-disk format unchanged.
 
-The following groups are planned.
+**8E — Persistent environment changes.** Build 26349.8 adds
+[SETENV](#setting-environment-variables) and SYSSTAT /S. The existing
+SET bank gate and [shared validation](src/boot.c) keep the cartridge
+and shell behaviour aligned. The services bank has 3,484 bytes free
+and resident RAM has 145 bytes free.
 
-**8E — Persistent environment changes.** SETENV shares SET validation,
-including DIRCMD. Allow every stored variable, including shell defaults.
-An empty value removes the entry. Reject writes to system information
-variables in both interfaces. Validate before replacing an entry. Test
-that a calling batch file sees the change and a failed replacement
-preserves the prior value.
-
-Defer CHDIR and SETDRIVE. Leave out drive enumeration, FMOVE, formatting
+Defer CHDIR and SETDRIVE. Phase 9A adds drive enumeration for FILEMAN.
+Leave out FMOVE, formatting
 services, GETSYSTEMINFO and GETTICKS. Revisit these if a program needs them.
+
+### Ultimate verification for phases 8C, 8D and 8E
+
+Use build 26349.8 and the matching NATIVE.D64. Run from the example
+disk with numeric drive IDs. The examples below assume drive 8. If an
+external SD2IEC occupies 8, mount the example disk on 9 and start with
+`9:`. Substitute 9 for 8 in DRIVEINFO too. Keep SoftIEC on 11. Use a
+fresh session and unused test names. Run one command at a time. Stop
+on an unexpected result. OPTEST never prompts.
+
+#### Firmware 1.2.1, example disk and cartridge
+
+```bat
+8:
+VER
+DRIVEINFO 8
+DRIVEINFO 0
+OPTEST COPY STATUS.COM 0:P8SRC
+OPTEST COPY STATUS.COM 0:P8SRC
+OPTEST REN 0:P8SRC P8DST
+OPTEST STAMP 0:P8DST
+DIR 0:P8DST /D
+OPTEST LOCK 0:P8DST
+INFO 0:P8DST
+OPTEST DEL 0:P8DST
+OPTEST UNLOCK 0:P8DST
+OPTEST DEL 0:P8DST
+```
+
+* **8C** — Expect free blocks for a D64 on a 1541 and free bytes for
+  the cartridge. Exact counts vary with contents.
+* **8D** — The duplicate COPY must return DOS 5. The stamp sets
+  29 February 2024 at 12:34:56, displayed according to the locale
+  and available columns. INFO should show a 21-byte PRG with RO.
+  The locked DEL must return DOS 7. Unlock and delete should succeed.
+
+#### Both machines, SoftIEC and SUBST
+
+Choose an unused logical number in place of 10 if occupied. Confirm
+P8TEST and P8VAR are unused. Use a different directory on the second
+machine if the USB stick still has the first test's files. Start at the
+root of 11. If necessary use `CD 11:\` before the first query.
+
+```bat
+DRIVEINFO 11
+OPTEST MD 11:\USB1\P8TEST
+SUBST 10: 11:\USB1\P8TEST
+DRIVEINFO 10
+OPTEST RD 11:\USB1\P8TEST
+FILETEST 10:SOURCE
+OPTEST COPY 10:SOURCE 10:SECOND
+OPTEST REN 10:SECOND RESULT
+HASH 10:RESULT
+INFO 10:RESULT
+OPTEST LOCK 10:RESULT
+OPTEST STAMP 10:RESULT
+```
+
+* **8C** — On 1.1.0 expect SoftIEC. On 1.2.1 expect SoftIEC partitions.
+  The root is a volume list. Drive 10 should show `10 -> 11 SUBST`,
+  Host, files and directories. Free space is unknown in both cases.
+* **8D** — While SUBST is active, RD should return DOS 8 (busy) even for an empty directory. FILETEST should
+  verify 513 bytes. Expect CRC16=D433. INFO should report three blocks
+  and, when available, 513 bytes. File length and volume free space
+  are separate capabilities. Both LOCK and STAMP should return DOS 9
+  on a host filesystem.
+
+#### Both machines, shell integration and cleanup
+
+```bat
+SYSSTAT /S P8VAR "two words" >10:NOTE
+TYPE 10:NOTE
+ECHO [%P8VAR%]
+SYSSTAT /S VER bogus
+ECHO %ERRORLEVEL%
+SYSSTAT /E VER
+SYSSTAT /S P8VAR ""
+SYSSTAT /E P8VAR
+```
+
+**8E** — NOTE should contain `Variable set`. The prompt should expand
+the value to `[two words]`. The VER update should fail with status 1
+and VER should remain 2.3. The final query should say `Variable not found`.
+
+```bat
+SUBST 10: /D
+OPTEST RD 11:\USB1\P8TEST
+OPTEST DEL 11:\USB1\P8TEST\NOTE
+OPTEST DEL 11:\USB1\P8TEST\RESULT
+OPTEST DEL 11:\USB1\P8TEST\SOURCE
+OPTEST RD 11:\USB1\P8TEST
+```
+
+After removing the SUBST mapping, RD should return DOS 7 because the directory still contains files. The last
+should succeed. Only delete files created by this run.
 
 ### Phase 6 and the MARC open budget
 

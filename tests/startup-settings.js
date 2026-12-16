@@ -4,7 +4,7 @@ const fs = require('fs'), assert = require('assert/strict');
 const {constant, fn, functions, header} = require('./source');
 const env = fn('envget');
 const drives = functions('dosdrives', 'drivename');
-const set = functions('setcolor', 'setcmd', 'settingscmd');
+const set = functions('setcolor', 'env_assign', 'setcmd', 'settingscmd').replace('static static ', 'static ');
 const code = `
 
 #include <stdio.h>
@@ -18,6 +18,7 @@ static unsigned char driveids,argc;
 static const char *args[3];
 static unsigned int envused;
 static unsigned char fg = 15, bg, bd, errors, envready, startupdevice, colorcalls;
+static unsigned char io[256];
 static char output[160], workspace[${constant('COMMAND_SCRATCH_SIZE')}];
 
 /* Format the supplied values into captured output for independent report comparisons.

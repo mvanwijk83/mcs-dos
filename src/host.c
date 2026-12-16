@@ -66,7 +66,8 @@ static unsigned char host_begin(unsigned char dev, unsigned char lfn,
 /* Expose mounted VFS roots through otherwise unused, session-only partitions.
  * Read the complete inventory before adding anything. Existing numbers, names
  * and mappings stay intact, and no partition configuration file is saved.
- * A temporary arena block keeps native workspaces and the C64 stack intact. */
+ * Native programs own the user arena. Borrow invalidated directory cache
+ * space during native calls, retaining the usual arena block for shell DIR. */
 typedef struct HostStorageScratch {
     char saved[512], roots[8][17], request[40];
     unsigned char used[32];
@@ -78,9 +79,15 @@ static unsigned char host_storage(unsigned char dev)
     unsigned char mapped = 0, named = 0, count = 0, i, r, more = 0, ok = 0;
     unsigned int length, number;
     struct DirectoryEntry entry;
-    block = memory_alloc(sizeof(HostStorageScratch), "SoftIEC", MEMORY_TEMP);
-    if (!block) return 0;
-    work = (HostStorageScratch *)memory_start(block);
+    if (memory_blocks && memory_blocks->kind == MEMORY_NATIVE) {
+        cachevalid = 0;
+        block = (MemoryBlock *)0;
+        work = (HostStorageScratch *)(directory_entries+1);
+    } else {
+        block = memory_alloc(sizeof(HostStorageScratch), "SoftIEC", MEMORY_TEMP);
+        if (!block) return 0;
+        work = (HostStorageScratch *)memory_start(block);
+    }
     if (!softiec_dos(0x12, 0, 0, (unsigned char *)work->saved, 511, &length, &more)) goto done;
     work->saved[length] = 0;
     if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more) ||
@@ -94,7 +101,7 @@ static unsigned char host_storage(unsigned char dev)
             ++count;
         }
         if (!more) break;
-        if (stop()) goto restore;
+        if (block && stop()) goto restore;
         if (!softiec_reply(io, sizeof(io), &length, &more)) goto restore;
     }
     /* VFS advertises empty card slots too. CD checks whether a root is
@@ -165,7 +172,7 @@ restore:
     ok = 1;
     goto done;
 done:
-    memory_release(block);
+    if (block) memory_release(block);
     return ok;
 }
 

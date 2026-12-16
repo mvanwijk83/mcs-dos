@@ -102,6 +102,26 @@ static unsigned char query(unsigned char service, unsigned int address)
     return copy_result(dst, capacity, value);
 }
 
+/* X/Y points at two pointers. Validate both strings before entering
+ * SET's bank. Neither string passes through the shell parser. */
+static unsigned char set_environment(unsigned int address)
+{
+    const char *name, *value;
+    unsigned int n;
+    if (!owned(address,4)) return INVALID;
+    name = *(const char **)address;
+    value = *(const char **)(address+2);
+    if (!terminated((unsigned int)name) || !terminated((unsigned int)value)) return INVALID;
+    n = strlen(name);
+    if (!n || n>8 || name[0]==' ' || name[n-1]==' ' || strpbrk(name,"=\r\n") ||
+        strlen(value)>ENVVALUE || strpbrk(value,"\r\n")) return INVALID;
+    memcpy(io,name,n);
+    io[n] = '=';
+    strcpy((char *)io+n+1,value);
+    setcmd(0);
+    return io[0] == 2 ? INVALID : io[0];
+}
+
 /* Remove only RUN/STOP from the KERNAL queue. Ordinary typeahead must
  * survive polling. Keep the queue stable while moving its remaining bytes. */
 static void poll_abort(void)
@@ -132,6 +152,13 @@ typedef struct SearchResult {
     Word blocks;
 } SearchResult;
 
+static Byte entry_flags(Byte type, Byte access)
+{
+    Byte flags = access == CBM_A_RO;
+    if (type == CBM_T_DIR || type == CBM_T_CBM) flags |= 8;
+    return flags;
+}
+
 static Byte private_name(const char *name, const Path *stage, const char *target,
                          const char *backup)
 {
@@ -139,21 +166,26 @@ static Byte private_name(const char *name, const Path *stage, const char *target
         (!stricmp(name,stage->name) || !stricmp(name,target) || !stricmp(name,backup));
 }
 
-static void candidate(SearchResult *best, const char *name, Byte type, Byte access, Word blocks)
+static Byte hidden_entry(const char *name)
 {
     Byte i;
     Stream *s;
-    if (type == CBM_T_DEL || strcmp(name,FS->after) <= 0 ||
-        (best->name[0] && strcmp(name,best->name) >= 0) || !match(FS->search.name,name)) return;
-    if (outputkind == OUTPUT_FILE && private_name(name,&outputpath,FS->target,FS->backup)) return;
+    if (outputkind == OUTPUT_FILE && private_name(name,&outputpath,FS->target,FS->backup)) return 1;
     for (i=0;i<2;++i) {
         s = FS->slot+i;
-        if (s->id && s->writing && private_name(name,&s->path,s->target,s->backup)) return;
+        if (s->id && s->writing && private_name(name,&s->path,s->target,s->backup)) return 1;
     }
+    return 0;
+}
+
+static void candidate(SearchResult *best, const char *name, Byte type, Byte access, Word blocks)
+{
+    if (type == CBM_T_DEL || strcmp(name,FS->after) <= 0 ||
+        (best->name[0] && strcmp(name,best->name) >= 0) ||
+        !match(FS->search.name,name) || hidden_entry(name)) return;
     strcpy(best->name,name);
     best->type = type;
-    best->flags = access == CBM_A_RO;
-    if (type == CBM_T_DIR || type == CBM_T_CBM) best->flags |= 8;
+    best->flags = entry_flags(type,access);
     best->blocks = blocks;
 }
 
@@ -166,6 +198,14 @@ static __noinline Byte search_next(HostCursor *cursor, SearchResult *best)
     Byte r = host_next(cursor,&entry);
     if (!r) candidate(best,entry.name,entry.type,entry.access,entry.size);
     return r;
+}
+
+/* A complete directory is never a streamed host listing. Its key lives
+ * under cartridge ROM, so compare through the resident RAM gate before
+ * probing the device. Both FIND and READDIR use the same snapshot. */
+static Byte listing_cached(void)
+{
+    return cachevalid && cachedev==p2.dev && ram_equal(cachedir,p2.dir);
 }
 
 static Byte scan(Word dst)
@@ -181,13 +221,13 @@ static Byte scan(Word dst)
     if (r) return r;
     if (!statuschannel(p2.dev)) return NODEVICE;
     memset(&best,0,sizeof(best));
-    if (host_device(p2.dev)) {
+    Byte cached = listing_cached();
+    if (!cached && host_device(p2.dev)) {
         if (!host_open(&p2,&cursor,6,1)) return BADPATH;
         do { r = search_next(&cursor,&best); } while (!r);
         if (r != 2) return READERR;
     } else {
-        if ((!cachevalid || cachedev != p2.dev || strcmp(cachedir,p2.dir)) &&
-            !location_list(p2.dev,p2.dir)) return BADPATH;
+        if (!cached && !location_list(p2.dev,p2.dir)) return BADPATH;
         for (i=0;i<count;++i)
             candidate(&best,directory_entries[i].name,directory_entries[i].type,
                       DIR_ACCESS(i),directory_entries[i].blocks);
@@ -221,6 +261,166 @@ static Byte search(Byte op, Word addr)
     Byte result = scan(addr);
     if (op == 0x4a) FS->searching = result == OK;
     return result;
+}
+
+/* READDIR uses a physical ordinal among visible entries. Never use a
+ * filename as a continuation token: disk art may have repeated names. */
+static __noinline Byte page_next(HostCursor *cursor, SearchResult *entry)
+{
+    struct DirectoryEntry e;
+    Byte r = host_next(cursor,&e);
+    if (!r) {
+        strcpy(entry->name,e.name);
+        entry->type = e.type;
+        entry->flags = entry_flags(e.type,e.access);
+        entry->blocks = e.size;
+    }
+    return r;
+}
+
+/* A streamed host invalidates the ordinary directory cache. Borrow it
+ * only between consecutive DOSPAGEKEEP calls. Keep the last 256 visible
+ * rows by ordinal, including FILEMAN's one overlapping lookahead row. */
+typedef struct PageCache {
+    HostCursor cursor;
+    char path[ABS_PATH_SIZE];
+    Word next;
+    Byte device;
+    SearchResult rows[256];
+} PageCache;
+typedef char PageCacheFits[sizeof(PageCache)<=sizeof(directory_entries) ? 1 : -1];
+#define PAGES ((PageCache *)directory_entries)
+
+static void end_pages(void)
+{
+    if (FS->paging==1) channel_close(6);
+    FS->paging=0;
+}
+
+static __noinline Byte cached_page(Word offset, Word dst, Byte cap)
+{
+    Byte r, used=0;
+    SearchResult entry;
+    FS->diagnostic[1]=PAGES->device;
+    while (used<cap) {
+        while (PAGES->next<=offset) {
+            if (FS->paging==2) { NATIVE_X=used; return OK; }
+            memset(entry.name,0,sizeof(entry.name));
+            r=page_next(&PAGES->cursor,&entry);
+            /* host_next closes on both EOF and error. */
+            if (r) {
+                FS->paging=r==2 ? 2 : 0;
+                if (r!=2) return READERR;
+                NATIVE_X=used;
+                return OK;
+            }
+            PAGES->rows[(Byte)(PAGES->next)]=entry;
+            ++PAGES->next;
+        }
+        memcpy((void *)dst,&PAGES->rows[(Byte)offset],sizeof(entry));
+        ++offset;
+        dst+=sizeof(entry);
+        ++used;
+    }
+    NATIVE_X=used;
+    return OK;
+}
+
+static Byte read_page(Word addr)
+{
+    HostCursor cursor;
+    SearchResult entry;
+    Word dir, skip, dst, index = 0;
+    Byte r, host, cap, keep, used = 0;
+    if (!owned(addr,8)) return INVALID;
+    dir = *(Word *)addr;
+    skip = *(Word *)(addr+2);
+    dst = *(Word *)(addr+4);
+    cap = *(Byte *)(addr+6);
+    keep = *(Byte *)(addr+7);
+    if (!cap || keep>1 || !owned(dst,cap*sizeof(entry)) ||
+        !terminated(dir) || !*(char *)dir || strlen((char *)dir)>=ABS_PATH_SIZE ||
+        strpbrk((char *)dir,"*?=,\r")) return INVALID;
+    /* Fall back to an independent scan when streams, private names
+     * or the last 16-bit ordinal would complicate continuation. */
+    if (streams_active() || skip>65535U-cap) keep=0;
+    if (FS->paging && keep && !strcmp((char *)dir,PAGES->path) &&
+        (skip>=PAGES->next || PAGES->next-skip<=256))
+        return cached_page(skip,dst,cap);
+    end_pages();
+    if (!path((char *)dir,&p2) || (*p2.name && !path_join(&p2))) return BADPATH;
+    strcpy(p2.name,"*");
+    FS->diagnostic[1] = p2.dev;
+    r = native_files(FILE_SCAN);
+    if (r) return r;
+    if (!statuschannel(p2.dev)) return NODEVICE;
+    Byte cached = listing_cached();
+    host = !cached && host_device(p2.dev);
+    if (host) {
+        if (!host_open(&p2,&cursor,6,1)) return BADPATH;
+        if (keep) {
+            /* Volume discovery inside host_open can itself borrow this RAM. */
+            PAGES->cursor=cursor;
+            PAGES->next=0;
+            PAGES->device=p2.dev;
+            strcpy(PAGES->path,(char *)dir);
+            FS->paging=1;
+            return cached_page(skip,dst,cap);
+        }
+    } else {
+        if (!cached && !location_list(p2.dev,p2.dir)) return BADPATH;
+        /* Ordinals are array indices unless staged files must be hidden. */
+        if (!streams_active() && outputkind!=OUTPUT_FILE) {
+            index=skip;
+            skip=0;
+        }
+    }
+    for (;;) {
+        memset(entry.name,0,sizeof(entry.name));
+        if (host) {
+            r = page_next(&cursor,&entry);
+            if (r == 2) break;
+            if (r) return READERR;
+        } else {
+            if (index >= count) break;
+            strcpy(entry.name,directory_entries[index].name);
+            entry.type = directory_entries[index].type;
+            entry.flags = entry_flags(entry.type,DIR_ACCESS(index));
+            entry.blocks = directory_entries[index].blocks;
+            ++index;
+        }
+        if (hidden_entry(entry.name)) continue;
+        if (skip) { --skip; continue; }
+        memcpy((void *)dst,&entry,sizeof(entry));
+        dst += sizeof(entry);
+        if (++used==cap) {
+            if (host) channel_close(6);
+            break;
+        }
+    }
+    NATIVE_X = used;
+    return OK;
+}
+
+/* Probe only physical listeners through the ceiling. Logical aliases
+ * beyond the ceiling are already known and need no bus transaction. */
+static Byte drives(Word addr)
+{
+    Byte upper, dev, mask[4] = {1,0,0,0};
+    Word dst;
+    if (!owned(addr,3)) return INVALID;
+    upper = *(Byte *)addr;
+    dst = *(Word *)(addr+1);
+    if (!upper) upper = 15;
+    if (upper<8 || upper>30 || !owned(dst,4)) return INVALID;
+    if (streams_active()) return BUSY;
+    /* Reopening a drive through FILEMAN's picker must notice disk swaps. */
+    cachevalid = 0;
+    for (dev=8; dev<=30; ++dev)
+        if (subst_find(dev) || (dev<=upper && drivepresent(dev)))
+            mask[dev>>3] |= 1 << (dev&7);
+    memcpy((void *)dst,mask,4);
+    return OK;
 }
 
 /* The remembered directory includes the SUBST prefix. Only the logical
@@ -311,6 +511,7 @@ static __noinline void native_dispatch(void)
     unsigned char service = NATIVE_A;
     unsigned int address = NATIVE_XY;
     NATIVE_A = 0;
+    if (service!=0x54 && FS->paging) end_pages();
     switch (service) {
     case 1: /* GETVERSION */
         NATIVE_X = atoi(VERSION);
@@ -371,6 +572,9 @@ static __noinline void native_dispatch(void)
     case 0x15: /* ISREDIRECTED */
         NATIVE_X = redirected;
         break;
+    case 0x16: /* CLS */
+        clear();
+        break;
     case 0x21: /* GETCOUNTRY */
         if (!owned(address, 13)) NATIVE_A = INVALID;
         else {
@@ -392,6 +596,12 @@ static __noinline void native_dispatch(void)
         NATIVE_X = drive;
         NATIVE_Y = dosdrives();
         break;
+    case 0x2a: /* SETENV */
+        NATIVE_A = set_environment(address);
+        break;
+    case 0x2b: /* GETDRIVES */
+        NATIVE_A = drives(address);
+        break;
     case 0x28: /* GETDRIVEINFO */
     case 0x29: /* GETDISKFREE */
         optionalheader = 1;
@@ -399,10 +609,12 @@ static __noinline void native_dispatch(void)
         FS->diagnostic[0] = NATIVE_A = storage_info(service,address);
         optionalheader = 0;
         break;
+    case 0x54: /* READDIR */
     case 0x4a: case 0x4b: case 0x4c:
         optionalheader = 1;
         memset(FS->diagnostic,0,5);
-        NATIVE_A = FS->diagnostic[0] = search(service,address);
+        NATIVE_A = FS->diagnostic[0] = service==0x54 ? read_page(address) : search(service,address);
+        if (NATIVE_A && FS->paging) end_pages();
         optionalheader = 0;
         break;
     case 0x4d: case 0x4e: case 0x4f: case 0x50:
@@ -410,6 +622,7 @@ static __noinline void native_dispatch(void)
         NATIVE_A = service;
         native_mutate();
         break;
+    case 0x55: /* GETERRORTEXT */
     case 0x40: case 0x41: case 0x42: case 0x43:
     case 0x48: case 0x49:
     case 0x44: case 0x45: case 0x46: case 0x47:

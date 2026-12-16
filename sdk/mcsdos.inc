@@ -14,6 +14,7 @@ DOSWRITEBUF     = $12
 DOSNEWLINE      = $13
 DOSCONWRITE     = $14
 DOSISREDIRECTED = $15
+DOSCLS          = $16
 DOSGETENV       = $20
 DOSGETCOUNTRY   = $21
 DOSGETDATETIME  = $22
@@ -25,6 +26,10 @@ DOSTRUENAME     = $27
 ; X/Y -> logical drive byte, destination word
 DOSGETDRIVEINFO = $28
 DOSGETDISKFREE  = $29
+; X/Y -> name pointer, value pointer. Empty value removes a variable.
+DOSSETENV       = $2a
+; X/Y -> upper IEC address (0 defaults to 15), mask pointer
+DOSGETDRIVES    = $2b
 DOSDRIVELEN     = 5
 DOSDRIVELOGICAL = 0
 DOSDRIVEDEVICE  = 1
@@ -105,6 +110,11 @@ DOSRMDIR        = $50
 DOSFCOPY        = $51
 DOSFSETATTR     = $52
 DOSFSETTIME     = $53
+; Path pointer, offset word, records pointer, capacity byte, flags (0 or DOSPAGEKEEP). X=count.
+DOSREADDIR      = $54
+DOSPAGEKEEP     = 1  ; permit host cursor reuse between consecutive pages
+; Destination pointer, capacity, error code
+DOSGETERRORTEXT = $55
 ; FDELETE, RMDIR: X/Y points directly to the name. Others point to
 ; a path word followed by the fields below (little-endian).
 ; FRENAME: destination word. MKDIR: 1581 sector count word or zero.
@@ -124,6 +134,7 @@ DOSCREATE        = 1
 DOSREPLACE       = 2
 DOSAPPEND        = 3
 DOSAUTO          = 0
+DOSDEL           = 0
 DOSSEQ           = 16
 DOSPRG           = 17
 DOSUSR           = 18

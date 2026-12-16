@@ -20,9 +20,14 @@ require('./shell')('native-directories',async ({disk,command,enter})=>{
     await test('md test 400',5);
     await enter('subst 10: 8:\\test');
     await test('rd test',8);
+    await test('ren test moved',8);
     await test('rd 10:',1);
     await enter('subst 10: /d');
     await enter('copy optest.com test\\inner.com');
+    await test('ren test optest.com',8); // active executable
+    await test('ren test config.sample',5);
+    await test('ren test moved');
+    await test('ren moved test');
     await test('rd test',7);
     await test('del test\\inner.com');
     await test('rd test');

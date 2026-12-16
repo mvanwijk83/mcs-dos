@@ -22,7 +22,8 @@ static unsigned char preparewrite(const Path *p){return 1;}
 static unsigned char location_file(unsigned char d,const char *p){return allowed;}
 static void error(const char *s){++errors;}
 static void say(const char *s){++errors;}
-static void softiec_rename(void){++uci;}
+static char workspace[960];
+static void softiec_rename(const Path *source,char *work){++uci;}
 static unsigned char command(unsigned char d,const char *s){strcat(sent,s);strcat(sent,";");return 1;}
 ${functions('renamecmd')}
 static void reset(unsigned char m,unsigned char t,unsigned char k){model=m;files[0].type=t;kind=k;allowed=1;exists=errors=uci=0;sent[0]=0;}

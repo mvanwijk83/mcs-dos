@@ -98,7 +98,11 @@ static void execute(void){
         if(mode>=20){
             memset(reply,0,12);
             if(strcmp(a,"data.bin.seq"))status("88,FILE NOT FOUND");
-            if(mode==20){reply[0]=1;reply[1]=2;}
+            if(mode==20){
+                reply[0]=1;reply[1]=2;
+                /* FAT 2025-12-16 13:27:42 */
+                reply[4]=0x90;reply[5]=0x5b;reply[6]=0x75;reply[7]=0x6b;
+            }
             if(mode==22)bytes=8;
             if(mode==24)reply[11]=16;
         }
@@ -139,6 +143,7 @@ static void reset(unsigned char m){
     list_tried=list_saved=list_valid=getpaths=diropens=cancel=cancel_output=0;
     outused=ox=outputcol=pagelines=redirected=0;output[0]=0;
 }
+${functions('leap','datetime_valid','fat_datetime')}
 // Real FSTAT lookup and record layout over a one-entry IEC listing.
 ${fs.readFileSync('tests/native-stat.h','utf8').replace('/* FILE STATE */',
     fs.readFileSync('src/native-state.h','utf8').match(/typedef unsigned char Byte;[^]*?#define FS .*/)[0])
@@ -146,16 +151,27 @@ ${fs.readFileSync('tests/native-stat.h','utf8').replace('/* FILE STATE */',
     .match(/static int lookup\([^]*?static Byte metadata\([^]*?\n\}/)[0])}
 int main(void){
     MountRecord native;
-    reset(0);softiec_rename();
+    Path source;
+    reset(0);
+    source=p1;
+    strcpy(p1.name,"RUNNING.COM");
+    memset(workspace,0xa5,sizeof(workspace));
+    memcpy(saved_frame,workspace,sizeof(workspace));
+    cancel=1;
+    if(!softiec_rename(&source,(char *)directory_entries)||errors||!renamed||
+       strcmp(from,"Very Long Source Folder")||strcmp(to,"new")||
+       strcmp(p1.name,"RUNNING.COM")||memcmp(workspace,saved_frame,sizeof(workspace)))return 90;
+    p1=source;
+    reset(0);softiec_rename(&p1,workspace);
     if(errors||!renamed||renames!=1||restores!=1||strcmp(path,"/SD/Original/")||strcmp(from,"Very Long Source Folder")||strcmp(to,"new"))return 1;
-    reset(2);softiec_rename();if(errors!=1||renamed||renames!=1||restores!=1||strcmp(path,"/SD/Original/")||strcmp(last,"INVALID NAME"))return 2;
-    reset(3);softiec_rename();if(errors!=1||renames||restores!=1||strcmp(last,SYSOUT_AMBIGUOUS_DIRECTORY))return 3;
-    reset(4);softiec_rename();if(errors!=1||renames||restores!=1||aborts!=1||ticks>130)return 4;
-    reset(5);softiec_rename();if(errors!=1||writes||renames||restores||aborts)return 5;
-    reset(6);memset(path,'x',520);path[520]=0;softiec_rename();if(errors!=1||renames||restores||aborts!=1)return 6;
-    reset(7);softiec_rename();if(errors!=1||renames||restores!=1||strcmp(last,SYSOUT_DIRECTORY_NOT_FOUND))return 7;
-    reset(8);softiec_rename();if(errors!=1||!renamed||renames!=1||restores!=1||strcmp(last,SYSOUT_ULTIMATE_DOS_RESTORE_FAILED))return 8;
-    reset(0);strcpy(path,"/USB1/Very Long Parent Directory/Very Long Source Folder/Inner/");softiec_rename();
+    reset(2);softiec_rename(&p1,workspace);if(errors!=1||renamed||renames!=1||restores!=1||strcmp(path,"/SD/Original/")||strcmp(last,"INVALID NAME"))return 2;
+    reset(3);softiec_rename(&p1,workspace);if(errors!=1||renames||restores!=1||strcmp(last,SYSOUT_AMBIGUOUS_DIRECTORY))return 3;
+    reset(4);softiec_rename(&p1,workspace);if(errors!=1||renames||restores!=1||aborts!=1||ticks>130)return 4;
+    reset(5);softiec_rename(&p1,workspace);if(errors!=1||writes||renames||restores||aborts)return 5;
+    reset(6);memset(path,'x',520);path[520]=0;softiec_rename(&p1,workspace);if(errors!=1||renames||restores||aborts!=1)return 6;
+    reset(7);softiec_rename(&p1,workspace);if(errors!=1||renames||restores!=1||strcmp(last,SYSOUT_DIRECTORY_NOT_FOUND))return 7;
+    reset(8);softiec_rename(&p1,workspace);if(errors!=1||!renamed||renames!=1||restores!=1||strcmp(last,SYSOUT_ULTIMATE_DOS_RESTORE_FAILED))return 8;
+    reset(0);strcpy(path,"/USB1/Very Long Parent Directory/Very Long Source Folder/Inner/");softiec_rename(&p1,workspace);
     if(errors||!renamed||strcmp(path,"/USB1/Very Long Parent Directory/new/Inner/"))return 9;
     if(!softiec_matches((const unsigned char *)"hex{c1} name",12,"HEX\\xc1 NAME"))return 10;
     if(!softiec_matches((const unsigned char *)"Very Long Parent Directory",26,"VERY LONG PARENT"))return 11;

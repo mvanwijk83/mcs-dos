@@ -17,6 +17,7 @@ typedef struct FileState {
     Byte searching;
     char target[17], backup[17]; /* stdout uses outputpath for the stage */
     Byte next, diagnostic[5], copied, remainder, softiec;
+    Byte paging; /* 0 idle, 1 live host channel 6, 2 cached EOF */
 } FileState;
 typedef char FileStateFits[sizeof(FileState) <= sizeof(workspace)-304 ? 1 : -1];
 #define FS ((FileState *)(workspace + 304))

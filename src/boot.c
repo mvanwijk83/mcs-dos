@@ -564,18 +564,69 @@ __noinline void bank_bootsplash(unsigned char wait)
     POKE(0x0319, oldhi);
 }
 
+/* Shared SET/SETENV commit. Work holds a trimmed copy for validation.
+ * Keep the original value intact, including spaces and embedded '='.
+ * Return 1 for a bad name, 2 for a bad value and 11 for no space. */
+static unsigned char env_assign(const char *s, char *value)
+{
+    char name[9], *old, *v;
+    const char *eq;
+    unsigned int n, len, pos, size;
+    unsigned char flags = 0;
+    eq = strchr(s, '=');
+    if (!eq || strchr(s, '"')) return 2;
+    n = eq - s;
+    while (n && s[n - 1] == ' ')
+        --n;
+    len = strlen(eq + 1);
+    if (!n || n > 8) return 1;
+    memcpy(name, s, n);
+    name[n] = 0;
+    uppername(name, name);
+    if (!strcmp(name, "CD") || !strcmp(name, "DRIVE") || !strcmp(name, "VER") ||
+        !strcmp(name, "DATE") || !strcmp(name, "TIME") || !strcmp(name, "COUNTRY") ||
+        !strcmp(name, "BUILD") || !strcmp(name, "CWD")) return 1;
+    if (len > ENVVALUE) return 2;
+    strcpy(value, eq + 1);
+    v = value;
+    while (*v == ' ')
+        ++v;
+    size = strlen(v);
+    while (size && v[size - 1] == ' ')
+        v[--size] = 0;
+    if (*v && !strcmp(name, "DIRCMD") && !dirdefaults(v, &flags)) return 2;
+    /* Validate the replacement and available space before removing the old packed entry. */
+    old = envget(name);
+    size = old ? strlen(old) + strlen(name) + 2 : 0;
+    if (envused - size + (len ? n + len + 2 : 0) > ENVSIZE) return 11;
+    if (old) {
+        pos = old - environment - n - 1;
+        memmove(environment + pos, environment + pos + size, envused - pos - size);
+        envused -= size;
+    }
+    if (len) {
+        memcpy(environment + envused, name, n);
+        environment[envused + n] = '=';
+        strcpy(environment + envused + n + 1, eq + 1);
+        envused += n + len + 2;
+    }
+    return 0;
+}
+
 /* List, validate, replace or remove a packed environment variable.
  *
  * s: Unparsed text following SET; an empty string lists all variables. */
 __noinline void bank_setcmd(const char *s)
 {
-    /* Shell SET only. A native SETENV must supply separate storage
-     * because the application frame occupies command scratch. */
-    char *value = workspace;
-    char name[9], *old, *v;
     const char *eq;
-    unsigned int n, len, pos, size;
-    unsigned char flags = 0;
+    unsigned int pos;
+    unsigned char result;
+    /* The native frame occupies workspace. SETENV stages a bounded
+     * NAME=value at io[0..41] and uses io[42..74] for validation. */
+    if (!s) {
+        io[0] = env_assign((char *)io, (char *)io + 42);
+        return;
+    }
     while (*s == ' ')
         ++s;
     if (!strcmp(s, "/?")) {
@@ -600,61 +651,9 @@ __noinline void bank_setcmd(const char *s)
             return;
         }
     }
-    eq = strchr(s, '=');
-    if (!eq || strchr(s, '"')) {
-        error(SYSOUT_ENV_INVALID_VALUE);
-        return;
-    }
-    n = eq - s;
-    while (n && s[n - 1] == ' ')
-        --n;
-    len = strlen(eq + 1);
-    if (!n || n > 8) {
-        error(SYSOUT_ENV_INVALID_NAME);
-        return;
-    }
-    memcpy(name, s, n);
-    name[n] = 0;
-    uppername(name, name);
-    if (!strcmp(name, "CD") || !strcmp(name, "DRIVE") || !strcmp(name, "VER") ||
-        !strcmp(name, "DATE") || !strcmp(name, "TIME") || !strcmp(name, "COUNTRY") ||
-        !strcmp(name, "BUILD") || !strcmp(name, "CWD")) {
-        error(SYSOUT_ENV_INVALID_NAME);
-        return;
-    }
-    if (len > ENVVALUE) {
-        error(SYSOUT_ENV_INVALID_VALUE);
-        return;
-    }
-    strcpy(value, eq + 1);
-    v = value;
-    while (*v == ' ')
-        ++v;
-    size = strlen(v);
-    while (size && v[size - 1] == ' ')
-        v[--size] = 0;
-    if (*v && !strcmp(name, "DIRCMD") && !dirdefaults(v, &flags)) {
-        error(SYSOUT_ENV_INVALID_VALUE);
-        return;
-    }
-    /* Validate the replacement and available space before removing the old packed entry. */
-    old = envget(name);
-    size = old ? strlen(old) + strlen(name) + 2 : 0;
-    if (envused - size + (len ? n + len + 2 : 0) > ENVSIZE) {
-        error(SYSOUT_ENV_FULL);
-        return;
-    }
-    if (old) {
-        pos = old - environment - n - 1;
-        memmove(environment + pos, environment + pos + size, envused - pos - size);
-        envused -= size;
-    }
-    if (len) {
-        memcpy(environment + envused, name, n);
-        environment[envused + n] = '=';
-        strcpy(environment + envused + n + 1, eq + 1);
-        envused += n + len + 2;
-    }
+    result = env_assign(s, workspace);
+    if (result) error(result == 1 ? SYSOUT_ENV_INVALID_NAME :
+                      result == 2 ? SYSOUT_ENV_INVALID_VALUE : SYSOUT_ENV_FULL);
 }
 
 #pragma code(storage_code)

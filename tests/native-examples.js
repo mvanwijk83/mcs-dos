@@ -1,6 +1,6 @@
 const fs = require('fs'), assert = require('assert/strict');
 const disk = require('../sdk/examples');
-for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir','envtest','pathinfo','driveinfo','optest'])
+for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir','envtest','pathinfo','driveinfo','optest','dirpage'])
     assert.deepEqual([...fs.readFileSync('build/native-examples/'+name+'.com').subarray(10,12)],[1,0],name);
 require('./shell')('native-examples', async session => {
     const {command,enter} = session;
@@ -26,6 +26,8 @@ require('./shell')('native-examples', async session => {
         'Logical: 8:\\new.txt','Backing: 8:\\new.txt');
     await check('driveinfo','Drive 8 -> 8','Filesystem: 1541',' blocks');
     await check('driveinfo 0','Drive 0 -> 0','Filesystem: Cartridge',' bytes');
+    await check('dirpage /d','Drives: 0 8');
+    await check('dirpage 8: 19','Entries: 8');
     await check('optest copy status.com 0:trial','OPTEST OK');
     await check('optest ren 0:trial saved.com','OPTEST OK');
     await check('optest stamp 0:saved.com','OPTEST OK');
@@ -37,7 +39,7 @@ require('./shell')('native-examples', async session => {
     await check('filetest 0:pattern','Verified 513 bytes');
     await check('info 0:pattern','SEQ  Blocks: 3  Bytes: 513');
     await check('hash 0:pattern','CRC16=D433');
-    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 24');
+    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 26');
     await check('marc /?','MARC v1.0','Usage:','MARC [/]a archive source [option]',
         'MARC [/]t archive','LZSS compression, 2 KB dictionary');
     await check('marc a 0:pack 0:pattern','Done.');
@@ -45,15 +47,15 @@ require('./shell')('native-examples', async session => {
     // ARGPROBE.COM ends with a short input block that flushes the writer.
     // Exercise the real wildcard and all subsequent member boundaries.
     for (const [cmd,summary,success] of [
-        ['marc a 0:backup *.com','Archived 24 files','Done.'],
-        ['marc l 0:backup','xdir.com         ','24 files         '],
-        ['marc t 0:backup','xdir.com         OK','Tested 24 files: archive OK.']
+        ['marc a 0:backup *.com','Archived 26 files','Done.'],
+        ['marc l 0:backup','xdir.com         ','26 files         '],
+        ['marc t 0:backup','xdir.com         OK','Tested 26 files: archive OK.']
     ]) {
         await enter('cls');
         const text = await enter(cmd,600);
         console.log(cmd,text);
         if (cmd==='marc l 0:backup') {
-            const totals = text.split('\n').find(line=>line.startsWith('24 files'));
+            const totals = text.split('\n').find(line=>line.startsWith('26 files'));
             assert(totals && /^ *\d+ +\d+$/.test(totals.slice(17)) && totals.length===30,text);
         }
         assert(text.includes(summary) && text.includes(success),text);
@@ -65,6 +67,10 @@ require('./shell')('native-examples', async session => {
     await check('sysstat.com','MCS-DOS 2.3  API 1.0','Logical drive: 8','Directory: \\', 'Allocation: 8167 bytes');
     await check('run "sysstat" /v "two  words" "" /a/b','Arg 0=[sysstat]',
         'Arg 1=[/v]','Arg 2=[two  words]','Arg 3=[]','Arg 4=[/a]','Arg 5=[/b]');
+    await check('sysstat /s testvar "native value"','Variable set');
+    await check('echo BATCH=%TESTVAR%','BATCH=native value');
+    await check('sysstat /s testvar ""','Variable removed');
+    await check('sysstat /e testvar','Variable not found');
     await enter('set TESTVAR=abc def');
     await check('sysstat.com /e testvar','abc def');
     await check('sysstat.com /e missing','Variable not found');
@@ -86,6 +92,7 @@ require('./shell')('native-examples', async session => {
     const limit = demo.match(/Exclusive limit \$([0-9A-F]{4})/);
     assert(limit && parseInt(limit[1],16) < 0x9fe7,demo);
     await check('limit.com','Exclusive limit $9FE7');
+    await require('./fileman')(session);
     await require('./nibbles')(session,false);
     await check('limit.com','Exclusive limit $9FE7');
 }).then(() => {

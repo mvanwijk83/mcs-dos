@@ -431,12 +431,13 @@ __noinline unsigned char host_remove(Path *p, unsigned char recursive)
 }
 
 __noinline unsigned char bank_softiec_target(void);
-__noinline void bank_softiec_rename(void);
-__noinline void softiec_rename(void)
+__noinline unsigned char bank_softiec_rename(const Path *source, char *work);
+__noinline unsigned char softiec_rename(const Path *source, char *work)
 {
     BANK_PUSH(BANK_SOFTIEC);
-    bank_softiec_rename();
+    unsigned char ok = bank_softiec_rename(source, work);
     BANK_POP();
+    return ok;
 }
 __noinline unsigned char softiec_target(void)
 {

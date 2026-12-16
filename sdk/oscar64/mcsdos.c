@@ -90,6 +90,15 @@ __noinline unsigned char dosnewline(void)
     };
 }
 
+__noinline unsigned char doscls(void)
+{
+    return __asm {
+        lda #$16
+        jsr DOSAPI
+        sta accu
+    };
+}
+
 __noinline unsigned char dosconwrite(const char *text)
 {
     return __asm {
@@ -230,6 +239,11 @@ static __forceinline unsigned char storage(unsigned char service, unsigned char 
     unsigned char result = record(service, request);
     if (!result) changed(dst);
     return result;
+}
+
+__noinline unsigned char dosgetdrives(unsigned char upper, unsigned long *mask)
+{
+    return storage(0x2b, upper, mask);
 }
 
 __noinline unsigned char dosgetdriveinfo(unsigned char drive, DosDriveInfo *info)
@@ -432,6 +446,49 @@ static __forceinline unsigned char change(unsigned char service, const void *ptr
         jsr DOSAPI
         sta accu
     };
+}
+
+__noinline unsigned char dosgeterrortext(unsigned char code, char *buffer, unsigned char capacity)
+{
+    unsigned char request[4];
+    *(char **)request = buffer;
+    request[2] = capacity;
+    request[3] = code;
+    unsigned char result = change(0x55,request);
+    if (!result) changed(buffer);
+    return result;
+}
+
+__noinline unsigned char dosreaddir(const char *path, unsigned int offset, DosFind *entries,
+                                   unsigned char capacity, unsigned char flags, unsigned char *count)
+{
+    unsigned char request[8], *ptr = request;
+    *(const char **)request = path;
+    *(unsigned int *)(request+2) = offset;
+    *(DosFind **)(request+4) = entries;
+    request[6] = capacity;
+    request[7] = flags;
+    unsigned char result = __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #$54
+        jsr DOSAPI
+        stx opened
+        sta accu
+    };
+    if (!result) {
+        *count = opened;
+        if (*count) changed(entries);
+    }
+    return result;
+}
+
+__noinline unsigned char dossetenv(const char *name, const char *value)
+{
+    const char *request[2];
+    request[0] = name;
+    request[1] = value;
+    return change(0x2a,request);
 }
 
 __noinline unsigned char dosfdelete(const char *path)

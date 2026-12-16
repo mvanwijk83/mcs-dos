@@ -52,7 +52,7 @@ static Byte issue(void)
     return native_files(MUTATION_STATUS);
 }
 
-static Byte rename_file(Word dst)
+static Byte rename_file(Word dst, Byte directory, Byte kind)
 {
     Path *source = &FS->slot[0].path;
     int index;
@@ -71,17 +71,35 @@ static Byte rename_file(Word dst)
     if (err) return err;
     if (index >= 0) return EXISTS;
     if (!location_file(p2.dev,p2.dir)) return BADPATH;
+    if (directory && drivemodel(p2.dev,0)==DRIVE_SOFTIEC) {
+        /* Shell REN uses workspace, which contains our active native frame. */
+        cachevalid = 0;
+        return softiec_rename(source,(char *)directory_entries) ? OK : WRITEERR;
+    }
     snprintf(diskcmd,sizeof(diskcmd),"r0:%s=%s",p2.name,source->name);
-    return issue();
+    err = issue();
+    if (!err && directory && kind==1 && !mount_active(p2.dev)) {
+        snprintf(diskcmd,sizeof(diskcmd),"r-h/%s/:%s",p2.name,p2.name);
+        err = issue();
+    }
+    return err;
+}
+
+static Byte contains_path(const char *dir, const char *child, Byte n)
+{
+    return !strnicmp(dir,child,n) && (!dir[n] || dir[n]==0x5c);
 }
 
 /* Check physical working paths and every alias, even when RD names the
  * backing device directly. Never descend into a partition-list root. */
-static Byte remove_dir(Byte kind)
+static Byte directory_guard(void)
 {
     Path *child = &FS->slot[0].path;
     Byte i, n, dev;
     Substitution *alias;
+    MemoryBlock *owner;
+    BatchImage *image;
+    MountRecord *record = (MountRecord *)io;
     *child = p2;
     if (!path_join(child)) return BADPATH;
     n = strlen(child->dir);
@@ -90,8 +108,28 @@ static Byte remove_dir(Byte kind)
         dev = alias ? alias->target : i;
         if (dev!=p2.dev) continue;
         working_get(i,(char *)io);
-        if (!strnicmp((char *)io,child->dir,n) && (!io[n] || io[n]==0x5c)) return BUSY;
+        if (contains_path((char *)io,child->dir,n)) return BUSY;
     }
+    if ((p1.dev==p2.dev && contains_path(p1.dir,child->dir,n)) ||
+        (outputkind==OUTPUT_FILE && outputpath.dev==p2.dev &&
+         contains_path(outputpath.dir,child->dir,n))) return BUSY;
+    for (owner=memory_blocks; owner; owner=owner->next) {
+        if (owner->kind!=MEMORY_BATCH) continue;
+        image = (BatchImage *)memory_start(owner);
+        if (image->refs && image->dev==p2.dev &&
+            contains_path((char *)(image+1),child->dir,n)) return BUSY;
+    }
+    for (i=0; i<MOUNT_COUNT; ++i) {
+        mount_get(i,record);
+        if (record->dev && record->source==p2.dev && (i || !mount_active(p2.dev)) &&
+            contains_path(record->dir,child->dir,n)) return BUSY;
+    }
+    return OK;
+}
+
+static Byte remove_dir(Byte kind)
+{
+    Path *child = &FS->slot[0].path;
     if (kind == FS_HOST) return host_remove(&p2,0) ? OK : DENIED;
     if (kind!=1 && kind!=4) return UNSUPPORTED;
     if (!location_list(p2.dev,child->dir)) return READERR;
@@ -126,7 +164,6 @@ static Byte copy_file(Word addr)
     Stream *in = FS->slot, *out = FS->slot+1;
     Byte err, late;
     int n;
-    if (FS->next >= 254) return BUSY;
     NATIVE_XY = addr;
     err = native_files(COPY_SOURCE);
     if (err) return err;
@@ -197,12 +234,16 @@ static Byte change_file(Byte op, Word addr)
     if (index<0) return MISSING;
     type = directory_entries[index].type;
     if (op!=SET_ATTR && DIR_ACCESS(index)==CBM_A_RO) return DENIED;
-    if (op==REMOVE_DIR) {
-        if (type!=CBM_T_DIR && type!=CBM_T_CBM) return BADTYPE;
-        return remove_dir(kind);
+    if (type==CBM_T_DIR || type==CBM_T_CBM) {
+        if (op!=REMOVE_DIR && op!=RENAME_FILE) return BADTYPE;
+        err = directory_guard();
+        if (err) return err;
+        if (op==REMOVE_DIR) return remove_dir(kind);
+        return rename_file(arg,1,kind);
     }
+    if (op==REMOVE_DIR) return BADTYPE;
     if (type<CBM_T_SEQ || type>CBM_T_USR) return BADTYPE;
-    if (op==RENAME_FILE) return rename_file(arg);
+    if (op==RENAME_FILE) return rename_file(arg,0,kind);
     if (op==SET_ATTR) return set_attr(request[2]);
     if (op==SET_TIME) {
         if (p2.dev) return UNSUPPORTED;

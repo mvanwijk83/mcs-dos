@@ -32,6 +32,9 @@ unsigned char dosgetcmdline(char *buffer); /* supply 128 bytes */
 unsigned char dosgetargc(void);
 unsigned char dosgetarg(unsigned char index, char *buffer, unsigned char capacity);
 unsigned char dosgetenv(const char *name, char *buffer, unsigned char capacity);
+/* Update the calling shell's environment. Empty string removes a name.
+ * Returns DOSOK, DOSINVALID or DOSFULL. No percent expansion. */
+unsigned char dossetenv(const char *name, const char *value);
 unsigned char dosgetdrive(void);
 /* Query the remembered directory on logical drive 0 or 8..30.
  * Model 0 means no identified IEC model. Check flags before using counts. */
@@ -70,6 +73,8 @@ typedef struct DosDiskFree {
     unsigned int blocks;
     unsigned long bytes;
 } DosDiskFree;
+/* Probe 8..upper (0 defaults to 15), include cartridge and known aliases. */
+unsigned char dosgetdrives(unsigned char upper, unsigned long *mask);
 unsigned char dosgetdriveinfo(unsigned char drive, DosDriveInfo *info);
 unsigned char dosgetdiskfree(unsigned char drive, DosDiskFree *space);
 unsigned char dosgetcwd(char *buffer, unsigned char capacity); /* 129 bytes */
@@ -86,6 +91,7 @@ unsigned char doswritebuf(const char *text, unsigned int count);
 unsigned char dosnewline(void);
 unsigned char dosconwrite(const char *text);
 unsigned char dosisredirected(void);
+unsigned char doscls(void); /* clear console and home the shell cursor */
 void dosexit(unsigned char status);
 
 
@@ -94,6 +100,7 @@ void dosexit(unsigned char status);
 #define DOSREPLACE 2
 #define DOSAPPEND 3
 #define DOSAUTO 0
+#define DOSDEL 0
 #define DOSSEQ 16
 #define DOSPRG 17
 #define DOSUSR 18
@@ -124,6 +131,7 @@ void dosexit(unsigned char status);
 #define DOSEND 15
 #define DOSRANGE 16
 #define DOSFINDLEN 21
+#define DOSPAGEKEEP 1
 
 typedef struct DosFind {
     char name[17];
@@ -155,6 +163,10 @@ unsigned char dosfseek(unsigned char handle, unsigned long offset);
 unsigned char dosfindfirst(const char *pattern, DosFind *entry);
 unsigned char dosfindnext(DosFind *entry);
 unsigned char dosfindclose(void);
+/* Filesystem order, including DEL. Flags: 0 or DOSPAGEKEEP (reserves host LFN 6 until another service or exit). Count is valid on success. */
+unsigned char dosreaddir(const char *path, unsigned int offset, DosFind *entries,
+                        unsigned char capacity, unsigned char flags, unsigned char *count);
+unsigned char dosgeterrortext(unsigned char code, char *buffer, unsigned char capacity);
 /* Exact names only. Close streams before changing files or directories.
  * A bare new name stays in the source directory. FCOPY preserves type.
  * MKDIR requires a sector count for 1581 media and zero elsewhere. */

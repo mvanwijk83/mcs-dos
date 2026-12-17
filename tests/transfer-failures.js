@@ -30,7 +30,7 @@ static int switchedcopy(unsigned char t){++rawcalls;return 0;}
 static int command(unsigned char d,const char *s){return 1;}
 static int openreadtype(const Path *p,unsigned char n,unsigned char t){return 1;}
 static unsigned char stamps;
-static unsigned char file_datetime(const char *n,unsigned char native,DateTime *d){return 0;}
+static void copy_datetime(const Path *p,DateTime *d){memset(d,0,sizeof(*d));}
 static void cart_settime(char f,const DateTime *d){if(d->year)++errors;++stamps;}
 static int openwrite(const Path *p,unsigned char t){return 1;}
 static void error(const char *s);

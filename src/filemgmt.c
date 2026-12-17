@@ -61,8 +61,11 @@ __noinline int bank_dircompare(unsigned int a, unsigned int b, unsigned char fla
     if (flags & 16)
         result = strcmp(imagetype(directory_entries[a].name, directory_entries[a].type),
                         imagetype(directory_entries[b].name, directory_entries[b].type));
-    else if ((flags & 32) && directory_entries[a].blocks != directory_entries[b].blocks)
-        result = directory_entries[a].blocks < directory_entries[b].blocks ? -1 : 1;
+    else if (flags & 32) {
+        unsigned int left = DIR_AMOUNT(p1.dev, directory_entries, a);
+        unsigned int right = DIR_AMOUNT(p1.dev, directory_entries, b);
+        if (left != right) result = left < right ? -1 : 1;
+    }
     if (!result)
         result = strcmp(directory_entries[a].name, directory_entries[b].name);
     return flags & 64 ? -result : result;
@@ -74,7 +77,7 @@ __noinline void bank_dircmd(void)
     unsigned char bare = 0, lower = 0, sort = 0, wide = 0, col = 0, recursive = 0;
     unsigned int i, j, total = 0, dirs = 0, tmp;
     unsigned int *order = (unsigned int *)workspace;
-    unsigned int usedblocks = 0;
+    unsigned int usedsize = 0;
     char shown[17];
     unsigned char flags = 0, explicit = 0, filter = 255, type, soft, headerlines = 5, native = 0;
     char *defaults = envready ? envget("DIRCMD") : (char *)0;
@@ -223,7 +226,7 @@ __noinline void bank_dircmd(void)
             ++dirs;
         else {
             ++total;
-            usedblocks += directory_entries[j].blocks;
+            usedsize += DIR_AMOUNT(p1.dev, directory_entries, j);
         }
         if (lower)
             strcpy(shown, directory_entries[j].name);
@@ -245,7 +248,7 @@ __noinline void bank_dircmd(void)
     if (col)
         newline();
     if (!bare && !aborted)
-        dirfooter(total, dirs, usedblocks, soft);
+        dirfooter(total, dirs, usedsize, soft);
 }
 
 #pragma code(filemgmt_code)
@@ -873,13 +876,14 @@ __noinline unsigned char bank_directory(unsigned char dev)
     }
     strcpy(volume, ent.name);
     while (!(r = directory_read(2, &ent))) {
-        if (count == MAXFILES) {
+        if (count == MAXFILES || (!dev && count == CART_DIR_LIMIT)) {
             channel_close(2);
             error(SYSOUT_DIR_TOO_LARGE);
             return 0;
         }
         strcpy(directory_entries[count].name, ent.name);
         directory_entries[count].blocks = ent.size;
+        if (!dev) CART_LENGTH(directory_entries, count) = CART_DIR_BYTES;
         if (ent.access == CBM_A_RO)
             directory_locks[count >> 3] |= 1 << (count & 7);
         else
@@ -888,6 +892,7 @@ __noinline unsigned char bank_directory(unsigned char dev)
             !(ent.size % 40) ? CBM_T_DIR : ent.type;
         ++count;
     }
+    if (!dev && r == 2) CART_LENGTH(directory_entries, CART_DIR_LIMIT) = CART_DIR_BYTES;
     channel_close(2);
     if (r != 2) {
         error(SYSOUT_ERR_READING_BANK_DIR);

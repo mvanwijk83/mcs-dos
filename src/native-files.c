@@ -155,7 +155,7 @@ static Byte start(Path *p, Byte f, Byte mode, Byte type)
     /* RTC auto-detection cycles through IEC command channels. Evicting
      * an active drive's SA15 also closes its data files on a 1541.
      * Leave the optional creation date unset while IEC is reserved. */
-    if (mode && !p->dev && !(FS->slot[0].id && FS->slot[0].path.dev) &&
+    if (mode && !p->dev && !FS->copycart && !(FS->slot[0].id && FS->slot[0].path.dev) &&
         !(FS->slot[1].id && FS->slot[1].path.dev) &&
         !(outputkind == OUTPUT_FILE && outputpath.dev)) cart_touch(f);
     return OK;
@@ -413,6 +413,7 @@ static __forceinline Byte open_file(Byte *request, Byte op)
     }
     if (type < CBM_T_SEQ || type > CBM_T_USR) return BADTYPE;
     if (!location_file(p2.dev,p2.dir)) return BADPATH;
+    if (op == COPY_SOURCE && FS->copycart) copy_datetime(&p2, &FS->copytime);
     s->position = 0;
     s->type = type;
     s->path = p2;

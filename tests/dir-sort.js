@@ -43,7 +43,8 @@ struct Entry {
     unsigned char type;
     unsigned int blocks;
 };
-static struct Entry files[] = {${fixtures.map(f => `{"${f[0]}",${f[1]},${f[2]}}`).join(',')}};
+static struct {unsigned char dev;} p1={8};
+static struct Entry files[64] = {${fixtures.map(f => `{"${f[0]}",${f[1]},${f[2]}}`).join(',')}};
 
 /* Supply predictable file-type labels for the independent ordering fixtures.
  *
@@ -69,6 +70,8 @@ int main(void)
     if(!diroption("/D",&flags)||dir_dates!=1)return 141;
     if(!dirdefaults("/D /C /ON",&flags)||dir_dates!=2)return 142;
     if(diroption("/CX",&flags))return 143;
+    p1.dev=0;CART_LENGTH(files, 1)=3;CART_LENGTH(files, 2)=4;
+    if(dircompare(1,2,32)>=0)return 144;
     return 0;
 }
 `;

@@ -154,7 +154,14 @@ int main(void){
 simulate('build/test-clock-command.c', {regional: true});
 fs.writeFileSync('build/test-timestamp.c', base + `
 static unsigned char io[256],stream[256];static unsigned int at,length;
-static struct {unsigned char dev;} p1={8};
+typedef struct Path {unsigned char dev;char name[17];} Path;
+static Path p1={8},source={9,"ONE.PRG"},outputpath;
+#define OUTPUT_FILE 1
+static unsigned char outputkind,available=1,probes;
+unsigned char clock_snapshot(DateTime *d){
+    ++probes;d->year=2025;d->month=12;d->day=17;d->hour=9;d->minute=8;d->second=7;
+    return available;
+}
 struct DirectoryEntry {char name[17];unsigned int size;unsigned char type,access,remainder;DateTime modified;};
 #define CBM_T_DEL 0
 #define CBM_T_OTHER 4
@@ -174,20 +181,30 @@ static unsigned char softiec_dos(unsigned char cmd,const char *a,const char *b,u
 ${extract('fat_datetime','timestamp_read','timestamp_iec','timestamp_fat')}
 static unsigned char model,printed;
 static unsigned char drivemodel(unsigned char dev,unsigned char refresh){return model;}
-static unsigned char timestamp_ultimate(const char *name,unsigned char native,DateTime *dt){return 0;}
+static unsigned char timestamp_ultimate(const Path *source,const char *name,unsigned char native,DateTime *dt){return 0;}
 void timestamp_print(const DateTime *dt){if(dt->year==2026&&dt->minute==18)++printed;}
 static unsigned char cart_gettime(const char *n,DateTime *d){return 0;}
-${extract('file_datetime','file_timestamp')}
+${extract('file_datetime','copy_datetime','file_timestamp')}
 int main(void){
     DateTime d;unsigned int date,time;
     stream[0]=1;stream[1]=4;length=2;line("\\\"SD2IEC\\\" IK 2A");
     line("\\\"ONE.PRG\\\" PRG 11/21/26   00.18 AM");
-    if(!timestamp_iec("ONE.PRG",&d)||d.year!=2026||d.month!=11||d.day!=21||d.hour||d.minute!=18)return 1;
+    if(!timestamp_iec(8,"ONE.PRG",&d)||d.year!=2026||d.month!=11||d.day!=21||d.hour||d.minute!=18)return 1;
     model=DRIVE_CMD_HD;file_timestamp("ONE.PRG",0);if(printed!=1)return 5;
+    copy_datetime(&source,&d);
+    if(probes||d.year!=2026||d.minute!=18)return 8;
     model=DRIVE_CMD_FD;file_timestamp("ONE.PRG",0);if(printed!=2)return 6;
     file_timestamp(".",0);file_timestamp("..",0);if(printed!=2)return 7;
     length=2;line("\\\"SD2IEC\\\" IK 2A");line("\\\"ONE.PRG\\\" PRG");
-    if(timestamp_iec("ONE.PRG",&d))return 2;
+    if(timestamp_iec(8,"ONE.PRG",&d))return 2;
+    model=DRIVE_1541;
+    copy_datetime(&source,&d);
+    if(probes!=1||d.year!=2025||d.second!=7)return 9;
+    available=0;copy_datetime(&source,&d);
+    if(probes!=2||d.year||d.minute||d.second)return 10;
+    available=1;outputkind=OUTPUT_FILE;outputpath.dev=8;
+    copy_datetime(&source,&d);
+    if(probes!=2||d.year)return 11;
     memset(io,0,sizeof(io));if(timestamp_fat("ONE.PRG",&d))return 3;
     date=((2026-1980)<<9)|(11<<5)|21;time=(15<<11)|(18<<5)|14;
     io[4]=date;io[5]=date>>8;io[6]=time;io[7]=time>>8;

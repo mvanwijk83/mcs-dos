@@ -38,8 +38,11 @@ __noinline void bank_dirwalk(unsigned char flags, unsigned char filter)
                         if (flags & 16)
                             result = strcmp(typename(directory_entries[next].type),
                                             typename(directory_entries[tmp].type));
-                        else if ((flags & 32) && directory_entries[next].blocks != directory_entries[tmp].blocks)
-                            result = directory_entries[next].blocks < directory_entries[tmp].blocks ? -1 : 1;
+                        else if (flags & 32) {
+                            unsigned int left = DIR_AMOUNT(p1.dev, directory_entries, next);
+                            unsigned int right = DIR_AMOUNT(p1.dev, directory_entries, tmp);
+                            if (left != right) result = left < right ? -1 : 1;
+                        }
                         if (!result)
                             result = strcmp(directory_entries[next].name, directory_entries[tmp].name);
                         if (flags & 64)
@@ -181,9 +184,7 @@ __noinline int bank_copyfile(unsigned char moving)
         return 0;
     }
     type = directory_entries[i].type;
-    memset(&modified, 0, sizeof(modified));
-    if (!p2.dev && !file_datetime(p1.name, 0, &modified))
-        memset(&modified, 0, sizeof(modified));
+    if (!p2.dev) copy_datetime(&p1, &modified);
     if (type == CBM_T_REL && (sourcehost || targethost)) {
         error(SYSOUT_UNSUPPORTED_FILE_TYPE);
         return 0;

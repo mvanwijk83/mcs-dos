@@ -52,6 +52,7 @@ typedef struct Path {
     char dir[PATHSIZE]; /* Absolute parent directory; empty means the root. */
     unsigned char logical; /* Original shell drive; dev/dir are resolved for I/O. */
 } Path;
+void copy_datetime(const Path *source, DateTime *dt);
 
 /* A substituted drive's working path contains its immutable target prefix,
  * followed by its independent current directory. No second path buffer is needed. */
@@ -81,6 +82,8 @@ typedef struct Entry {
 } Entry;
 
 extern Entry directory_entries[MAXFILES];
+typedef char CartLengthsFit[sizeof(directory_entries) >=
+    CART_DIR_LIMIT * sizeof(Entry) + (CART_DIR_LIMIT + 1) * sizeof(unsigned int) ? 1 : -1];
 /* The bridge starts at $0880 and is limited to 255 bytes by the build.
  * The bridge tail at $0980-$09BF includes the 37-byte directory lock bitmap.
  * Every published cache fills its bits; no startup initialization is needed. */

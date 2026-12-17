@@ -294,7 +294,8 @@ writes still require hardware checks; stock VICE drive fixtures have no such RTC
 
 `cartridge-timestamps` checks the production mailbox adapters with controlled
 clock replies, including unavailable clocks and copied timestamps or their
-absence. `cartridge-timestamps-session` verifies bundled dates, undated imports,
+absence. The datetime fixture checks the copy-time fallback and suppression
+while IEC output is active. `cartridge-sizes-session` checks a 1541 copy of FILEMAN against the journal, both DIR size layouts, same-block sorting, filtered totals and free bytes. `cartridge-timestamps-session` verifies bundled dates, undated imports without a clock,
 DIR /D and /C, metadata edits, compaction and reboot in VICE.
 
 The standalone disk-wide 1581 CHKDSK experiment uses full D81 fixtures and

@@ -740,8 +740,13 @@ and device details where available.
   synchronous copy. FCOPY consumes no public handles and remains available
   after the last public ID is issued. A replacement must match the source type.
   DOS transfers binary data in 120-byte chunks and commits only after
-  successful transfer. A copy receives the destination's normal creation
-  metadata. Locks and source dates are not copied.
+  successful transfer. Locks are not copied. Cartridge destinations use
+  the same modification time policy as shell COPY and MOVE. DOS preserves
+  the source date when available, otherwise it samples the configured
+  clock before opening the source. If neither supplies a time, the file
+  remains undated. A live IEC output redirection inhibits the fallback
+  probe because cycling command channels can close the redirected file.
+  Other destinations retain their normal creation metadata.
 * FSETATTR accepts 1 to lock and 0 to unlock. The cartridge journals
   the change. Block filesystems use the existing ATTRIB directory entry
   lookup and change only the lock bit. Host filesystems return DOSUNSUPPORTED.
@@ -893,8 +898,20 @@ Unknown codes or insufficient space return DOSINVALID.
 | 4–7 | Exact length if DOSEXACT, including zero |
 | 8–14 | Local year word, month, day, hour, minute and second if DOSDATED |
 
-The cartridge supplies a journal length and optional local time. A host
-listing can supply a valid last-block remainder on an unsaturated count.
+The cartridge supplies a journal length and optional local time.
+FILEMAN and shell DIR use this exact length on drive 0. FILEMAN v1.0
+contains 6,101 bytes (6,099 plus the two-byte load address). DIR also
+shows the 25 logical blocks reported by the cartridge at 254 bytes per
+block. The normal and compact listings, filtered byte totals and /OS
+ordering use the journal length. The free count shows the remaining
+logical payload budget. Journal headers and the 40-file limit can still
+constrain a write. On block-only IEC media DIR retains its allocation
+estimate of 256 bytes per reported block.
+
+The cartridge directory cache stores 40 length words and one free-byte
+word after its 40 possible entries. This reuses RAM reserved for larger
+IEC directories and needs no additional file lookups. A host listing
+can supply a valid last-block remainder on an unsaturated count.
 FSTAT requests the dated listing on partitioned SoftIEC. If a SoftIEC
 file lacks either exact size or modification time, FSTAT resolves its
 FAT name and asks the Ultimate DOS target for FILE_STAT ($08). On older
@@ -1173,9 +1190,9 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26350.8 leaves 120 bytes below $8000. Bank 33 uses
-6,364 bytes, bank 34 uses 8,006 bytes and [bank 35](src/native-mutate.h)
-uses 2,506 bytes. Recheck the generated report
+development build 26351.1 leaves 163 bytes below $8000. Bank 33 uses
+6,364 bytes, bank 34 uses 8,045 bytes and [bank 35](src/native-mutate.h)
+uses 2,588 bytes. Recheck the generated report
 after every change to resident code.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
@@ -1235,6 +1252,8 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Cartridge directory sizes | Build 26351.1 passed the [VICE size test](tests/cartridge-sizes-session.js). DIR reported 6,101 bytes and 25 blocks after copying FILEMAN from a 1541 image. The test also checks /C, /OS with two one-block files, filtered totals and remaining payload bytes against the journal. |
+| Cartridge copy dates | Build 26351.0 passed VICE COPY, MOVE and FCOPY from a 1541 image using a fixed clock response on a disposable cartridge. Journal inspection confirmed all seven timestamp bytes and both 6,101-byte FILEMAN copies. The unmodified build passed the no-clock cartridge session and [FCOPY source date check](tests/opguard.c). Hardware clock verification remains pending. |
 | Phase 9D | FILEMAN v1.0 completed. Build 26350.8 passed cartridge checks and VICE exit tests with the exact banner, blank line and shell prompt on 1541 and 1581 images. The 1541 test also verifies the restored text, background and border colours. |
 | Phase 9C cursor controls | VICE verified the Petmate legend against all 40 screen and colour cells, SPACE details and dismissal, direct operations without SPACE, and guards on empty panes and the parent link. The user confirmed the previous file operations and faster 1541 paging on hardware. |
 | Phase 9C | [VICE operations](tests/fileman-ops.js) passed on a fresh 1581 disk and disposable cartridge, including creation, overwrite refusal and replacement, cancelled prompts, backspace, file and directory rename, deletion and the 400-sector prompt. The 1541 example disk, 1581 SUBST navigation and simulated layout tests passed. Hardware operation tests are pending. |
@@ -1887,7 +1906,11 @@ Closing SA15 can close the archive reader on a 1541. In VICE, extraction
 failed at the next read. Native cartridge opens now skip this optional
 probe while a live IEC stream or IEC file redirection is reserved.
 The same extraction passed after the change. The new file can therefore
-lack a timestamp even on a machine with a clock.
+lack a timestamp even on a machine with a clock. FCOPY can avoid this
+limitation because it owns both streams. It saves the source time or
+clock fallback in FileState before opening the reader and applies it to
+the pending cartridge writer before transferring data. Independent
+FOPEN calls, including MARC extraction, retain the original protection.
 
 **Output columns.** L and T reserve columns 1–16 for each filename and
 column 17 for a separator. L right-aligns the original and packed sizes

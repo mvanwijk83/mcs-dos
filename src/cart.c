@@ -169,7 +169,7 @@ __noinline unsigned char bank_cart_gettime(const char *name, DateTime *dt)
     return dt->year != 0;
 }
 
-/* A copied file explicitly carries its source date, including an absent date. */
+/* Install the precomputed date on a pending writer without probing the clock. */
 __noinline void bank_cart_settime(char f, const DateTime *dt)
 {
     packtime(CART_TEXT, dt);

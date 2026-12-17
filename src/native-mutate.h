@@ -171,6 +171,7 @@ static Byte copy_file(Word addr)
     NATIVE_XY = addr;
     err = native_files(COPY_TARGET);
     if (!err && (!out->id || !out->writing)) err = WRITEERR;
+    if (!err && !out->path.dev && FS->copycart) cart_settime(out->channel,&FS->copytime);
     if (!err) {
         do {
             POKE(144,0);
@@ -210,7 +211,16 @@ static Byte change_file(Byte op, Word addr)
         if (op==MAKE_DIR && arg && (arg<120 || arg>3200 || arg%40)) return INVALID;
     }
     if (FS->slot[0].id || FS->slot[1].id) return BUSY;
-    if (op==COPY_FILE) return copy_file(addr);
+    if (op==COPY_FILE) {
+        /* Resolve the destination before COPY_SOURCE opens its reader.
+         * The normal target open still owns validation and publication. */
+        err = exact_path(arg);
+        if (err) return err;
+        FS->copycart = !p2.dev;
+        err = copy_file(addr);
+        FS->copycart = 0;
+        return err;
+    }
     err = exact_path(first);
     if (err) return err;
     if (location_root(p2.dev,p2.dir)) return DENIED;

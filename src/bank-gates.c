@@ -1644,13 +1644,12 @@ __noinline unsigned char cart_directory(char f, unsigned char first, struct Dire
     return result;
 }
 
-__noinline unsigned char bank_file_datetime(const char *name, unsigned char native, DateTime *dt);
-__noinline unsigned char file_datetime(const char *name, unsigned char native, DateTime *dt)
+__noinline void bank_copy_datetime(const Path *source, DateTime *dt);
+__noinline void copy_datetime(const Path *source, DateTime *dt)
 {
     BANK_PUSH(BANK_TIMESTAMP);
-    unsigned char result = bank_file_datetime(name, native, dt);
+    bank_copy_datetime(source, dt);
     BANK_POP();
-    return result;
 }
 
 __noinline void bank_file_timestamp(const char *name, unsigned char native);

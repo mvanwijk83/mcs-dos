@@ -631,6 +631,8 @@ void dispatch(void)
                     CART_MAILBOX[3] = 0;
                 } else {
                     CART_MAILBOX[3] = 2;
+                    CART_MAILBOX[28] = CAPACITY - livebytes;
+                    CART_MAILBOX[29] = (CAPACITY - livebytes) >> 8;
                     CART_MAILBOX[5] = (CAPACITY - livebytes) / 254;
                     CART_MAILBOX[6] = ((CAPACITY - livebytes) / 254) >> 8;
                 }

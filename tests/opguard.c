@@ -29,6 +29,9 @@ static unsigned char check(void)
         dosfstat("0:first",&info) || info.type!=DOSPRG || info.bytes!=513) return 6;
     if (dosfsettime("0:first",&dt) || dosfstat("0:first",&info) ||
         !(info.flags&DOSDATED) || memcmp(&info.year,&dt,7)) return 7;
+    if (dosfcopy("0:first","0:dated",DOSCREATE) || dosfstat("0:dated",&info) ||
+        !(info.flags&DOSDATED) || memcmp(&info.year,&dt,7) || info.bytes!=513 ||
+        dosfdelete("0:dated")) return 16;
     dt.year=2023;
     if (dosfsettime("0:first",&dt)!=DOSINVALID ||
         dosfsetattr("0:first",1) || dosfstat("0:first",&info) ||

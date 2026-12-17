@@ -28,7 +28,7 @@ typedef struct Entry {char name[17]; unsigned char type; unsigned int blocks;} E
 typedef struct PartitionInfo {unsigned char type;} PartitionInfo;
 static unsigned char partition_info(unsigned char d,unsigned char n,PartitionInfo *p){return 0;}
 struct Path {unsigned char dev; char name[17]; char dir[128];};
-static struct Entry files[6] = {{"del",CBM_T_DEL,1},{"seq",CBM_T_SEQ,2},{"prg",CBM_T_PRG,3},{"usr",CBM_T_USR,4},{"rel",CBM_T_REL,5}};
+static struct Entry files[64] = {{"del",CBM_T_DEL,1},{"seq",CBM_T_SEQ,2},{"prg",CBM_T_PRG,3},{"usr",CBM_T_USR,4},{"rel",CBM_T_REL,5}};
 static struct Path p1,p2;
 static unsigned char drive, envready, pagelines, redirected, outputcol, ox, aborted;
 static unsigned int count=5, freeblocks, workspace[6];

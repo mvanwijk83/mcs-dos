@@ -10,7 +10,7 @@ fs.writeFileSync('build/test-dir-layout.c',`
 #define CBM_T_CBM 21
 typedef struct Entry {char name[17];unsigned int blocks;unsigned char type;} Entry;
 typedef struct PartitionInfo {unsigned char type;} PartitionInfo;
-static Entry files[1];
+static Entry files[64];
 static struct Path {unsigned char dev;char dir[128];} p1={9,""};
 static unsigned char model=DRIVE_CMD_HD,root=1,parttype=1,ox,redirected,outputcol,noseparators;
 static unsigned int freeblocks=24475,used;
@@ -69,7 +69,15 @@ int main(void){
         if(strcmp(output,"${'CHILD'.padEnd(17)}<DIR> 2026-11-22 03:18p\\n"))return 17;
         files[0].type=CBM_T_SEQ;reset();direntry(0,"SIXTEENCHAR.NAME",0);
         if(strcmp(output,"${'SIXTEENCHAR.NAME'.padEnd(17)}SEQ   2026-11-22 03:18p\\n"))return 18;
-        dir_dates=0;
+        dir_dates=0;p1.dev=0;model=DRIVE_1541;files[0].blocks=25;
+        CART_LENGTH(files, 0)=6101;CART_LENGTH(files, CART_DIR_LIMIT)=57899;
+        reset();direntry(0,"FILEMAN.COM",0);
+        if(!strstr(output,"6,101 ( 25 bl)"))return 19;
+        reset();dirfooter(1,0,6101,0);
+        if(!strstr(output,"6,101 bytes")||!strstr(output,"57,899 bytes free"))return 20;
+        dir_dates=2;reset();direntry(0,"FILEMAN.COM",0);
+        if(!strstr(output,"6101"))return 21;
+        dir_dates=0;p1.dev=9;
     }
     return 0;
 }

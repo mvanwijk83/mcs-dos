@@ -29,7 +29,7 @@ int main(void){
     if(!cart_gettime("file",&dt)||dt.year!=2026||dt.month!=12||dt.minute!=42)return 3;
     available=0;cart_touch(3);
     if(reads!=2||sets!=2||cart_gettime("file",&dt)||dt.year)return 4;
-    /* A copy from an undated drive overrides an available clock. */
+    /* Applying a precomputed date never probes the clock again. */
     available=1;memset(&dt,0,sizeof(dt));cart_settime(3,&dt);
     if(reads!=2||sets!=3||stamp[0]||stamp[1])return 5;
     /* A dated copy preserves the original, including seconds. */

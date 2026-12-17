@@ -24,7 +24,6 @@ unsigned char time_parse(const char *s, DateTime *dt);
 void date_format(const DateTime *dt, char *out);
 void time_format(const DateTime *dt, char *out);
 unsigned char clock_snapshot(DateTime *dt);
-unsigned char file_datetime(const char *name, unsigned char native, DateTime *dt);
 void file_timestamp(const char *name, unsigned char native);
 struct DirectoryEntry;
 unsigned char timestamp_read(unsigned char lfn, struct DirectoryEntry *entry);

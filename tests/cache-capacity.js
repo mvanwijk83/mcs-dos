@@ -11,6 +11,7 @@ const harness = `
 #include <string.h>
 #include "../tests/location-fixture.h"
 #define MAXFILES ${capacity}
+static unsigned char CART_MAILBOX[32];
 
 typedef struct {
     unsigned char dev; char name[17]; char dir[128];
@@ -98,10 +99,14 @@ static unsigned char directory_read(unsigned char f, struct DirectoryEntry *e)
         return 0;
     }
     if (cursor - 2 == available) {
+        CART_MAILBOX[28] = 43;
+        CART_MAILBOX[29] = 140;
         e->size = 111;
         return 2;
     }
     sprintf(e->name, "f%03u", cursor - 2);
+    CART_MAILBOX[28] = cursor - 2;
+    CART_MAILBOX[29] = 1;
     e->size = 1;
     e->access = CBM_A_RW;
     if ((cursor - 2) & 1) e->access = CBM_A_RO;
@@ -141,6 +146,13 @@ int main(void)
     p.dev = 8;
     cachevalid = 0;
     if (findfile(&p) != -1 || probes != 2) return 9;
+    available = CART_DIR_LIMIT;
+    if (!directory(0) || count != CART_DIR_LIMIT || freeblocks != 111 ||
+        CART_LENGTH(files, CART_DIR_LIMIT) != 35883U) return 10;
+    for (k = 0; k < count; ++k)
+        if (CART_LENGTH(files, k) != 256 + k || files[k].blocks != 1) return 11;
+    ++available;
+    if (directory(0) || cachevalid) return 12;
     available = MAXFILES + 1;
     closed = errors = 0;
     if (directory(8) || cachevalid || closed != 1 || errors != 1)

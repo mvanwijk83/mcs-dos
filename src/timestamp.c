@@ -48,7 +48,7 @@ static unsigned char timestamp_resolve(const char *alias, char *native)
 
 /* The FAT listing fast path has already selected DOS target 2's directory.
  * Other listings temporarily follow p1 and restore the original UCI path. */
-static unsigned char timestamp_ultimate(const char *name, unsigned char native, DateTime *dt)
+static unsigned char timestamp_ultimate(const Path *source, const char *name, unsigned char native, DateTime *dt)
 {
     char saved[512], resolved[256], part[17];
     const char *q;
@@ -59,7 +59,7 @@ static unsigned char timestamp_ultimate(const char *name, unsigned char native, 
     if (!softiec_dos(0x12, 0, 0, (unsigned char *)saved, sizeof(saved) - 1, &length, &more)) return 0;
     saved[length] = 0;
     if (!softiec_dos(0x11, "/", 0, io, sizeof(io), &length, &more)) goto done;
-    q = p1.dir;
+    q = source->dir;
     while (*q) {
         n = 0;
         while (*q && (unsigned char)*q != 0x5c && n < 16) part[n++] = *q++;
@@ -118,13 +118,13 @@ __noinline unsigned char bank_timestamp_read(unsigned char lfn, struct Directory
 }
 
 /* CMD's cached/native directory path still obtains metadata by name. */
-static unsigned char timestamp_iec(const char *name, DateTime *dt)
+static unsigned char timestamp_iec(unsigned char dev, const char *name, DateTime *dt)
 {
     char request[32];
     struct DirectoryEntry entry;
     unsigned char address[2], row, ok = 0;
     snprintf(request, sizeof(request), "$=t:%s=l", name);
-    if (channel_open(6, p1.dev, 0, request)) { channel_close(6); return 0; }
+    if (channel_open(6, dev, 0, request)) { channel_close(6); return 0; }
     if (channel_read(6, address, 2) != 2) goto done;
     for (row = 0; row < 8; ++row) {
         if (bank_timestamp_read(6, &entry)) break;
@@ -189,23 +189,33 @@ __noinline void bank_timestamp_entry(const char *name, unsigned char type, unsig
 }
 
 /* Read optional source metadata for listings and cartridge copies. */
-__noinline unsigned char bank_file_datetime(const char *name, unsigned char native, DateTime *dt)
+static unsigned char file_datetime(const Path *source, const char *name, unsigned char native, DateTime *dt)
 {
     unsigned char model;
     memset(dt, 0, sizeof(*dt));
     if (!strcmp(name, ".") || !strcmp(name, "..")) return 0;
-    if (!p1.dev) return cart_gettime(name, dt);
-    model = drivemodel(p1.dev, 0);
-    if (model == DRIVE_SOFTIEC) return timestamp_ultimate(name, native, dt);
+    if (!source->dev) return cart_gettime(name, dt);
+    model = drivemodel(source->dev, 0);
+    if (model == DRIVE_SOFTIEC) return timestamp_ultimate(source, name, native, dt);
     if (model >= DRIVE_SD2IEC || model == DRIVE_CMD_HD || model == DRIVE_CMD_FD)
-        return timestamp_iec(name, dt);
+        return timestamp_iec(source->dev, name, dt);
     return 0;
+}
+
+/* Resolve the date before opening the reader. RTC discovery can evict
+ * an IEC command channel and close the data files associated with it.
+ * Never use this fallback for DIR, which reports stored metadata only. */
+__noinline void bank_copy_datetime(const Path *source, DateTime *dt)
+{
+    if (file_datetime(source, source->name, 0, dt)) return;
+    if ((outputkind == OUTPUT_FILE && outputpath.dev) || !clock_snapshot(dt))
+        memset(dt, 0, sizeof(*dt));
 }
 
 /* Emit only a timestamp suffix. Callers own filename/type columns and newline. */
 __noinline void bank_file_timestamp(const char *name, unsigned char native)
 {
     DateTime dt;
-    if (!bank_file_datetime(name, native, &dt)) return;
+    if (!file_datetime(&p1, name, native, &dt)) return;
     bank_timestamp_print(&dt);
 }

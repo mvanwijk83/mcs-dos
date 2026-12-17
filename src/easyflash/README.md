@@ -33,9 +33,17 @@ with the file; rename, attribute changes and compaction preserve them.
 Bundled files retain the build host's modification times (including the original
 source times for copied or converted resources). User writes sample the clock
 selected by DATE/TIME; an unavailable or unset clock leaves the file undated.
-COPY/MOVE retain the source timestamp, including its absence. DIR /D and /C
-leave the date fields blank for undated files.
+COPY, MOVE and native FCOPY preserve the source modification time when
+available. Otherwise they sample the configured clock before opening
+the reader. Live IEC output redirection suppresses this fallback to
+protect its command channel. DIR /D and /C leave the date fields blank
+for undated files.
 
 Only MFJ4 sectors are accepted; each build supplies a fresh journal in its
 cartridge image. The payload ceiling remains 64,000 bytes; record headers can
 reduce it when the directory approaches its 40-file limit.
+
+CART_DIRECTORY returns the exact file length in mailbox bytes 28–29
+(little endian) for each file. The end record uses the same bytes for
+the remaining payload budget and keeps the logical free-block count in
+bytes 5–6. DIR caches both units before closing the directory channel.

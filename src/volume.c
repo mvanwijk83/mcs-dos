@@ -36,7 +36,7 @@ __noinline int bank_editspace(const Path *p, unsigned int bytes)
             if (!strcmp(ent.name, p->name)) {
                 old = ent.size;
                 if (!p->dev)
-                    old = CART_MAILBOX[28] | ((unsigned int)(CART_MAILBOX[29]) << 8);
+                    old = CART_DIR_BYTES;
             }
         }
     }
@@ -66,10 +66,11 @@ __noinline void bank_direntry(unsigned int index, const char *shown, unsigned ch
     PartitionInfo info;
     char label[12];
     const char *blocks, *type;
+    unsigned long bytes = p1.dev ? (unsigned long)entry->blocks * 256 : CART_LENGTH(directory_entries, index);
     if (dir_dates) {
         timestamp_entry(shown, entry->type,
             entry->type == CBM_T_DIR || entry->type == CBM_T_CBM ? 0 : imagekind(entry->name),
-            (unsigned long)entry->blocks * 256, 1);
+            bytes, 1);
         if (!location_root(p1.dev, p1.dir)) file_timestamp(entry->name, 0);
         if (redirected ? outputcol : ox) newline();
         return;
@@ -87,7 +88,7 @@ __noinline void bank_direntry(unsigned int index, const char *shown, unsigned ch
         } else
             print(SYSOUT_DIR_SUBDIR_ENTRY, shown);
     } else {
-        print(SYSOUT_DIR_ENTRY, shown, imagetype(entry->name, entry->type), volume_allocated(entry->blocks));
+        print(SYSOUT_DIR_ENTRY, shown, imagetype(entry->name, entry->type), bank_decimal(bytes));
         if (!soft) {
             blocks = bank_decimal(entry->blocks);
             print(strlen(blocks) > 3 ? SYSOUT_DIR_BLOCKS_SHORT : SYSOUT_DIR_BLOCKS, blocks);
@@ -98,19 +99,20 @@ __noinline void bank_direntry(unsigned int index, const char *shown, unsigned ch
         newline();
 }
 
-__noinline void bank_dirfooter(unsigned int files, unsigned int dirs, unsigned int blocks, unsigned char soft)
+__noinline void bank_dirfooter(unsigned int filecount, unsigned int dirs, unsigned int amount, unsigned char soft)
 {
     unsigned char model = drivemodel(p1.dev, 0);
     unsigned char directories = dirs || model == DRIVE_1581 || model == DRIVE_CMD_HD ||
         model == DRIVE_CMD_FD || model >= DRIVE_SOFTIEC;
-    print(SYSOUT_DIR_TOTAL, files, volume_allocated(blocks));
+    print(SYSOUT_DIR_TOTAL, filecount, p1.dev ? volume_allocated(amount) : bank_decimal(amount));
     newline();
     if (directories)
         print(SYSOUT_DIR_COUNT, dirs);
     else if (!soft)
         outs(SYSOUT_DIR_COUNT_BLANK);
     if (!soft)
-        print(SYSOUT_DIR_FREE, volume_allocated(freeblocks));
+        print(SYSOUT_DIR_FREE, p1.dev ? volume_allocated(freeblocks) :
+            bank_decimal(CART_LENGTH(directory_entries, CART_DIR_LIMIT)));
     if (redirected ? outputcol : ox)
         newline();
 }

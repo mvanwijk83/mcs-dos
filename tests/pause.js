@@ -43,7 +43,7 @@ static int tokenize(char *s) {argc=1;args[0]=s;return 1;}
 #define editcmd() ((void)0)
 #define formatcmd() ((void)0)
 #define labelcmd() ((void)0)
-#define memcmd() ((void)0)
+#define resident_service(op) ((void)0)
 #define typecmd(n) ((void)0)
 #define renamecmd() ((void)0)
 #define runcmd(n,s) ((void)0)

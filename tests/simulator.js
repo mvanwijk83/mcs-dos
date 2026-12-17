@@ -20,7 +20,8 @@ module.exports = function simulate(source, options = {}) {
     if (options.timestamp) regional = regional.replace('void file_timestamp(const char *n,unsigned char native) {}', '');
     else if (!options.regional) regional += '\nvoid timestamp_entry(const char *n,unsigned char t,unsigned char k,unsigned long b,unsigned char known) {}\n';
     const subst = options.subst ? '' : '\n#include "../tests/subst-fixture.h"\n';
-    let fixture = fs.readFileSync(source, 'utf8').replace(/\bmount_get\(/g, 'fixture_mount_get(').replace(/^#pragma bss.*$/gm, '');
+    let fixture = fs.readFileSync(source, 'utf8').replace(/\bmount_get\(/g, 'fixture_mount_get(');
+    if (!options.keepBss) fixture = fixture.replace(/^#pragma bss.*$/gm, '');
     if (!options.subst) fixture = fixture.replaceAll('.logical', '.dev').replaceAll('->logical', '->dev');
     fs.writeFileSync(input, helpers + mounts + regional + subst + '\nstatic unsigned char directory_locks[' + Math.ceil(constant('MAXFILES') / 8) + '];\n#define CBM_A_RO 1\n#define CBM_A_RW 3\n#include "../src/dir-filter.h"\n' + fixture);
     execFileSync(tool('oscar64', 'oscar64'),

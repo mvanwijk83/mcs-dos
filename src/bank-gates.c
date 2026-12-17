@@ -17,6 +17,14 @@
 } while (0)
 #define BANK_POP() bank_leave(__asm { pla; sta accu })
 
+__noinline void bank_resident_service(unsigned char operation);
+__noinline void resident_service(unsigned char operation)
+{
+    BANK_PUSH(BANK_MEMORY);
+    bank_resident_service(operation);
+    BANK_POP();
+}
+
 __noinline void bank_caret_init(void);
 __noinline void caret_init(void)
 {

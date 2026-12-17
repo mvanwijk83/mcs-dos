@@ -448,6 +448,59 @@ static __forceinline unsigned char change(unsigned char service, const void *ptr
     };
 }
 
+__noinline unsigned char doskeep(const DosKeep *request)
+{
+    return change(0x30,request);
+}
+
+__noinline unsigned char dosfindtsr(unsigned long signature, unsigned char previous)
+{
+    unsigned char request[5];
+    *(unsigned long *)request=signature;
+    request[4]=previous;
+    unsigned char *ptr=request;
+    return __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #0x31
+        jsr DOSAPI
+        stx accu
+    };
+}
+
+__noinline unsigned char dosremovetsr(unsigned char id)
+{
+    return change(0x32,(void *)(unsigned int)id);
+}
+
+__noinline unsigned char doscalltsr(unsigned char id, unsigned char command,
+                                   void *buffer, unsigned char length, unsigned char *reply)
+{
+    unsigned char request[5];
+    request[0]=id;
+    request[1]=command;
+    *(void **)(request+2)=buffer;
+    request[4]=length;
+    unsigned char *ptr=request;
+    return __asm {
+        ldx ptr
+        ldy ptr+1
+        lda #0x33
+        jsr DOSAPI
+        bcs failed
+        lda reply
+        sta accu
+        lda reply+1
+        sta accu+1
+        txa
+        ldy #0
+        sta (accu),y
+        lda #0
+    failed:
+        sta accu
+    };
+}
+
 __noinline unsigned char dosgeterrortext(unsigned char code, char *buffer, unsigned char capacity)
 {
     unsigned char request[4];

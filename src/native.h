@@ -6,6 +6,7 @@
 #define NATIVE_LIMIT (*(unsigned int *)workspace)
 #define NATIVE_TAIL (*(char **)(workspace + 150))
 #define NATIVE_FIRST workspace[152]
+#define NATIVE_KEEP workspace[153]
 #define NATIVE_MINOR 0
 __noinline void native_enter(unsigned int limit);
 #define NATIVE_A workspace[147]

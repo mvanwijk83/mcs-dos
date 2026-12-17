@@ -45,6 +45,9 @@ NIBBLES
 
 | File | What to look for |
 |---|---|
+| [EVENTS.COM](sdk/events.c) | [Interactive callback demo](#phase-10c--interactive-events). EVENTS CHECK prints one set of counters per instance. |
+| [ATSR.COM](sdk/atsr.s) | Installs a ca65 counter. See [resident programs](#resident-programs). |
+| [CTSR.COM](sdk/ctsr.c) | Installs an Oscar64 counter. [CTSR CHECK](sdk/ctsr-install.c) messages all instances of both examples. |
 | [STATUS.COM](sdk/status.s) | Returns 42 without printing. Check the exit code immediately. |
 | [HELLO.COM](sdk/hello.s) | Prints a greeting through standard output. |
 | [VERSIONS.COM](sdk/versions.s) | Queries and displays shell 2.3 and API 1.0 independently. |
@@ -540,7 +543,7 @@ the limit supplied at launch. A batch or CALL context lowers it.
 Only one foreground application can run. The allocator's first existing
 block bounds the available prefix, even if a larger gap exists elsewhere.
 The loader never evicts, moves or terminates an earlier allocation to make
-room. This also applies to future residents. The 6510 provides no isolation
+room. This also applies to installed residents. The 6510 provides no isolation
 against an application that disregards its bounds.
 
 KERNAL and I/O are visible with $01=$36 and the cartridge hidden
@@ -594,6 +597,10 @@ other flags and unspecified registers as volatile.
 | $29 | GETDISKFREE | X/Y = request | Copy a seven-byte [free-space record](#storage-queries) |
 | $2A | SETENV | X/Y = request | [Set or remove a stored variable](#setting-environment-variables) |
 | $2B | GETDRIVES | X/Y = request | Copy a four-byte availability bitmap |
+| $30 | KEEP | X/Y = installation request | [Install a resident](#resident-programs) and terminate |
+| $31 | FINDTSR | X/Y = signature and previous ID | X = instance ID, zero when exhausted |
+| $32 | REMOVETSR | X = instance ID, Y = 0 | Force removal |
+| $33 | CALLTSR | X/Y = message request | X = resident reply |
 | $40–$55 | File services | See [requests and results](#native-file-services) | Streams, metadata, diagnostics, reader positioning, directory search and changes |
 
 ### Storage queries
@@ -1157,9 +1164,10 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    The bridge hides the cartridge and restores application zero page before
    returning status and results. The original shell snapshot survives
    every call.
-5. Cleanup restores shell flags, zero page and the file utility bank.
+5. KEEP can also unwind the installer through the saved hardware SP.
+   Cleanup restores shell flags, zero page and the file utility bank.
    The loader restores text colour, cleans up handles, finishes redirection
-   and releases the allocation. IEC stdout flushes in closed 128-byte
+   and releases the allocation unless converted to a resident. IEC stdout flushes in closed 128-byte
    chunks under a staging name. The ordinary bank gate restores its caller.
 
 Command scratch occupies $C300–$C6BF (960 bytes). Outside a native
@@ -1183,6 +1191,10 @@ these live bytes, including any nested file or console helpers they call.
 | $C393–$C395 | Service number or status, X and Y |
 | $C396–$C397 | Command tail pointer |
 | $C398 | First application token in the shell argument list |
+| $C399 | KEEP has consumed the installer |
+| $C39A–$C39B | Resident callback address |
+| $C39C–$C39E | MESSAGE pointer and length |
+| $C39F | Callback ID on entry and reply on return |
 | $C3A2–$C42F | Application $02–$8F |
 | $C430 onward | Two streams, search cursor, redirection reservation, error and lookup state. A compile-time check in [native-state.h](src/native-state.h) enforces the $C6C0 boundary. |
 
@@ -1190,8 +1202,8 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26351.1 leaves 163 bytes below $8000. Bank 33 uses
-6,364 bytes, bank 34 uses 8,045 bytes and [bank 35](src/native-mutate.h)
+development build 26351.4 leaves 64 bytes below $8000. Bank 32 uses
+4,755 bytes, bank 33 uses 6,385 bytes, bank 34 uses 8,045 bytes and [bank 35](src/native-mutate.h)
 uses 2,588 bytes. Recheck the generated report
 after every change to resident code.
 
@@ -1201,7 +1213,7 @@ closes, entry zero holds the match and the cache is invalid. The SoftIEC
 fallback borrows 1,024 bytes starting at entry one for the saved UCI
 path, FAT name and error text. It leaves the native frame, file handles
 and keyboard queue alone. Recheck scratch and zero-page ownership
-before enabling nested commands or callbacks.
+before enabling nested commands or additional callback capabilities.
 
 ## Building and verifying
 
@@ -1252,7 +1264,9 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| Cartridge directory sizes | Build 26351.1 passed the [VICE size test](tests/cartridge-sizes-session.js). DIR reported 6,101 bytes and 25 blocks after copying FILEMAN from a 1541 image. The test also checks /C, /OS with two one-block files, filtered totals and remaining payload bytes against the journal. |
+| Phase 10C and 10D | Build 26351.4 passed 82 unit suites and the cartridge image checks. [Interactive VICE checks](tests/native-events.js) verified callback counts, timer-only subscription, key filtering, literal batch input, ERRORLEVEL, failed lookup, conventional PRG return, BASIC/SHELL and REBOOT. [KEY regression](tests/key-session.js) verified bindings and CTRL execution. Hardware testing is pending. |
+| Phase 10A and 10B | Build 26351.3 passed the [allocator and C callback checks](tests/tsr.js), 82 unit suites in total and the cartridge image checks. The [VICE test](tests/native-tsr.js) loaded one ca65 and two Oscar64 instances, sent messages, rejected ambiguous removal and a malformed installer, rolled back INIT status 77, refused MARC without eviction and reused the middle hole. Both individual removal and UNLOAD /A restored the $9FE7 limit. Both examples and memory recovery were subsequently verified on hardware. |
+| Cartridge directory sizes | Build 26351.1 passed the [VICE size test](tests/cartridge-sizes-session.js). DIR reported 6,101 bytes and 25 blocks after copying FILEMAN from a 1541 image. The test also checks /C, /OS with two one-block files, filtered totals and remaining payload bytes against the journal. Both the timestamp and file size fixes were confirmed on hardware. |
 | Cartridge copy dates | Build 26351.0 passed VICE COPY, MOVE and FCOPY from a 1541 image using a fixed clock response on a disposable cartridge. Journal inspection confirmed all seven timestamp bytes and both 6,101-byte FILEMAN copies. The unmodified build passed the no-clock cartridge session and [FCOPY source date check](tests/opguard.c). Hardware clock verification remains pending. |
 | Phase 9D | FILEMAN v1.0 completed. Build 26350.8 passed cartridge checks and VICE exit tests with the exact banner, blank line and shell prompt on 1541 and 1581 images. The 1541 test also verifies the restored text, background and border colours. |
 | Phase 9C cursor controls | VICE verified the Petmate legend against all 40 screen and colour cells, SPACE details and dismissal, direct operations without SPACE, and guards on empty panes and the parent link. The user confirmed the previous file operations and faster 1541 paging on hardware. |
@@ -1354,14 +1368,14 @@ relying on it.
 
 Keyboard input and line editing remain application responsibilities.
 
-Defer resident extensions and conversion of built-in commands. The table
+Defer conversion of built-in commands. The table
 below also includes longer-term ideas beyond this milestone.
 
 Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications.
 
 | Range | Proposed additions |
 |---|---|
-| $30–$3F | Memory and resident program management |
+| $34–$3F | Further memory and resident program management |
 | $56–$5F | Additional file operations, CHAIN and possibly EXEC |
 | $60–$6F | Device and hardware information |
 | $70–$7F | Cooperative events |
@@ -1945,7 +1959,193 @@ covered CRC rollback, an existing destination, untagged SEQ fallback,
 invalid paths, unsupported LH5, truncated data, a missing source and an
 empty wildcard followed by a successful retry.
 
-### Sharing rules for future TSRs
+## Resident programs
+
+### Phase 10A and 10B — Installation and SDK
+
+ATSR.COM (ca65) and CTSR.COM (Oscar64) install small counters. Each launch
+without arguments installs another instance. Try this on the example disk
+after booting a fresh shell.
+
+```bat
+ATSR
+CTSR
+CTSR
+MEM /C
+CTSR CHECK
+CTSR CHECK
+UNLOAD /I:2
+CTSR CHECK
+UNLOAD ATSR
+UNLOAD /A
+LIMIT
+```
+
+The two checks should show counts of one and then two for each ID. The
+third omits ID 2. LIMIT should report $9FE7 outside a batch on an empty
+system. CTSR DROP removes the first matching C instance through the API.
+CTSR FAIL exercises INIT rollback (ERRORLEVEL 77). CTSR BAD submits an
+invalid entry offset and should print "Install refused".
+
+MEM /C lists residents as R001 through R255. UNLOAD accepts a filename
+with an optional .COM suffix, irrespective of the original path. If names
+collide, specify the decimal ID with /I. UNLOAD /A removes all residents
+even when the list is already empty. Removal needs no executable file,
+consent or cleanup callback. Unload only removes DOS-managed resources.
+An installer must leave no private interrupt hooks or open KERNAL channels.
+
+A four-byte signature identifies a product. The example builder computes
+CRC32 over a stable uppercase ASCII vendor.product string on the host.
+It is an identity convention, with no security guarantees. The runtime
+ID identifies one instance. IDs skip zero and all live IDs when wrapping.
+They are valid only until removal. Rediscover an instance before using it
+from a later command. Multiple instances and duplicate filenames are legal.
+
+### Memory and execution
+
+[Bank 32](src/tsr.c) shares the allocator bank with MEM and UNLOAD.
+Five bytes hold the ID counter, event mask, last scheduler tick, wakeup
+interval and idle tick. Each instance owns the
+payload, seven bytes of metadata (signature, relocated entry word and
+event mask) and the existing 25-byte allocation descriptor. Its state byte
+holds the ID. Only TIMER instances use four extra bytes immediately before
+the metadata for the last timestamp. Their descriptor's bytes field holds
+the interval. Size accounting always uses the complete allocation size.
+There is no separate pool or registration array. The measured ATSR payload is 54 bytes and CTSR is 176 bytes
+including its private stack and zero-initialized data.
+
+The installer is an ordinary native program at $8000. KEEP looks for
+the highest suitable hole above its allocation. Otherwise it converts
+the top of the installer's own block into the new resident, reusing its
+descriptor. It patches the validated source in place and moves it with
+memmove. The loader releases the installer on normal exit, failed INIT
+or placement in a separate hole. It keeps a converted descriptor on
+success. No earlier owner moves. A hole above another owner contributes
+to total free space but cannot extend the contiguous foreground prefix.
+
+Existing residents survive shell commands, batches and native COM launches.
+A conventional C64 program or BASIC takes over the machine. Residents
+are silently lost on that transition. The session journal has only 433
+bytes spare and excludes resident memory. A failed lookup leaves them
+intact. REBOOT and reset discard all instances.
+
+### API 1.0 resident requests
+
+Words are little endian. Calls use JSR $09FC with A = service and X/Y =
+pointer, except REMOVETSR. A returns DOS status as usual. On success
+KEEP terminates the installer directly. A rejected request returns to the
+installer. After relocation begins, a failing INIT terminates the installer,
+rolls back the new allocation and sets ERRORLEVEL to the callback result.
+
+| KEEP offset | Bytes | Field |
+|---|---:|---|
+| 0 | 4 | Product signature |
+| 4 | 2 | Writable payload source linked at $8000 |
+| 6 | 2 | Complete length including private data and stack |
+| 8 | 2 | Callback entry offset inside the payload |
+| 10 | 2 | Pointer to fixups, ignored when count is zero |
+| 12 | 2 | Number of three-byte fixups |
+| 14 | 1 | Event mask, OR of the six events below. Bits 6 and 7 must be zero. |
+| 15 | 1 | TIMER interval, 1–255 KERNAL ticks. Required only with TIMER. |
+
+Each fixup contains a byte offset word and a carry operand. Bit 15 of
+the offset marks a high byte. Low bytes add the low relocation delta.
+High bytes add the high part of (delta + original low byte), supporting
+split immediate operands. Offsets must strictly increase after masking
+bit 15. The table must be disjoint from the payload. The installer and
+fixup records are discarded. See [SDK tooling](sdk/tsr.js) and
+[example packaging](sdk/tsr-examples.js).
+
+FINDTSR reads a four-byte signature and a previous ID byte. Start with
+zero. Continue with the last result in allocation order. DOSMISSING
+and X=0 indicate exhaustion. REMOVETSR takes the ID in X with Y=0.
+CALLTSR takes five bytes (ID, command, buffer pointer word, byte length).
+The buffer must belong to the caller for the entire synchronous call.
+Zero length needs no buffer. X returns the reply on success.
+
+The common callback receives A = event, X = its ID, Y = MESSAGE command,
+KEY byte or zero for other events. During MESSAGE, $C39C–$C39D holds the buffer address and $C39E
+its length. The buffer expires on return. Return via RTS with A = status
+for INIT or reply for MESSAGE. INIT sees the final address and ID before
+installation commits. Bank 32 remains mapped at $A000. Keep the hardware
+stack balanced and leave banking unchanged. DOS saves $02–$8F in I/O
+scratch across each callback and restores $0286. The gateway temporarily
+returns DOSBUSY (A=8, carry set) even for EXIT. No event currently permits
+file I/O, IRQ hooks or retaining pointers into the foreground program.
+
+### Phase 10C — Interactive events
+
+| Bit | SDK constant | When it runs | Return A |
+|---|---|---|---|
+| $01 | DOSINIT | Once at the final address | Zero accepts installation |
+| $02 | DOSPROMPT | Before a new interactive prompt | Ignored |
+| $04 | DOSTIMER | When due on a quiet command-line poll | Ignored |
+| $08 | DOSIDLE | While waiting for input, at most once per six ticks | Ignored |
+| $10 | DOSKEY | Ordinary command-line input before key bindings | Replacement byte or zero to consume |
+| $20 | DOSMESSAGE | Synchronous CALLTSR | Reply byte |
+
+C callbacks use dosevent, dosid and doscommand from [resident.h](sdk/oscar64/resident.h).
+KEY passes its result to the next subscriber in MEM /C address order.
+Zero ends the chain. RETURN and RUN/STOP bypass filters, as do synthesized
+CTRL shortcuts and automatic acceptance of a binding. EDIT, COPY CON,
+batch text and application input bypass these hooks. Prompt redraws during
+completion do not emit a second PROMPT.
+
+The shell caches the event mask at installation and recomputes it after
+removal. The input loop checks the KERNAL key queue and CTRL shortcuts
+first. Without periodic subscribers it skips the scheduler. Otherwise
+it compares the low jiffy byte with a shared delay capped at 128 ticks.
+A due poll reads RDTIM once, checks individual timers and computes the
+next wakeup. A new prompt or directory completion forces a fresh check.
+One tick is about 1/60 second. Late timers fire once and restart from
+the current sample. The clock wraps at 5,184,000 ticks. No events run
+independently during other commands or foreground applications.
+
+Try the following at a fresh prompt, pausing a few seconds before CHECK.
+
+```bat
+EVENTS
+ECHO A!#B
+EVENTS CHECK
+EVENTS TIMER
+EVENTS CHECK
+MEM /C
+UNLOAD /A
+ECHO A!#B
+```
+
+[EVENTS](sdk/events-install.c) occupies 308 bytes including its stack and
+timer. Its filter replaces ! with ? and consumes #, so the first ECHO
+prints A?B. CHECK reports 16-bit prompt, timer, idle and key counters.
+The TIMER variant requests only TIMER and MESSAGE. Its timer advances
+roughly once a second while waiting, with the other counters at zero.
+After unloading, the same ECHO prints A!#B.
+
+### Phase 10D — Lifecycle and measured overhead
+
+[PAL VICE stopwatch measurements](tests/tsr-cycles.js) count cycles from
+one command-line CTRL scan to the next. Median of five quiet polls.
+
+| State | Cycles |
+|---|---:|
+| Build 26351.3, empty | 217 |
+| Build 26351.4, empty | 221 |
+| One EVENTS instance, no work due | 238 |
+| Three EVENTS instances, no work due | 238 |
+
+Seven scheduled calls measured from JSR through return took a median
+6,670 cycles with one instance and 17,319 with three (about 6.8 and
+17.6 ms at 985,248 Hz). This includes bank changes, context preservation
+and the example callbacks. Samples include ordinary idle work. Other
+events coinciding, IRQs and resident code can increase latency. Prefer
+TIMER for infrequent tasks. Keep IDLE and KEY handlers short.
+
+### Following phases
+
+* 10E adds safe file services with the ownership rules below.
+* 10F revisits performance and exercises a practical demonstration utility on hardware.
+
+### Sharing rules for future TSR file services
 
 Separate the lifetime of an open file from time spent executing a DOS
 service. Two readers can have independent positions while DOS serializes
@@ -1990,19 +2190,7 @@ CHAIN could release the current program before starting another
 command. Recursive EXEC requires isolation of global parser, path, batch,
 scratch and redirection state. Two fixed-base programs cannot coexist.
 
-### Later — Resident extensions and external utilities
-
-A TSR installer would run at $8000 and retain a small position-independent
-or relocatable payload high in available memory. Reclaim the installer,
-keep the foreground base free and report resident owners in MEM /C. Avoid
-reserving a fixed pool. Never unload an existing resident to admit a new
-program. Define explicit removal and the policy for full-machine C64
-launches before enabling residents.
-
-Start with cooperative prompt, idle, key, command, return and shutdown
-events. A clock or keyboard macro is a good test. Restrict callbacks to
-safe services until reentrancy, interrupt handling and file ownership are
-settled. Background file I/O and recursive shell calls are out of scope.
+### External utilities
 
 Keep existing commands internal during platform development. Evaluate
 EDIT, CHKDSK, TAPECOPY and other candidates only after measuring resident

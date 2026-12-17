@@ -718,6 +718,10 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
     Path cp;
     clock_t blink;
     unsigned char visible = 1, accept = 0, control, recall = mode == 1;
+    /* Only the interactive prompt owns both scratch buffers. Recheck
+     * elapsed time on the first quiet poll after a command or completion. */
+    unsigned char hooks = recall && !editprompt ? resident_events : 0;
+    if (hooks & TSR_PERIODIC) resident_delay = 0;
     /* Leave room for one bank_input character and its caret after a long prompt. */
     if (!w) {
         newline();
@@ -772,6 +776,7 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
         mod = PEEK(653) & 2;
         if (recall && mod && !oldmod) {
             oldmod = mod;
+            if (hooks & TSR_PERIODIC) resident_delay = 0;
             if (!comp) {
                 /* Complete a filename in the first token too. A complete built-in
                  * command still starts completion of its first argument. */
@@ -865,12 +870,22 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
         control = 0;
         if (accept)
             c = CH_ENTER;
-        else if (kbhit())
+        else if (kbhit()) {
             c = getch();
-        else {
+            if ((hooks & TSR_KEY) && c != CH_STOP && c != CH_ENTER) {
+                workspace[159] = c;
+                resident_service(TSR_KEY);
+                c = workspace[159];
+                if (!c) continue;
+            }
+        } else {
             c = recall && !editprompt ? bank_controlkey() : 0;
-            if (!c)
+            if (!c) {
+                if ((hooks & TSR_PERIODIC) &&
+                    (unsigned char)(PEEK(162) - resident_tick) >= resident_delay)
+                    resident_service(TSR_PERIODIC);
                 continue;
+            }
             control = 1;
         }
         accept = 0;

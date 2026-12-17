@@ -119,7 +119,7 @@ const char *const commands[] = {
     "PRINT", "REM",    "REN",    "RUN",    "TYPE",  "VOL",      "VER",      "SET",
     "REBOOT", "ATTRIB", "FIND", "DISKINIT", "TAPECOPY", "SYSINFO", "KEY", "CD",
     "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK", "DATE", "TIME", "NLSFUNC",
-    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL"};
+    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL", "UNLOAD"};
 
 /* Clear the screen and reset the shell cursor to its top-left corner. */
 void clear(void)
@@ -827,6 +827,8 @@ __noinline void bank_shell_beep(unsigned int ms)
 }
 
 
+#pragma code(memory_code)
+#pragma data(memory_data)
 /* MEM accounts for the complete fixed layout, including state beneath ROM.
  * Unused resident-region space is reserved for shell growth, not allocatable. */
 static unsigned int freememory(void)
@@ -859,7 +861,7 @@ static void memory_listing(void)
     MemoryBlock *block;
     unsigned int address;
     unsigned char listed = 0;
-    char name[17], first[6], last[6];
+    char name[17], first[6], last[6], state[5];
     outs(SYSOUT_MEM_COLUMNS);
     if (redirected || ox) newline();
     outs(SYSOUT_MEM_RULE);
@@ -867,14 +869,22 @@ static void memory_listing(void)
     for (block = memory_blocks; block; block = block->next) {
         listed = 1;
         address = memory_start(block);
-        if (block->kind == MEMORY_BATCH || block->kind == MEMORY_NATIVE)
+        if (block->kind == MEMORY_BATCH || block->kind == MEMORY_NATIVE || block->kind == MEMORY_RESIDENT)
             uppername(block->name, name);
         else
             strcpy(name, block->name);
         memory_address(address, first);
         memory_address(address + block->size - 1, last);
+        if (block->kind == MEMORY_RESIDENT) {
+            unsigned char id = block->state;
+            state[0]='R';
+            state[1]='0'+id/100;
+            state[2]='0'+id/10%10;
+            state[3]='0'+id%10;
+            state[4]=0;
+        }
         print(SYSOUT_MEM_MODULE, first, last, decimal(block->size), name,
-            block->kind == MEMORY_CONTEXT ? "" :
+            block->kind == MEMORY_RESIDENT ? state : block->kind == MEMORY_CONTEXT ? "" :
             block == batch_image || block->state == MEMORY_RUN ? SYSOUT_MEM_RUN : SYSOUT_MEM_WAIT);
         if (redirected || ox) newline();
     }
@@ -911,6 +921,8 @@ __noinline void bank_memcmd(void)
     print(SYSOUT_MEM_FREE, memory_amount(freememory(), width));
 }
 
+#pragma code(hostdir_code)
+#pragma data(hostdir_data)
 /* Validate and dispatch one command using the shared argument and path workspaces.
  *
  * s: Writable command text, including any switches. */
@@ -1124,8 +1136,9 @@ __noinline void bank_executecommand(char *s)
     case 12:
         labelcmd();
         break;
+    case 50:
     case 13:
-        bank_memcmd();
+        resident_service(id == 13 ? 0 : 1);
         break;
     case 14:
         copycmd(1);

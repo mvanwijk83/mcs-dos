@@ -47,6 +47,13 @@ static int path(const char *s,Path *p) {return 0;}
 static const char *drivename(unsigned char d) {return "8";}
 static int directory(unsigned char d) {return 0;}
 static void showprompt(void) {}
+#define TSR_KEY 16
+#define TSR_PERIODIC 12
+static unsigned char resident_events, resident_tick, resident_delay, calls;
+static void resident_service(unsigned char op) {
+    ++calls;
+    workspace[159]=workspace[159]=='X' ? 'Y' : 0;
+}
 ${functions('rawget','rawset','keytext','rawedit','controlkey','input')}
 static void prepare(unsigned char code,unsigned char mod,unsigned char recall) {
     memset(keybindings,0,sizeof(keybindings));strcpy(keybindings,"HELP");
@@ -89,6 +96,11 @@ int main(void) {
     prepare('X',0,0);events[1]=CH_STOP;
     if(input(buf,65,0) || *buf || newlines!=1)return 36;
     for(i=0;i<sizeof(workspace);++i)if(workspace[i]!=42)return 37;
+    resident_events=TSR_KEY;
+    prepare('X',0,1);if(!input(buf,65,1)||strcmp(buf,"Y")||calls!=1)return 38;
+    prepare('Q',0,1);if(!input(buf,65,1)||*buf||calls!=2)return 39;
+    prepare('X',0,0);if(!input(buf,65,INPUT_COPY_CON)||strcmp(buf,"X")||calls!=2)return 40;
+    prepare(CH_STOP,0,1);if(!input(buf,65,1)||*buf||calls!=2)return 41;
     return 0;
 }
 `;

@@ -568,7 +568,7 @@ static void native_run(char *command, unsigned char implicit, int n)
     native_enter((unsigned int)block);
     POKE(646, color);
     native_files(FILE_END);
-    memory_release(block);
+    if (block->kind == MEMORY_NATIVE) memory_release(block);
 }
 
 /* The typed token stays intact for GETARG, GETCMDLINE and batch parameters.

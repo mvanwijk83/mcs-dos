@@ -1,0 +1,43 @@
+// Use a disposable cartridge and the freshly built example disk. Run after sdk/examples.js.
+const assert=require('assert/strict'),path=require('path');
+require('./shell')('native-tsr',async ({command,enter})=>{
+    const disk=path.resolve('build/native-examples/native.d64').replaceAll('\\','/');
+    await command('detach 8');
+    await command('attach "'+disk+'" 8');
+    async function check(line,...expected) {
+        // CLS sets ERRORLEVEL. Preserve the immediately preceding INIT result.
+        if (!line.startsWith('echo ')) await enter('cls');
+        const text=await enter(line,100);
+        console.log(text);
+        for (const part of expected) assert(text.includes(part),text);
+        return text;
+    }
+    await check('atsr');
+    await check('mem /c','ATSR.COM','R001');
+    await check('ctsr check','ASM ID 1 count 1','Check complete');
+    await check('ctsr');
+    await check('ctsr');
+    const before=await check('mem /c','R001','R002','R003');
+    await check('ctsr check','ASM ID 1 count 2','C ID 2 count 1','C ID 3 count 1');
+    await check('unload ctsr','Multiple residents');
+    await check('ctsr fail');
+    await check('echo INIT=%ERRORLEVEL%','INIT=77');
+    await check('ctsr bad','Install refused');
+    await check('marc','Out of memory');
+    await check('ctsr check','ASM ID 1 count 3','C ID 2 count 2','C ID 3 count 2');
+    await check('unload /i:2');
+    await check('ctsr');
+    const after=await check('mem /c','R001','R004','R003');
+    assert.equal(after.replace('R004','R002'),before);
+    await check('unload atsr.com');
+    await check('ctsr drop');
+    await check('ctsr check','C ID 4 count 1');
+    await check('unload ctsr');
+    await check('limit','Exclusive limit $9FE7');
+    await check('atsr');
+    await check('ctsr');
+    await check('unload /a');
+    await check('unload /a');
+    await check('limit','Exclusive limit $9FE7');
+    console.log('PASS INIT, relocation, duplicate instances, messages, rollback, hole reuse, unload and full recovery');
+}).catch(error=>{console.error(error);process.exitCode=1;});

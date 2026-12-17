@@ -609,6 +609,9 @@ static __noinline void native_dispatch(void)
         FS->diagnostic[0] = NATIVE_A = storage_info(service,address);
         optionalheader = 0;
         break;
+    case 0x30: case 0x31: case 0x32: case 0x33:
+        resident_service(service);
+        break;
     case 0x54: /* READDIR */
     case 0x4a: case 0x4b: case 0x4c:
         optionalheader = 1;
@@ -643,6 +646,7 @@ static __noinline void native_dispatch(void)
 __noinline void native_enter(unsigned int limit)
 {
     NATIVE_LIMIT = limit;
+    NATIVE_KEEP = 0;
     bank_leave(BANK_NONE);
     __asm {
         php
@@ -688,6 +692,13 @@ __noinline void native_enter(unsigned int limit)
         lda #BANK_SERVICES
         jsr bank_leave
         jsr native_dispatch
+        lda workspace+153
+        beq ordinary
+        ldx workspace+146
+        txs
+        lda workspace+147
+        jmp finish
+    ordinary:
         lda #BANK_NONE
         jsr bank_leave
         ldx #2

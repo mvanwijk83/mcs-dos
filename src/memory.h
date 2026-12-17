@@ -13,6 +13,14 @@
 #define MEMORY_RUN 1
 #define MEMORY_WAIT 2
 #define MEMORY_CONTEXT 4
+#define MEMORY_RESIDENT 5
+#define TSR_PROMPT 2
+#define TSR_TIMER 4
+#define TSR_IDLE 8
+#define TSR_KEY 16
+#define TSR_PERIODIC (TSR_TIMER | TSR_IDLE)
+extern unsigned char resident_id, resident_events, resident_tick, resident_delay;
+void resident_service(unsigned char operation);
 #define HIDDEN_STATE_SIZE 4415U
 typedef struct MemoryBlock {
     struct MemoryBlock *next;

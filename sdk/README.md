@@ -120,9 +120,38 @@ Expect 42. The `native start, 0` macro requests API 1.0.
 [ARGPROBE](argprobe.s) shows the request bytes for GETARG and checks
 the carry flag before using the result.
 
+## Resident utilities
+
+See [resident programs](../NATIVE.md#resident-programs) for the phase 10
+ABI, memory limits, events and UNLOAD syntax. Run `node sdk/examples.js`
+to build the three installer/payload pairs in [tsr-examples.js](tsr-examples.js).
+
+* [ATSR](atsr.s) is the ca65 payload and [atsr-install.s](atsr-install.s)
+  is its ordinary COM installer. Put persistent data in the emitted image.
+* [CTSR](ctsr.c) includes [resident.h](oscar64/resident.h). Implement
+  `unsigned char resident(void)`. The SDK startup sets up the private
+  software stack on every call. The default stack reservation is 64 bytes.
+  Use static data for persistent state. [ctsr-install.c](ctsr-install.c)
+  shows the C interface for installation, enumeration, messaging and removal.
+
+From the project root, `require('./sdk/tsr').build(source, 'VENDOR.PRODUCT',
+{out, stack:64})` returns the signature, image and fixups for an installer.
+Choose a stable qualified identifier. The tool links the payload at multiple
+origins, finds low bytes and carry thresholds for high bytes, and compares
+the relocated output with independent links. This works for ordinary
+absolute addresses and split low/high operands. Avoid addresses transformed
+by arithmetic other than a constant offset, layout-dependent assembly,
+uninitialized assembly sections, heap calls and zero-page globals.
+Test every new runtime or compiler version on the target. All six events are synchronous leaf calls. A nested call to DOS returns
+DOSBUSY. See [events.c](events.c) and [events-install.c](events-install.c)
+for PROMPT, TIMER, IDLE and KEY. For DOSTIMER, initialize DosKeep.interval
+to 1–255 ticks. Without it, the old 15-byte request remains valid.
+DOSKEY receives its input in doscommand. Return that byte unchanged to
+pass it through, a replacement to remap it, or zero to consume it.
+
 ## Example disk
 
-To build all seventeen programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all 29 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

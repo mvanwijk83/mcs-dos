@@ -57,7 +57,7 @@ static int commandid(const char *s) {return !stricmp(s,"CLS")?2:!stricmp(s,"RUN"
 #define editcmd() ((void)0)
 #define formatcmd() ((void)0)
 #define labelcmd() ((void)0)
-#define memcmd() ((void)0)
+#define resident_service(op) ((void)0)
 #define typecmd(n) ((void)0)
 #define renamecmd() ((void)0)
 

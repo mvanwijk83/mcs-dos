@@ -20,6 +20,14 @@ For the [native application examples](../NATIVE.md), set CC65_HOME to the
 cc65 installation containing bin or put ca65 and ld65 on PATH. The separate
 `node tests/native-examples.js` test assembles and runs the disk in VICE.
 Add `--publish` to refresh the local `dev/native.d64` only after a pass.
+Run `node tests/native-tsr.js` after building the example disk for the VICE
+installation, messaging, memory pressure and UNLOAD checks. The `tsr` unit
+suite links the C resident at multiple origins and runs it against the
+allocator and callback bridge in the Oscar64 simulator.
+Run `node tests/native-events.js` on the same build to verify interactive
+events, input filtering and lifecycle transitions. `node tests/tsr-cycles.js`
+measures quiet poll and periodic dispatch costs. To compare a previous
+build, pass a shared path prefix for its saved .crt and .asm files.
 The `native-session` loader regression requires no extra assembler.
 Run `node tests/native-lookup.js` with Oscar64 and VICE for extensionless
 execution, cartridge fallback, shadowing, arguments and redirection.

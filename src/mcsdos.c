@@ -4,6 +4,7 @@
 #include "bank-layout.h"
 #pragma compile("core.c")
 #pragma compile("memory.c")
+#pragma compile("tsr.c")
 #pragma compile("call.c")
 #pragma compile("banking.c")
 #pragma compile("bank-gates.c")
@@ -90,6 +91,7 @@ again:
                 continue;
             }
         } else {
+            if (resident_events & TSR_PROMPT) resident_service(TSR_PROMPT);
             showprompt();
             if (!input(line, LINE, 1))
                 continue;

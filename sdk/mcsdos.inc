@@ -90,6 +90,18 @@ base:   jmp entry
         lda #service
         jsr DOSAPI
 .endmacro
+DOSKEEP         = $30
+DOSFINDTSR      = $31
+DOSREMOVETSR    = $32
+DOSCALLTSR      = $33
+DOSINIT         = $01
+DOSPROMPT       = $02
+DOSTIMER        = $04
+DOSIDLE         = $08
+DOSKEY          = $10
+DOSMESSAGE      = $20
+DOSMSGPTR       = $c39c
+DOSMSGLEN       = $c39e
 DOSFOPEN        = $40
 DOSFREAD        = $41
 DOSFWRITE       = $42

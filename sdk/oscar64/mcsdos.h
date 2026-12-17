@@ -180,5 +180,27 @@ unsigned char dosfsettime(const char *path, const DosDateTime *time);
 unsigned char dosgetfileerror(DosError *info);
 unsigned char dosprintfileerror(void);
 
+/* KEEP consumes the installer on success. FIND starts with previous=0. */
+typedef struct DosKeep {
+    unsigned long signature;
+    const unsigned char *image;
+    unsigned int length, entry;
+    const unsigned char *fixups;
+    unsigned int count;
+    unsigned char events;
+    unsigned char interval; /* 1..255 KERNAL ticks, read only for DOSTIMER */
+} DosKeep;
+#define DOSINIT 1
+#define DOSPROMPT 2
+#define DOSTIMER 4
+#define DOSIDLE 8
+#define DOSKEY 16
+#define DOSMESSAGE 32
+unsigned char doskeep(const DosKeep *request);
+unsigned char dosfindtsr(unsigned long signature, unsigned char previous);
+unsigned char dosremovetsr(unsigned char id);
+unsigned char doscalltsr(unsigned char id, unsigned char command,
+                        void *buffer, unsigned char length, unsigned char *reply);
+
 #pragma compile("mcsdos.c")
 #endif

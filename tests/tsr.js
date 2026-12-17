@@ -1,0 +1,142 @@
+// Exercise the real allocator, service and callback bridge at their C64 addresses.
+const fs=require('fs'), assert=require('assert/strict');
+const {signature,relocate}=require('../sdk/tsr');
+assert.equal(signature('123456789'),0xcbf43926);
+const probe=relocate(base=>Buffer.from([base+0xfa,0x55,(base+0xfa)>>8,0xff]));
+assert.deepEqual([...probe.fixups],[0,0,0,2,128,250]);
+const c=require('../sdk/tsr').build('sdk/ctsr.c','MCSLABS.CTSR',{out:'build/tsr-test'});
+const memory=fs.readFileSync('src/memory.c','utf8').split('MemoryBlock *memory_blocks,')[1];
+const tsr=fs.readFileSync('src/tsr.c','utf8').split('#pragma data(memory_data)')[1];
+const types=fs.readFileSync('src/native-state.h','utf8').split('enum { READING')[0];
+fs.writeFileSync('build/test-tsr.c',`
+#pragma heapsize(0)
+#pragma stacksize(2048)
+#pragma region(fixturestack, 0xc800, 0xd000, , , {stack})
+#pragma section(scratch,0,,,bss)
+#pragma region(work,0xc300,0xc6c0,,, {scratch})
+#pragma bss(scratch)
+unsigned char workspace[960];
+#pragma bss(bss)
+#undef ram_read
+#undef ram_string
+#undef ram_equal
+#undef ram_byte
+#undef working_set
+#undef working_get
+#undef working_clear
+#include "../src/memory.h"
+#include "../src/native.h"
+${types}
+unsigned char io[256], argc, errors;
+char *batch,*args[3];
+void error(const char *s){++errors;}
+__noinline void bank_memcmd(void){}
+MemoryBlock *memory_blocks,${memory.replace(/^#pragma (code|data).*$/gm,'')}
+static unsigned long ticks;
+#define TSR_TICKS() ticks
+${tsr}
+static const Byte payload[]={${c.image.join(',')}};
+static const Byte fixes[]={${c.fixups.join(',')}};
+#define K ((Keep *)0x8010)
+#define R ((Byte *)0x8050)
+#define P ((Byte *)0x8100)
+static MemoryBlock *start(void){
+    MemoryBlock *b=bank_memory_alloc(bank_memory_largest(),"sample.com",MEMORY_NATIVE);
+    NATIVE_LIMIT=(Word)b;
+    NATIVE_KEEP=0;
+    memset(K,0,sizeof(Keep));
+    K->image=0x8100;K->length=256;K->events=33;K->table=0x8050;
+    P[0]=0xa9;P[1]=0;P[2]=0x60;
+    return b;
+}
+int main(void){
+    MemoryBlock *a,*b,*batchblock;
+    Word addr;
+    memory_reset();
+    batchblock=bank_memory_alloc(67,"batch",MEMORY_BATCH);
+    a=start();
+    if (service(0x30,NATIVE_LIMIT-1)!=INVALID) return 1;
+    K->count=1;K->table=K->image;
+    if (service(0x30,0x8010)!=INVALID) return 2;
+    K->table=0x8050;*(Word *)R=256;
+    if (service(0x30,0x8010)!=INVALID) return 3;
+    K->count=2;*(Word *)R=4;*(Word *)(R+3)=4;
+    if (service(0x30,0x8010)!=INVALID || NATIVE_KEEP) return 4;
+    P[4]=250;P[9]=128;*(Word *)(R+3)=0x8009;R[5]=250;
+    if(service(0x30,0x8010)||!NATIVE_KEEP||instance(1)!=a) return 5;
+    addr=memory_start(a);
+    /* 92-byte batch above a 288-byte allocation. $9e84+$fa crosses a page. */
+    if(addr!=0x9e84 || *(volatile Byte *)(addr+4)!=0x7e || *(volatile Byte *)(addr+9)!=0x9f) return 6;
+    if(a->size!=288 || a->next!=batchblock) return 7;
+    b=start();resident_id=255;
+    if(service(0x30,0x8010)||instance(2)!=b) return 8;
+    start();
+    if(service(0x31,0x8010)||NATIVE_XY!=2) return 9;
+    K->image=2;
+    if(service(0x31,0x8010)||NATIVE_XY!=1) return 10;
+    R[0]=2;*(Word *)(R+2)=NATIVE_LIMIT;R[4]=1;
+    if(service(0x33,0x8050)!=INVALID) return 11;
+    if(service(0x32,1)||instance(1)||service(0x32,1)!=MISSING) return 12;
+    bank_memory_release(memory_blocks);
+    start();P[1]=77;
+    if(service(0x30,0x8010)!=77 || b->next!=batchblock || resident_id!=2) return 13;
+    bank_memory_release(memory_blocks);
+    start();
+    if(service(0x30,0x8010)||instance(3)!=a) return 14;
+    bank_memory_release(memory_blocks);
+    argc=2;args[1]=(char *)"/A";unload();
+    if(memory_blocks!=batchblock || batchblock->next || errors) return 15;
+    bank_batch_release();
+    if(bank_memory_free()!=8192) return 16;
+    start();
+    memcpy(P,payload,sizeof(payload));
+    memcpy(R,fixes,sizeof(fixes));
+    K->length=sizeof(payload);K->count=sizeof(fixes)/3;
+    if(service(0x30,0x8010)||!instance(4)) return 17;
+    start();
+    R[0]=4;R[1]=7;*(Word *)(R+2)=0x8080;R[4]=1;
+    if(service(0x33,0x8050) || NATIVE_XY!=7 || *(volatile Byte *)0x8080!=4) return 18;
+    if(service(0x33,0x8050) || NATIVE_XY!=14) return 19;
+    bank_memory_release(memory_blocks);
+    bank_resident_service(1);
+    if(memory_blocks || resident_events) return 20;
+    a=start();
+    K->events=30;
+    *(volatile Byte *)0x801f=0;
+    if(service(0x30,0x8010)!=INVALID || resident_events) return 21;
+    /* TAX / INC $0340,X / TYA / RTS. Independent counters per event. */
+    memset((void *)0x340,0,32);
+    P[0]=0xaa;P[1]=0xfe;P[2]=0x40;P[3]=3;P[4]=0x98;P[5]=0x60;
+    *(volatile Byte *)0x801f=60;ticks=5183995UL;
+    if(service(0x30,0x8010)) return 22;
+    if(a->size!=292) return 42;
+    if(resident_events!=30) return 43;
+    bank_resident_service(TSR_PROMPT);
+    workspace[159]=88;bank_resident_service(TSR_KEY);
+    if(*(volatile Byte *)0x342!=1 || *(volatile Byte *)0x350!=1 || workspace[159]!=88) return 23;
+    ticks=10;periodic();periodic();
+    if(*(volatile Byte *)0x344 || *(volatile Byte *)0x348!=1 || resident_delay!=6) return 24;
+    ticks=54;periodic();
+    if(*(volatile Byte *)0x344 || resident_delay!=1) return 25;
+    ticks=55;periodic();
+    if(*(volatile Byte *)0x344!=1 || *(volatile Byte *)0x348!=2) return 26;
+    ticks=180000;periodic();periodic();
+    if(*(volatile Byte *)0x344!=2 || *(volatile Byte *)0x348!=3) return 27;
+    /* A newer filter consumes the key before it reaches the counter. */
+    b=start();K->events=16;
+    if(service(0x30,0x8010)) return 28;
+    workspace[159]=88;notify(TSR_KEY);
+    if(workspace[159] || *(volatile Byte *)0x350!=1) return 29;
+    if(service(0x32,a->state) || resident_events!=16) return 30;
+    /* Jump into the temporary gateway vector. Check BUSY and restoration. */
+    addr=memory_start(b);
+    *(Byte *)addr=0x6c;*(Byte *)(addr+1)=0x90;*(Byte *)(addr+2)=0xc3;
+    workspace[144]=17;workspace[145]=19;
+    workspace[159]=89;notify(TSR_KEY);
+    if(workspace[159]!=8 || workspace[144]!=17 || workspace[145]!=19) return 31;
+    if(service(0x32,b->state) || resident_events || memory_blocks) return 32;
+    return 0;
+}
+`);
+require('./simulator')('build/test-tsr.c',{keepBss:true});
+console.log('PASS resident bounds, split operands, ID wrap, INIT rollback, batch ownership, timers, midnight, key chains and gateway guard');

@@ -62,6 +62,7 @@ void working_clear(unsigned char dev)
 /* Descriptors occupy the tail of their allocation, keeping $8000 available as
  * the first program address. The sorted list has no fixed record limit. */
 MemoryBlock *memory_blocks, *batch_image, *batch_calls;
+unsigned char resident_id, resident_events, resident_tick, resident_delay;
 
 unsigned int memory_start(const MemoryBlock *block)
 {
@@ -70,6 +71,7 @@ unsigned int memory_start(const MemoryBlock *block)
 
 void memory_reset(void)
 {
+    resident_id = resident_events = 0;
     memory_blocks = batch_image = batch_calls = (MemoryBlock *)0;
     batch = (char *)0;
 }
@@ -81,15 +83,16 @@ __noinline MemoryBlock *bank_memory_alloc(unsigned int size, const char *name, u
     MemoryBlock *block, *previous = (MemoryBlock *)0, *next = memory_blocks;
     unsigned int p = WORKSPACE_START, limit, start = 0;
     MemoryBlock *before = (MemoryBlock *)0, *after = (MemoryBlock *)0;
+    unsigned char high = kind == MEMORY_BATCH || kind == MEMORY_CONTEXT || kind == MEMORY_RESIDENT;
     if (!size || size > WORKSPACE_SIZE - sizeof(MemoryBlock)) return (MemoryBlock *)0;
     size += sizeof(MemoryBlock);
     for (;;) {
         limit = next ? memory_start(next) : WORKSPACE_END;
         if (limit - p >= size) {
-            start = kind == MEMORY_BATCH || kind == MEMORY_CONTEXT ? limit - size : p;
+            start = high ? limit - size : p;
             before = previous;
             after = next;
-            if (kind != MEMORY_BATCH && kind != MEMORY_CONTEXT) break;
+            if (!high) break;
         }
         if (!next) break;
         p = (unsigned int)(next + 1);

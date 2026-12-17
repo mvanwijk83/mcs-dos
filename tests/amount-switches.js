@@ -41,6 +41,7 @@ typedef struct {char data[1440];} History;
 #define MEMORY_RUN 1
 #define MEMORY_BATCH 1
 #define MEMORY_NATIVE 2
+#define MEMORY_RESIDENT 5
 #define MEMORY_CONTEXT 4
 typedef struct MemoryBlock {struct MemoryBlock *next;unsigned int size,bytes;char name[17];unsigned char kind,state;} MemoryBlock;
 static MemoryBlock records[3], *memory_blocks, *batch_image;

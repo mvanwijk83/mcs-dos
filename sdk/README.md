@@ -154,22 +154,26 @@ DOSREQUESTIO from DOSPROMPT, DOSTIMER or DOSIDLE. Return zero otherwise.
 Repeated requests merge. The shell waits for an empty interactive line
 and gives keyboard input priority. EVENTS IO and EVENTS CHECK illustrate scheduling without storage.
 
-Only during DOSFILEIO, include both resident.h and mcsdos.h to use
-dosfopen (DOSREAD), dosfread, dosftell, dosfclose, dosfstat,
-dosgetfileerror and dosgeterrortext. Use your own resident storage
+Include both resident.h and mcsdos.h. Only DOSFILEIO permits dosfopen
+(all modes), dosfread, dosfwrite, dosfclose, dosfabort, dosfstat,
+dosftell, dosfseek, dosgetfileerror and dosgeterrortext. Use your own resident storage
 for every path, request and result. Copy MESSAGE data before returning.
-Keep handles local to this invocation. DOS closes leaked readers and
-discards diagnostics on return. A numeric handle can be reused later.
+Keep handles local to this invocation. Explicitly close to publish and
+check the return status. DOS closes leaked readers, aborts unfinished
+writers and discards diagnostics on return. Seek and tell require a
+reader. APPEND can copy the entire original file on IEC. A numeric handle can be reused later.
 All other gateway calls return DOSBUSY. File operations block input.
 
-See [RREAD](rread.c) and its [installer](rread-install.c). Use static
+See [RREAD](rread.c) and [RWRITE](rwrite.c) for one-shot requests.
+The [RWRITE installer](rwrite-install.c) also retrieves the result
+through CHECK. Use a disposable SEQ file for these tests. Use static
 storage for address-taken multi-byte variables when Oscar64 aligns a
 local differently at odd origins. The SDK checks relocation against
 independent links and rejects an inconsistent layout.
 
 ## Example disk
 
-To build all 30 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all 31 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

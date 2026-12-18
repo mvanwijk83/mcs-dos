@@ -138,31 +138,23 @@ static void request_io(MemoryBlock *b, Byte result)
 }
 
 /* FILEIO borrows the foreground frame only at an empty prompt. Keep
- * both ZP snapshots away from io[], which is live during file reads. */
+ * both ZP snapshots away from io[], which is live during file transfers. */
 __noinline void resident_restore_paths(void);
 #define FILE_ACTIVE (*(volatile Byte *)(workspace+153))
 static __noinline void resident_dispatch(void)
 {
     Byte op=NATIVE_A;
-    Word addr=NATIVE_XY;
-    NATIVE_A=BUSY;
-    if (op==0x40) {
-        if (addr<NATIVE_BASE || addr>=NATIVE_LIMIT || NATIVE_LIMIT-addr<4) {
-            NATIVE_A=INVALID;
-            NATIVE_XY=0;
-            return;
-        }
-        if (((Byte *)addr)[2]) {
-            NATIVE_XY=0;
-            return;
-        }
-    } else if (op!=0x41 && op!=0x43 && op!=0x44 && op!=0x46 &&
-               op!=0x48 && op!=0x55) {
+    /* The file bank validates both request and payload against the
+     * relocated limits. Keep console diagnostics ($47) and internal
+     * selectors out of the callback. */
+    if ((op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x55) {
+        NATIVE_A=BUSY;
         NATIVE_XY=0;
         return;
     }
     if (!FILE_ACTIVE) {
         memset(FS,0,sizeof(FileState));
+        FS->resident=1;
         FILE_ACTIVE=1;
     }
     NATIVE_A=native_files(op);

@@ -35,7 +35,7 @@ MemoryBlock *memory_blocks,${memory.replace(/^#pragma (code|data).*$/gm,'')}
 static unsigned long ticks;
 #define TSR_TICKS() ticks
 static Byte queued, redirected, errorlevel, optionalheader, cleaned, restored;
-typedef struct FileState { Byte count; } FileState;
+typedef struct FileState { Byte count, resident; } FileState;
 #define FS ((FileState *)(workspace+304))
 __noinline Byte native_files(Byte op){
     if(op==FILE_END) ++cleaned;
@@ -184,14 +184,16 @@ int main(void){
     if(service(0x32,3) || resident_events!=mask)return 46;
     /* Direct dispatch check with the relocated limits from the last turn. */
     if(NATIVE_BASE!=memory_start(a) || NATIVE_LIMIT!=(Word)metadata(a)-4)return 49;
-    NATIVE_A=0x40;NATIVE_XY=NATIVE_BASE-1;resident_dispatch();
-    if(NATIVE_A!=INVALID || FILE_ACTIVE)return 50;
-    NATIVE_A=0x40;NATIVE_XY=NATIVE_LIMIT-3;resident_dispatch();
-    if(NATIVE_A!=INVALID || FILE_ACTIVE)return 51;
-    NATIVE_A=0x40;NATIVE_XY=NATIVE_BASE;resident_dispatch();
-    if(NATIVE_A!=BUSY || FILE_ACTIVE)return 52;
-    NATIVE_A=0x42;resident_dispatch();
-    if(NATIVE_A!=BUSY || FILE_ACTIVE)return 53;
+    /* Requests are validated in the real file bank. Test that only the
+     * ten public stream and error selectors reach it, including no EXIT. */
+    for(addr=0;addr<256;++addr) {
+        NATIVE_A=addr;NATIVE_XY=0x8100;
+        resident_dispatch();
+        if ((addr>=0x40 && addr<=0x46) || addr==0x48 || addr==0x49 || addr==0x55) {
+            if(NATIVE_A || !FILE_ACTIVE || !FS->resident)return 50;
+        } else if(NATIVE_A!=BUSY || NATIVE_XY)return 51;
+    }
+    if(FS->count!=10)return 52;
     /* LDA #$43 / JMP ($c390) exercises the gateway and automatic cleanup. */
     addr=memory_start(a);
     *(Byte *)addr=0xa9;*(Byte *)(addr+1)=0x43;*(Byte *)(addr+2)=0x6c;

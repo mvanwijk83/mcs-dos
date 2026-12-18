@@ -18,6 +18,7 @@ typedef struct FileState {
     char target[17], backup[17]; /* stdout uses outputpath for the stage */
     Byte next, diagnostic[5], copied, remainder, softiec;
     Byte paging; /* 0 idle, 1 live host channel 6, 2 cached EOF */
+    Byte resident; /* No foreground executable path is live during FILEIO. */
     Byte copycart;
     DateTime copytime; /* FCOPY samples before opening either stream. */
 } FileState;

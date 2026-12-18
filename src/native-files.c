@@ -73,7 +73,7 @@ static Byte protected_file(const Path *p)
 {
     MemoryBlock *owner;
     BatchImage *image;
-    if (same(&p1,p) && !stricmp(p1.name,p->name)) return 1;
+    if (!FS->resident && same(&p1,p) && !stricmp(p1.name,p->name)) return 1;
     for (owner = memory_blocks; owner; owner = owner->next) {
         if (owner->kind != MEMORY_BATCH) continue;
         image = (BatchImage *)memory_start(owner);

@@ -46,6 +46,7 @@ NIBBLES
 | File | What to look for |
 |---|---|
 | [EVENTS.COM](sdk/events.c) | [Interactive callback demo](#phase-10c--interactive-events). EVENTS CHECK prints one set of counters per instance. |
+| [RWRITE.COM](sdk/rwrite.c) | [Deferred writes and seeks](#phase-10e3--resident-writes-and-seeking) on a disposable SEQ file. |
 | [RREAD.COM](sdk/rread.c) | [Read a sample or request file information](#phase-10e2--read-only-resident-file-services) from a deferred C callback. |
 | [ATSR.COM](sdk/atsr.s) | Installs a ca65 counter. See [resident programs](#resident-programs). |
 | [CTSR.COM](sdk/ctsr.c) | Installs an Oscar64 counter. [CTSR CHECK](sdk/ctsr-install.c) messages all instances of both examples. |
@@ -1204,9 +1205,9 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26352.0 leaves 59 bytes below $8000 and 404 bytes
-for the dynamic C stack. Bank 32 uses 5,549 bytes, bank 33 uses
-6,377 bytes, bank 34 uses 8,057 bytes and [bank 35](src/native-mutate.h)
+development build 26352.1 leaves 59 bytes below $8000 and 404 bytes
+for the dynamic C stack. Bank 32 uses 5,476 bytes, bank 33 uses
+6,377 bytes, bank 34 uses 8,062 bytes and [bank 35](src/native-mutate.h)
 uses 2,588 bytes. Recheck the generated report
 after every change to resident code.
 
@@ -1267,7 +1268,8 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| Phase 10E2 cursor fix | Build 26352.0 passed 82 unit suites, image checks and the VICE scheduling, RREAD and guard sessions. On the 1.2.1 Ultimate with external drives disconnected, RREAD.COM ran from `11:\USB1\UTILS` alongside STATUS.COM. RREAD read the cartridge README and then sampled STATUS.COM three times (16 bytes, first 0, last 19). STAT returned type 17 and one block. The clock advanced and CHECK returned to the prompt. |
+| Phase 10E3 | Build 26352.1 passed all 82 unit suites and image checks. [VICE tests](tests/native-rwrite.js) passed on cartridge and emulated 1541 for create, duplicate rejection, replace, append, explicit and automatic abort, seek and unload. [Guard tests](tests/native-rguard.js) covered invalid buffers, failed writes, handles, seek bounds and shell state. Hardware checks pending. |
+| Phase 10E2 cursor fix | Build 26352.0 passed 82 unit suites, image checks and the VICE scheduling, RREAD and guard sessions. On the 1.2.1 Ultimate with external drives disconnected, RREAD.COM ran from `11:\USB1\UTILS` alongside STATUS.COM. RREAD read the cartridge README and then sampled STATUS.COM three times (16 bytes, first 0, last 19). STAT returned type 17 and one block. The clock advanced and CHECK returned to the prompt. The developer subsequently confirmed all expected results on SoftIEC and SD2IEC. |
 | Phase 10E2 | Build 26351.8 passed all 82 unit suites, cartridge image checks and VICE tests for [read requests](tests/native-rread.js), [guards and cleanup](tests/native-rguard.js), [deferred scheduling](tests/native-fileio.js) and [filename completion](tests/filename-completion.js). SoftIEC testing on hardware exposed the cursor issue below. |
 | Phase 10E1 | Build 26351.5 passed 82 unit suites and the cartridge image checks. [VICE](tests/native-fileio.js) verified that TIMER continued while typing, two instances received deferred callbacks and unloading discarded pending work. [Simulator checks](tests/tsr.js) cover coalescing, circular order, key priority and reserved bits. The [event](tests/native-events.js), [resident](tests/native-tsr.js) and [key](tests/key-session.js) regressions passed. Hardware verification subsequently passed. |
 | Phase 10C and 10D | Build 26351.4 passed 82 unit suites and the cartridge image checks. [Interactive VICE checks](tests/native-events.js) verified callback counts, timer-only subscription, key filtering, literal batch input, ERRORLEVEL, failed lookup, conventional PRG return, BASIC/SHELL and REBOOT. [KEY regression](tests/key-session.js) verified bindings and CTRL execution. Hardware tests subsequently passed. |
@@ -2076,7 +2078,7 @@ for INIT or reply for MESSAGE. INIT sees the final address and ID before
 installation commits. Bank 32 remains mapped at $A000. Keep the hardware
 stack balanced and leave banking unchanged. DOS saves $02–$8F in I/O
 scratch across each callback and restores $0286. Ordinary callbacks get DOSBUSY (A=8, carry set) even for EXIT. FILEIO
-uses command scratch instead of I/O scratch and allows the read subset
+uses command scratch instead of I/O scratch and allows the file subset
 below. No event permits IRQ hooks or retaining foreground pointers.
 
 ### Phase 10C — Interactive events
@@ -2191,10 +2193,10 @@ a second EVENTS IO to see both counters advance. Finish with UNLOAD /A.
 
 ### Phase 10E2 — Read-only resident file services
 
-During DOSFILEIO alone, JSR $09FC accepts the existing API 1.0 requests
+In 10E2, DOSFILEIO initially accepted the API 1.0 requests
 for FOPEN ($40, DOSREAD only), FREAD ($41), FCLOSE ($43), FSTAT ($44),
-GETFILEERROR ($46), FTELL ($48) and GETERRORTEXT ($55). Other services
-and write modes return DOSBUSY. Check the returned status directly.
+GETFILEERROR ($46), FTELL ($48) and GETERRORTEXT ($55). See 10E3 below
+for the current list. Unsupported services return DOSBUSY. Check the returned status directly.
 Gateway refusals do not update file diagnostics. EXIT cannot unwind
 the callback. Return with RTS.
 
@@ -2275,7 +2277,7 @@ on slow media. A small transfer size alone cannot bound the pause.
 
 The [guard test](tests/native-rguard.js) installs a
 [test resident](tests/resident-read.c) that leaves a reader open twice,
-checks invalid ranges, blocked writers and diagnostics, and verifies
+checks invalid ranges, rejected mutations and diagnostics, and verifies
 that STATUS still returns 42. A subsequent foreground FILETEST checks
 that ordinary writes and reads still work.
 
@@ -2284,16 +2286,100 @@ interactive prompt. No file callback runs during completion. This
 saves 292 bytes of compiler stack compared with keeping a Path and a
 128-byte prefix local to the editor.
 
-### Following phases
+### Phase 10E3 — Resident writes and seeking
 
-* 10E3 evaluates writes and seeking against observed storage delays.
+The [FILEIO gateway](src/tsr.c) accepts ten API 1.0 services. Numbers,
+request layouts and errors match the foreground file API.
+
+| Selectors | Services |
+|---|---|
+| $40–$43 | FOPEN (READ, CREATE, REPLACE, APPEND), FREAD, FWRITE, FCLOSE |
+| $44–$46 | FSTAT, FABORT, GETFILEERROR |
+| $48–$49 | FTELL and FSEEK on readers |
+| $55 | GETERRORTEXT |
+
+Other selectors, including EXIT, PRINTFILEERROR, directory enumeration
+and file management, return DOSBUSY. Ordinary callbacks still cannot
+call DOS. Use MESSAGE to copy a request into the resident and collect
+the result later. Retain the returned error in resident storage.
+
+The existing file bank validates pointers, resolves SUBST and owns two
+stream slots, including at most one writer. A flag in the scratch file
+table tells it that the last command's p1 is no longer an executing
+program. Batch protections remain in place. No handle survives the
+callback. FCLOSE explicitly publishes a successful writer. Check its
+status even if FWRITE succeeded. FABORT discards a staged write and
+returning with an open writer requests the same cleanup automatically.
+The ordinary device and recovery limitations still apply.
+
+FSEEK uses absolute byte offsets. On IEC, forward seeks consume bytes
+and backward seeks reopen the stream. APPEND may copy the whole old
+file. All this work and final cleanup block the prompt.
+
+#### Testing RWRITE
+
+The [C resident](sdk/rwrite.c) occupies 1,030 bytes including its
+descriptor, metadata and private stack. Its [installer](sdk/rwrite-install.c)
+queues a single request each time. Use a **new disposable filename**.
+If NEW reports DOS 5, choose a different name before continuing.
+REPLACE overwrites an existing SEQ file without prompting.
+
+```bat
+RWRITE
+RWRITE NEW TRIAL
+RWRITE CHECK
+RWRITE REPLACE TRIAL
+RWRITE CHECK
+RWRITE APPEND TRIAL
+RWRITE CHECK
+RWRITE ABORT TRIAL
+RWRITE CHECK
+RWRITE LEAK TRIAL
+RWRITE CHECK
+RWRITE SEEK TRIAL
+RWRITE CHECK
+TYPE TRIAL
+UNLOAD RWRITE
+```
+
+Wait for the prompt cursor to reappear between commands. NEW writes
+one line containing “one”. REPLACE changes it to “two” and APPEND adds
+“add”. CHECK reports “Committed.” for these three operations. ABORT
+stages “bad” and explicitly aborts. LEAK deliberately leaves the staged
+writer open for DOS to abort. CHECK reports “Aborted.” and “Left open.”
+respectively. SEEK samples offset 4 and then rewinds to 0, reporting
+“a” then “t”. TYPE should still show exactly two lines, “two” and “add”.
+The test leaves TRIAL on disk for inspection.
+
+#### Time spent waiting for the prompt
+
+These are single PAL VICE measurements in seconds for the FILEIO
+callback including cleanup. They exclude launching RWRITE from the
+cartridge and running CHECK or TYPE. The 1541 used true drive emulation.
+
+| Operation | Cartridge | Stock 1541 |
+|---|---:|---:|
+| NEW | 0.939 | 19.912 |
+| NEW on existing file | 0.193 | 12.803 |
+| REPLACE | 0.956 | 23.580 |
+| APPEND | 0.958 | 25.304 |
+| ABORT | 0.896 | 20.181 |
+| LEAK | 9.113 | 19.389 |
+| SEEK and rewind | 0.333 | 16.003 |
+
+The cartridge LEAK test ran immediately after ABORT. Aborting marks
+the [journal](src/easyflash/journal.h) tail dirty, so the next writer
+has to compact it first. The 9.113 seconds include that work. Even a
+four-byte append on the 1541 held up input for 25 seconds. Reserve
+slow operations for explicit user requests.
+
+### Following phases
 * 10F revisits performance and exercises a practical demonstration utility on hardware.
 
 ### Sharing rules for future TSR file services
 
-Keep exclusive ownership of the file table for one callback. A future
-writer must explicitly close to publish and DOS must abort unfinished
-writes before returning to the editor. Keep file operations out of
+The callback owns the table exclusively until cleanup finishes.
+DOS aborts unfinished writes before returning to the editor. Keep file operations out of
 interrupts and ordinary events.
 
 The scheduler can defer starting an operation. It cannot interrupt a

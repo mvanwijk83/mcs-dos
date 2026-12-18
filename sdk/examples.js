@@ -29,7 +29,7 @@ for (const name of ['chello','crc16','ctest','sysstat','outtest','info','hash','
 args.push('-write',buildC('sdk/envtest.c',{out,workspace:true}).file,'envtest.com,p');
 args.push('-write',require('../apps/marc/build'),'marc.com,p');
 require('./tsr-examples')(out);
-for (const name of ['atsr','ctsr','events','rread']) args.push('-write',out+'/'+name+'.com',name+'.com,p');
+for (const name of ['atsr','ctsr','events','rread','rwrite']) args.push('-write',out+'/'+name+'.com',name+'.com,p');
 // Interactive programs live on the disk but do not interrupt DEMO.BAT.
 args.push('-write',require('../apps/nibbles64/build'),'nibbles.com,p');
 args.push('-write',require('../apps/fileman/build'),'fileman.com,p');

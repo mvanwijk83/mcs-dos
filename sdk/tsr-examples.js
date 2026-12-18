@@ -15,7 +15,7 @@ module.exports=function examples(out) {
     run(ca('ca65'),['-I',out,'sdk/atsr-install.s','-o',prefix+'.o']);
     run(ca('ld65'),['-t','none','--start-addr','32766','-D','__STACKSTART__=40960',
         '-D','__STACKSIZE__=25',prefix+'.o','-o',prefix+'.com']);
-    for (const name of ['ctsr','events','rread']) {
+    for (const name of ['ctsr','events','rread','rwrite']) {
         const c=build('sdk/'+name+'.c','MCSLABS.'+name.toUpperCase(),{out});
         fs.writeFileSync(out+'/'+name+'.c',[
             '#define ASIG '+asm.signature+'UL',

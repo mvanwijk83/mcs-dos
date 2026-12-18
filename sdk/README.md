@@ -160,7 +160,7 @@ DOSREQUESTIO from DOSPROMPT, DOSTIMER or DOSIDLE. Return zero otherwise.
 Repeated requests merge. The shell waits for an empty interactive line
 and gives keyboard input priority. EVENTS IO and EVENTS CHECK illustrate scheduling without storage.
 
-Include both resident.h and mcsdos.h. Only DOSFILEIO permits dosfopen
+Include both resident.h and mcsdos.h. Only DOSFILEIO permits dosgetenv, dosfopen
 (all modes), dosfread, dosfwrite, dosfclose, dosfabort, dosfstat,
 dosftell, dosfseek, dosfdelete, dosgetfileerror and dosgeterrortext. Use your own resident storage
 for every path, request and result. Copy MESSAGE data before returning.
@@ -169,6 +169,19 @@ check the return status. DOS closes leaked readers, aborts unfinished
 writers and discards diagnostics on return. Seek and tell require a
 reader. Close all handles before deleting an exact path. APPEND can copy the entire original file on IEC. A numeric handle can be reused later.
 All other gateway calls return DOSBUSY. File operations block input.
+
+dosgetenv reads the current shell environment on each request. See
+[SNAP](../apps/snap/resident.c) for live configuration. ERRORLEVEL is
+the shell status at FILEIO entry. With an open stream, DATE, TIME and
+CD requiring a partition lookup return DOSBUSY. Use CWD for a path
+without device access. Query device-dependent values before opening
+streams or after closing them. SETENV remains foreground-only.
+
+When reusing the same buffer for successive gateway results, read it
+through a volatile pointer if Oscar64 assumes the old contents survived
+the assembly call. In the [resident guard](../tests/resident-read.c),
+Oscar64 1.32.273 otherwise treated the first byte returned by GETENV
+as the preceding FREAD byte and removed the comparison.
 
 See [RREAD](rread.c) and [RWRITE](rwrite.c) for one-shot requests.
 The [RWRITE installer](rwrite-install.c) also retrieves the result
@@ -180,8 +193,7 @@ independent links and rejects an inconsistent layout.
 The C resident builder defines DOSPAYLOADEND as the first byte after
 the linked image and private stack. An installer may append data here
 by extending the image supplied to KEEP and including those bytes in
-DosKeep.length. See the [SNAP installer](../apps/snap/install.c) for
-a variable-length path resolved once at installation.
+DosKeep.length.
 
 ## Example disk
 

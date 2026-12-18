@@ -22,6 +22,7 @@ require('./shell')('native-rguard',async ({command,memory,disk,enter,until,scree
         if(expected) assert(s.includes(expected),s);
     }
     const turn=require('./resident-turn')({command,screen,until,memory});
+    await run('set testvar=9');
     await turn('rguard');
     await turn('status');
     await run('echo RC=%ERRORLEVEL%','RC=42');
@@ -30,5 +31,5 @@ require('./shell')('native-rguard',async ({command,memory,disk,enter,until,scree
     if(n) assert(!(await memory(0x259,0x259+n-1)).some(f=>f===3 || f===4));
     await run('unload /a');
     await run('filetest 0:pattern','Verified 513 bytes');
-    console.log('PASS resident bounds, denied mutations, errors, cleanup and foreground file service');
+    console.log('PASS resident bounds, GETENV with live streams, denied mutations, errors, cleanup and foreground file service');
 }).catch(e=>{console.error(e);process.exitCode=1;});

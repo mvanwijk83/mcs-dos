@@ -4,11 +4,9 @@
 
 typedef unsigned char Byte;
 enum { SAVE=1, VIEW, ERASE };
-static Byte action, next=1;
-/* The installer appends a slot offset and an editable NUL-terminated PETSCII path
- * immediately after the resident's private stack. */
-#define slotOffset (*(Byte *)DOSPAYLOADEND)
-#define path ((char *)(DOSPAYLOADEND+1))
+static Byte action, next=1, slot;
+/* SET permits 32 bytes. Leave room for a separator, 0.SNP and NUL. */
+static char path[32+1+6];
 static Byte cells[1001];
 static unsigned int count;
 
@@ -44,6 +42,20 @@ static Byte perform(void)
 {
     Byte h,err;
     unsigned int i;
+    /* Read once per operation, before opening anything. Only an absent
+     * setting may fall back to the current directory on query failure. */
+    err=dosgetenv("SNAPPATH",path,33);
+    if (err==2) path[0]=0;
+    else if (err) return err;
+    i=0;
+    while (path[i]) ++i;
+    if (i && path[i-1]!=0x5c && path[i-1]!=':') path[i++]=0x5c;
+    path[i++]=slot;
+    path[i++]='.';
+    path[i++]='s';
+    path[i++]='n';
+    path[i++]='p';
+    path[i]=0;
     if (action==ERASE) return dosfdelete(path);
     if (action==SAVE) {
         screen(0);
@@ -95,7 +107,7 @@ Byte resident(void)
                 return doscommand;
             action=doskeyflags==132 ? VIEW : ERASE;
         }
-        path[slotOffset]='0'+i;
+        slot='0'+i;
         doskeyio=DOSREQUESTIO;
     } else if (dosevent==DOSPROMPT) {
         /* Never carry a delayed operation across a command or path change. */

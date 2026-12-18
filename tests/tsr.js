@@ -34,7 +34,7 @@ __noinline void bank_memcmd(void){}
 MemoryBlock *memory_blocks,${memory.replace(/^#pragma (code|data).*$/gm,'')}
 static unsigned long ticks;
 #define TSR_TICKS() ticks
-static Byte queued, redirected, errorlevel, optionalheader, cleaned, restored;
+static Byte queued, redirected, errorlevel, previous_status, optionalheader, cleaned, restored;
 typedef struct FileState { Byte count, resident; } FileState;
 #define FS ((FileState *)(workspace+304))
 __noinline Byte native_files(Byte op){
@@ -43,6 +43,7 @@ __noinline Byte native_files(Byte op){
     errorlevel=99;
     return 0;
 }
+__noinline void resident_getenv(void){NATIVE_A=native_files(NATIVE_A);}
 __noinline void resident_delete(void){NATIVE_A=native_files(NATIVE_A);}
 __noinline void resident_restore_paths(void){++restored;}
 #define kbhit() queued
@@ -198,22 +199,22 @@ int main(void){
     /* Direct dispatch check with the relocated limits from the last turn. */
     if(NATIVE_BASE!=memory_start(a) || NATIVE_LIMIT!=(Word)metadata(a)-4)return 49;
     /* Requests are validated in the real file bank. Test that only the
-     * eleven permitted selectors reach it, including no EXIT. */
+     * twelve permitted selectors reach it, including no EXIT. */
     for(addr=0;addr<256;++addr) {
         NATIVE_A=addr;NATIVE_XY=0x8100;
         resident_dispatch();
-        if ((addr>=0x40 && addr<=0x46) || addr==0x48 || addr==0x49 || addr==0x4d || addr==0x55) {
+        if (addr==0x20 || (addr>=0x40 && addr<=0x46) || addr==0x48 || addr==0x49 || addr==0x4d || addr==0x55) {
             if(NATIVE_A || !FILE_ACTIVE || !FS->resident)return 50;
         } else if(NATIVE_A!=BUSY || NATIVE_XY)return 51;
     }
-    if(FS->count!=11)return 52;
+    if(FS->count!=12)return 52;
     /* LDA #$43 / JMP ($c390) exercises the gateway and automatic cleanup. */
     addr=memory_start(a);
     *(Byte *)addr=0xa9;*(Byte *)(addr+1)=0x43;*(Byte *)(addr+2)=0x6c;
     *(Byte *)(addr+3)=0x90;*(Byte *)(addr+4)=0xc3;
-    errorlevel=42;optionalheader=0;
+    errorlevel=42;previous_status=17;optionalheader=0;
     run_io(a);
-    if(!cleaned || !restored || errorlevel!=42 || optionalheader || FS->count!=1)return 54;
+    if(previous_status!=17 || !cleaned || !restored || errorlevel!=42 || optionalheader || FS->count!=1)return 54;
     notify(TSR_PROMPT);bank_resident_service(1);
     if(resident_events || memory_blocks)return 47;
     return 0;

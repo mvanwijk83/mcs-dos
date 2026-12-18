@@ -9,6 +9,16 @@ static unsigned int count;
 static unsigned char verify(void)
 {
     unsigned char h;
+    char *value=(char *)buf;
+    /* The gateway writes through an address passed in registers. Oscar64
+     * otherwise folds the CD test against the previous file byte. */
+    volatile unsigned char *observed=buf;
+    if (dosgetenv((char *)0x8000,value,48)!=DOSINVALID ||
+        dosgetenv("DRIVE",(char *)0x8000,48)!=DOSINVALID) return 23;
+    value[0]='!';
+    if (dosgetenv("UNKNOWN8",value,48)!=2 ||
+        dosgetenv("VER",value,1)!=DOSINVALID || observed[0]!='!') return 24;
+    if (dosgetenv("DATE",value,48) || dosgetenv("TIME",value,48)) return 25;
     if (dosrmdir("0:forbid")!=DOSBUSY) return 1;
     if (dosfdelete((char *)0x8000)!=DOSINVALID) return 21;
     if (dosfopen((char *)0x8000,DOSREAD,DOSAUTO,&h)!=DOSINVALID) return 2;
@@ -18,6 +28,8 @@ static unsigned char verify(void)
     if (dosfwrite(1,buf,1,&count)!=DOSBADHANDLE || count) return 6;
     if (previous && dosfclose(previous)!=DOSBADHANDLE) return 7;
     if (dosfopen("0:guard",DOSREPLACE,DOSSEQ,&h)) return 16;
+    if (dosgetenv("testvar",value,48) || observed[0]!='9' ||
+        dosgetenv("DATE",value,48)!=DOSBUSY || observed[0]!='9') return 26;
     if (dosfseek(h,0)!=DOSDENIED) return 17;
     if (dosfwrite(h,(void *)0x8000,1,&count)!=DOSINVALID || count) return 18;
     if (dosfclose(h)!=DOSINVALID) return 19;
@@ -30,7 +42,14 @@ static unsigned char verify(void)
     if (dosfseek(h,0x10000UL)!=DOSRANGE || dosfseek(h,0)) return 15;
     if (dosfread(h,(void *)0x8000,2,&count)!=DOSINVALID || count) return 9;
     if (dosfread(h,buf,65535,&count)!=DOSINVALID || count) return 10;
-    if (dosfread(h,buf,2,&count) || count!=2 || buf[0] || buf[1]!=128) return 11;
+    if (dosfread(h,buf,1,&count) || count!=1 || observed[0]) return 11;
+    if (dosgetenv("TIME",value,48)!=DOSBUSY || dosgetenv("CD",value,48) ||
+        observed[0]!='8' || observed[1]!=':' || observed[2]!=0x5c) return 27;
+    if (dosgetenv("CWD",value,48) || observed[0]!=0x5c ||
+        dosgetenv("TESTVAR",value,48) || observed[0]!='9') return 28;
+    if (dosgetenv("ERRORLEVEL",value,48) ||
+        (turns && (observed[0]!='4' || observed[1]!='2' || observed[2]))) return 29;
+    if (dosfread(h,buf,1,&count) || count!=1 || observed[0]!=128) return 30;
     /* Deliberately leave this channel open. */
     return 0;
 }
@@ -43,7 +62,7 @@ unsigned char resident(void)
         dosmsgptr[3]=dosmsgptr[4]=0;
     }
     if (dosevent==DOSPROMPT && turns<2 && !step) {
-        if (dosfclose(1)!=DOSBUSY) step=12;
+        if (dosfclose(1)!=DOSBUSY || dosgetenv("ver",(char *)buf,48)!=DOSBUSY) step=12;
         return DOSREQUESTIO;
     }
     if (dosevent==DOSFILEIO) {

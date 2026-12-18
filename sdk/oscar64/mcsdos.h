@@ -31,6 +31,8 @@ unsigned char dosgetcmdline(char *buffer); /* supply 128 bytes */
  * DOSBUSY if a device probe would interfere with an open stream. */
 unsigned char dosgetargc(void);
 unsigned char dosgetarg(unsigned char index, char *buffer, unsigned char capacity);
+/* Also available in DOSFILEIO. DATE, TIME and CD needing a device
+ * probe return DOSBUSY while a stream is open. Missing name returns 2. */
 unsigned char dosgetenv(const char *name, char *buffer, unsigned char capacity);
 /* Update the calling shell's environment. Empty string removes a name.
  * Returns DOSOK, DOSINVALID or DOSFULL. No percent expansion. */

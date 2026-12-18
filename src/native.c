@@ -7,7 +7,7 @@
 /* Never add a user-supplied length to a 16-bit address before validation. */
 static unsigned char owned(unsigned int address, unsigned int size)
 {
-    return address >= WORKSPACE_START && address < NATIVE_LIMIT && size <= NATIVE_LIMIT - address;
+    return address >= NATIVE_BASE && address < NATIVE_LIMIT && size <= NATIVE_LIMIT - address;
 }
 
 static unsigned char terminated(unsigned int address)
@@ -637,6 +637,21 @@ static __noinline void native_dispatch(void)
     if (service >= 0x10 && service <= 0x13 && !NATIVE_A && redirected && outputfailed)
         NATIVE_A = 3;
 }
+/* FILEIO uses the same GETENV request and device guards as foreground
+ * programs. Only this narrow entry is reachable from the editor. */
+static __noinline void fileio_getenv(void)
+{
+    NATIVE_A = query(0x20, NATIVE_XY);
+}
+
+#pragma code(code)
+__noinline void resident_getenv(void)
+{
+    bank_leave(BANK_SERVICES);
+    fileio_getenv();
+    bank_leave(BANK_MEMORY);
+}
+
 /* Keep the original shell ZP snapshot intact across repeated API calls.
  * The application sees no ROML or ROMH. Only the resident bridge changes
  * mappings. EXIT abandons all application frames, including its API JSR. */

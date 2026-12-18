@@ -1206,9 +1206,9 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26352.2 leaves 35 bytes below $8000 and 404 bytes
-for the dynamic C stack. Bank 32 uses 5,507 bytes, bank 33 uses
-6,377 bytes, bank 34 uses 8,062 bytes and [bank 35](src/native-mutate.h)
+development build 26352.3 leaves 18 bytes below $8000 and 404 bytes
+for the dynamic C stack. Bank 32 uses 5,531 bytes, bank 33 uses
+6,462 bytes, bank 34 uses 8,062 bytes and [bank 35](src/native-mutate.h)
 uses 2,875 bytes. Recheck the generated report
 after every change to resident code.
 
@@ -1269,7 +1269,8 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| SNAP directory setting | On cartridge build 26352.2, [VICE](tests/native-snap.js) verified invalid drive rejection, a 1,000-byte save to drive 0 from drive 8 after clearing SNAPPATH, viewing, deletion, removal and the unset current-directory behavior. |
+| Live TSR GETENV | Build 26352.3 passed all 82 unit suites, image checks, foreground environment checks and [resident guards](tests/native-rguard.js) including live readers and writers, callback ERRORLEVEL, buffer bounds and denied clock probes. [SNAP in VICE](tests/native-snap.js) passed live path changes and clearing, an invalid drive, and independent SEQ readback on the emulated 1541. Hardware verification pending. |
+| SNAP directory setting (superseded) | On cartridge build 26352.2, [VICE](tests/native-snap.js) verified invalid drive rejection, a 1,000-byte save to drive 0 from drive 8 after clearing SNAPPATH, viewing, deletion, removal and the unset current-directory behavior. |
 | Phase 10F | Build 26352.2 passed all 82 unit suites, image checks and [SNAP in VICE](tests/native-snap.js) on cartridge and an emulated 1541. The floppy test independently compared all 1,000 SEQ bytes and both runs checked screen restoration and removal. Twelve saves on cartridge verified the wrap through 0 and replacement of slot 2. [Resident guard](tests/native-rguard.js), [event lifecycle](tests/native-events.js) and [foreground mutation](tests/native-mutations.js) checks passed. Physical keyboard and hardware checks pending. |
 | Phase 10E3 | Build 26352.1 passed all 82 unit suites and image checks. [VICE tests](tests/native-rwrite.js) passed on cartridge and emulated 1541 for create, duplicate rejection, replace, append, explicit and automatic abort, seek and unload. [Guard tests](tests/native-rguard.js) covered invalid buffers, failed writes, handles, seek bounds and shell state. SoftIEC confirmed on hardware. SD2IEC and physical 1541 checks pending. |
 | Phase 10E2 cursor fix | Build 26352.0 passed 82 unit suites, image checks and the VICE scheduling, RREAD and guard sessions. On the 1.2.1 Ultimate with external drives disconnected, RREAD.COM ran from `11:\USB1\UTILS` alongside STATUS.COM. RREAD read the cartridge README and then sampled STATUS.COM three times (16 bytes, first 0, last 19). STAT returned type 17 and one block. The clock advanced and CHECK returned to the prompt. The developer subsequently confirmed all expected results on SoftIEC and SD2IEC. |
@@ -2381,12 +2382,11 @@ slow operations for explicit user requests.
 [SNAP](apps/snap/resident.c) is a single-instance C resident. Its
 [installer](apps/snap/install.c) uses the MCSLABS.SNAP signature to find
 and remove it. Build separately with `node apps/snap/build.js` or as part
-of the SDK example disk. The 2,254-byte payload includes the screen
-buffer and private stack. The installer appends one byte recording the
-slot digit's offset and the NUL-terminated filename at DOSPAYLOADEND.
-Including metadata, SNAP uses 2,293 bytes with SNAPPATH unset. A fixed
-directory costs one extra byte per character of the resolved prefix,
-including the drive and trailing backslash. No timer or idle polling is needed.
+of the SDK example disk. The 2,454-byte payload includes the screen
+buffer, a 39-byte path buffer and private stack. SNAP occupies 2,486
+bytes including metadata regardless of the path. No timer or idle
+polling is needed. Use development cartridge 26352.3 or later for live
+GETENV in FILEIO.
 Remove it before launching larger applications such as MARC or FILEMAN.
 
 Use a test directory where **0.SNP through 9.SNP are disposable**.
@@ -2402,7 +2402,7 @@ SEQ file and deleting removes the named file without asking.
 | SNAP Q or SNAP QUIT | Remove the resident. Keep SNAP.COM accessible, or use UNLOAD SNAP. |
 
 By default, all three shortcuts use the current directory. To keep
-snapshots together, set SNAPPATH before installing SNAP. For example,
+snapshots together, set SNAPPATH at any time. For example,
 with an existing directory on SoftIEC and SNAP.COM on drive 8, use
 
 ```bat
@@ -2410,16 +2410,14 @@ SET SNAPPATH=11:\USB1\SNAPS
 8:SNAP
 ```
 
-The installer reads SNAPPATH with GETENV. It appends the slot filename
-and uses RESOLVEPATH to normalize the logical path once. Relative paths
-use the installation directory. A drive alone uses its remembered
-directory. A trailing backslash is optional. SUBST is honored when the
-file is accessed. A malformed path prevents installation. Resolution
-does not probe the drive or create directories. If storage is unavailable,
-SNAP never retries in the current directory.
-
-To change the setting, run `8:SNAP Q`, change SNAPPATH and reinstall.
-Use `SET SNAPPATH=` to resume following the current directory.
+SNAP reads SNAPPATH once per save, view or delete using GETENV before
+opening any files. Changes apply on the next shortcut without resetting
+the counter. Use `SET SNAPPATH=` to resume following the current directory.
+Relative paths follow the current directory at the time of the shortcut.
+A drive alone uses its remembered directory. A trailing backslash is
+optional. The file service resolves the path, including SUBST.
+Invalid settings and unavailable destinations never cause a retry in
+the current directory. SNAP does not create directories.
 
 For a first test, run SNAP, type `ECHO FIRST` and press RETURN, then
 CTRL-S. After the cursor returns, run `ECHO SECOND`. CTRL-1 should
@@ -2443,6 +2441,22 @@ characters are rejected. The viewer exchanges its buffer with screen
 RAM under the KERNAL one row at a time, leaving the original screen
 codes in that same buffer for restoration. The prompt sprite stays
 hidden for the entire transfer and viewing session.
+
+#### Live GETENV in FILEIO
+
+As of build 26352.3, GETENV ($20) is available during FILEIO using the foreground request
+and return codes. The [services bank](src/native.c) checks the request,
+name and output buffer against the calling resident's relocated range.
+The [callback bridge](src/tsr.c) supplies the shell status at callback
+entry for ERRORLEVEL and restores the previous command context on return.
+SETENV remains foreground-only. Other events cannot call the DOS API.
+
+Stored settings and memory-only system information variables work even
+with live handles. Query DATE, TIME and partition display labels before
+opening files or after closing all handles. While either handle is open,
+the shared [resolver](src/expand.c) returns DOSBUSY for DATE and TIME
+and for CD when a partition probe might be needed. CWD remains available.
+A failed query leaves the output buffer and file diagnostics unchanged.
 
 #### KEY and FILEIO additions
 

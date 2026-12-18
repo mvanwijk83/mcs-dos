@@ -141,6 +141,7 @@ static void request_io(MemoryBlock *b, Byte result)
  * both ZP snapshots away from io[], which is live during file transfers. */
 __noinline void resident_restore_paths(void);
 __noinline void resident_delete(void);
+__noinline void resident_getenv(void);
 #define FILE_ACTIVE (*(volatile Byte *)(workspace+153))
 static __noinline void resident_dispatch(void)
 {
@@ -148,7 +149,7 @@ static __noinline void resident_dispatch(void)
     /* The file bank validates both request and payload against the
      * relocated limits. Keep console diagnostics ($47) and internal
      * selectors out of the callback. */
-    if ((op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x4d && op!=0x55) {
+    if (op!=0x20 && (op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x4d && op!=0x55) {
         NATIVE_A=BUSY;
         NATIVE_XY=0;
         return;
@@ -158,7 +159,8 @@ static __noinline void resident_dispatch(void)
         FS->resident=1;
         FILE_ACTIVE=1;
     }
-    if (op==0x4d) resident_delete();
+    if (op==0x20) resident_getenv();
+    else if (op==0x4d) resident_delete();
     else NATIVE_A=native_files(op);
 }
 
@@ -243,13 +245,16 @@ static __noinline void file_callback(void)
 static void run_io(MemoryBlock *b)
 {
     Resident *m=metadata(b);
-    Byte status=errorlevel, quiet=optionalheader;
+    Byte status=errorlevel, quiet=optionalheader, previous=previous_status;
     NATIVE_BASE=memory_start(b);
     NATIVE_LIMIT=(Word)m-((m->events & TSR_TIMER) ? 4 : 0);
     *(Word *)(workspace+154)=m->entry;
     workspace[159]=b->state;
     FILE_ACTIVE=0;
+    /* ERRORLEVEL describes the prompt, even after a failed transfer. */
+    previous_status=status;
     file_callback();
+    previous_status=previous;
     if (FILE_ACTIVE) {
         optionalheader=1;
         native_files(FILE_END);

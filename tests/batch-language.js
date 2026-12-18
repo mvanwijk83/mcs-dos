@@ -170,6 +170,11 @@ int main(void) {
     strcpy(io,"ERRORLEVEL");CHECK(91,!native_variable(0)&&!strcmp(io,"42"));
     strcpy(io,"DATE");CHECK(92,native_variable(1)==8);
     strcpy(io,"MISSING");CHECK(93,native_variable(1)==2);
+    strcpy(working[1],"@2");
+    strcpy(io,"CD");CHECK(101,native_variable(1)==8);
+    strcpy(io,"CWD");CHECK(102,!native_variable(1)&&!strcmp(io,"\\\\@2"));
+    strcpy(io,"CD");CHECK(103,!native_variable(0)&&!strcmp(io,"8:\\\\@2"));
+    strcpy(working[1],"GAMES");
     strcpy(line,"TEST.BAT one \\"two words\\" /C:ABC");batching=1;batch_parameters(1);
     CHECK(3,shell_expand("%0|%1|%2|%3|%9",strlen("%0|%1|%2|%3|%9"),text,sizeof(text)));
     CHECK(4,!strcmp(text,"TEST.BAT|one|\\"two words\\"|/C:ABC|"));

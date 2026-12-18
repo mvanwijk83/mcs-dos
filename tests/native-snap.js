@@ -39,15 +39,20 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
         if(expect) assert(s.includes(expect),s);
     }
     const cells=()=>memory(0xe000,0xe3e7);
-    if(configured) {
-        await run('set snappath=7:');
-        await run('snap','Invalid SNAPPATH');
-        await run('set snappath=0:\\');
+    async function dismiss() {
+        await command('> 277 03');
+        await command('> c6 01');
+        await stop(io+3);
     }
     await run('snap','SNAP.COM: Installed');
     await run('snap','Already installed');
-    if(configured) await run('set snappath=');
-    else if(!floppy) await run('0:');
+    if(configured) {
+        await run('set snappath=7:');
+        await chord(19,4,13,true);
+        await until(s=>s.includes('SNAP: DOS 04'),30);
+        await dismiss();
+        await run('set snappath=0:\\');
+    } else if(!floppy) await run('0:');
     await run('echo SNAP-ONE');
     const before=await cells();
     await chord(19,4,13);
@@ -64,15 +69,20 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
         })));
         await command('attach "'+disk+'" 8');
     }
-    if(configured) await run('info 0:1.snp','Bytes: 1000');
+    if(configured) {
+        await run('info 0:1.snp','Bytes: 1000');
+        await run('set snappath=');
+        // Current drive 8 has no slot 1. Neither key may touch drive 0.
+        await chord(0x90,4,56);
+        await chord(0x81,2,56);
+        await run('set snappath=0:');
+    }
     await run('echo SNAP-TWO');
     const after=await cells();
     await chord(0x90,4,56,true);
     await until(s=>!s.includes('SNAP-TWO') && s.includes('SNAP-ONE'),30);
     assert.deepEqual(await cells(),before.map(c=>c&127));
-    await command('> 277 03');
-    await command('> c6 01');
-    await stop(io+3);
+    await dismiss();
     assert.deepEqual(await cells(),after);
     await chord(0x81,2,56);
     await chord(0x90,4,56);
@@ -85,9 +95,7 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
         for(const [key,scan,frame] of [[0x92,35,10],[0x90,56,11],[5,59,12]]) {
             await chord(key,4,scan,true);
             await until(s=>s.includes('FRAME-'+frame) && (frame===12 || !s.includes('FRAME-'+(frame+1))),30);
-            await command('> 277 03');
-            await command('> c6 01');
-            await stop(io+3);
+            await dismiss();
         }
     }
     await run('8:snap q');

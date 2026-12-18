@@ -177,7 +177,18 @@ extern char *args[MAXARGS];
 extern char parsebuf[LINE + MAXARGS];
 extern unsigned char argc;
 extern unsigned char argquoted[MAXARGS];
-extern Path p1, p2;
+extern Path p1;
+/* One command owns this storage at a time. CD, MD and RD only need
+ * the path arm. MOUNT uses p1 for the source and the other arm for
+ * staging or rollback. Its helpers must leave p2 alone until commit. */
+typedef struct CommandTarget {
+    union {
+        Path path;
+        MountRecord mount;
+    } slot;
+} CommandTarget;
+extern CommandTarget command_target;
+#define p2 (command_target.slot.path)
 #define OUTPUT_CONSOLE 0
 #define OUTPUT_FILE 1
 #define OUTPUT_NUL 2

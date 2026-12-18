@@ -16,7 +16,7 @@ fs.writeFileSync('build/test-prompt-defaults.c', `
 #define DEVICE_CON 1
 #define DEVICE_PRN 2
 typedef struct { unsigned char dev; char name[17], dir[128]; } Path;
-static Path p1, p2, navpath;
+static Path p1, p2;
 static struct { char name[17]; unsigned char type; } files[1];
 static unsigned char envready = 1, copysuppress, aborted, cachevalid, cachedev, drive;
 static unsigned char transfer_errors, probefail;

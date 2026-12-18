@@ -16,9 +16,10 @@ struct DirectoryEntry {char name[17];unsigned int size;unsigned char type,access
 #define MOUNT_STATE_SIZE 575
 #define MOUNT_NATIVE 128
 #define SOFTIEC_MOUNT_NATIVE 4
-typedef struct Path {unsigned char dev;char name[17],dir[128];} Path;
+typedef struct Path {unsigned char dev;char name[17],dir[128];unsigned char logical;} Path;
 typedef struct MountRecord {unsigned char dev,source,model,type;char dir[128],name[17];} MountRecord;
 static MountRecord mounts[3];
+static struct { union { Path path; MountRecord mount; } slot; } command_target;
 static unsigned char mount_bypass,sd_ready,drive=9,argc,optionalheader,answer=1,prompts,closed,commands,failnew;
 static char mount_hostdir[128],mount_cwd[128],working[24][128],output[1024],last[40],selected[128],statusbuf[64];
 static char io[256];
@@ -109,6 +110,7 @@ int main(void){
     if(prompts!=n)return 32;
     answer=1;
     if(mount_geometry(9)!=3||strcmp(mounts[0].dir,"@1\\\\GAMES")||working[2][0])return 9;
+    memset(&command_target.slot.path,0xa5,sizeof(command_target.slot.path));
     failnew=1;args[1]="BAD.D64";args[2]="/P";output[0]=0;mountcmd(0);
     if(prompts!=n)return 33;
     if(strcmp(mounts[0].name,"NEXT.D81")||!strstr(output,"Cannot mount BAD.D64"))return 10;

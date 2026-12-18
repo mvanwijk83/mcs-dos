@@ -18,7 +18,6 @@ volatile unsigned char location_success;
 static volatile unsigned char listing_success;
 __noinline void bank_location_select(unsigned char dev, const char *dir);
 #define select_ok(d,p) (bank_location_select(d,p), location_success)
-static Path navpath;
 static char component[17];
 
 /* Cache model identification within a shell session, without resetting DOS. */
@@ -463,53 +462,53 @@ __noinline void bank_navcmd(unsigned char operation)
     }
     if (!target && operation)
         goto syntax;
-    if (!path(target ? target : "", &navpath))
+    if (!path(target ? target : "", &p2))
         return;
-    if (!mount_guard(&navpath)) return;
+    if (!mount_guard(&p2)) return;
     if (!operation) {
         if (!target || !*target || target[strlen(target) - 1] == ':') {
             if (changedrive && target) {
-                if (select_ok(navpath.dev, navpath.dir))
-                    drive = navpath.logical;
+                if (select_ok(p2.dev, p2.dir))
+                    drive = p2.logical;
                 return;
             }
-            pathdisplay(&navpath, full);
-            print(SYSOUT_CURRENT_DIRECTORY, drivename(navpath.logical), 0x5c,
+            pathdisplay(&p2, full);
+            print(SYSOUT_CURRENT_DIRECTORY, drivename(p2.logical), 0x5c,
                   full);
             return;
         }
-        if (!bank_path_join(&navpath) || !select_ok(navpath.dev, navpath.dir))
+        if (!bank_path_join(&p2) || !select_ok(p2.dev, p2.dir))
             return;
-        working_set(navpath.logical, navpath.dir);
+        working_set(p2.logical, p2.dir);
         if (changedrive)
-            drive = navpath.logical;
+            drive = p2.logical;
         return;
     }
     /* A trailing slash denotes the directory itself; split it back into a
      * parent and a leaf for MD/RD. Never allow either command to target root. */
-    if (subst_root(&navpath)) {
+    if (subst_root(&p2)) {
         error(SYSOUT_INVALID_DEST);
         return;
     }
-    if (!navpath.name[0] && navpath.dir[0]) {
-        char *slash = strrchr(navpath.dir, 0x5c);
-        strcpy(navpath.name, slash ? slash + 1 : navpath.dir);
+    if (!p2.name[0] && p2.dir[0]) {
+        char *slash = strrchr(p2.dir, 0x5c);
+        strcpy(p2.name, slash ? slash + 1 : p2.dir);
         if (slash)
             *slash = 0;
         else
-            navpath.dir[0] = 0;
+            p2.dir[0] = 0;
     }
-    if (!navpath.name[0] || strpbrk(navpath.name, "*?")) {
+    if (!p2.name[0] || strpbrk(p2.name, "*?")) {
         error(SYSOUT_INVALID_DEST);
         return;
     }
-    if (operation == 1 && reserved_device(navpath.name)) {
+    if (operation == 1 && reserved_device(p2.name)) {
         error(SYSOUT_INVALID_FILE_NAME);
         return;
     }
-    if (!bank_location_file(navpath.dev, navpath.dir))
+    if (!bank_location_file(p2.dev, p2.dir))
         return;
-    exists = findfile(&navpath);
+    exists = findfile(&p2);
     if (operation == 1) {
         if (exists >= 0) {
             error(SYSOUT_FILE_OR_DIRECTORY_EXISTS);
@@ -518,10 +517,10 @@ __noinline void bank_navcmd(unsigned char operation)
         if (exists == -2)
             return;
         if (filesystem == 4)
-            make1581(&navpath, sectors);
+            make1581(&p2, sectors);
         else if ((filesystem == 1 || filesystem == FS_HOST) && !sectors) {
-            snprintf(diskcmd, sizeof(diskcmd), "md:%s", navpath.name);
-            command(navpath.dev, diskcmd);
+            snprintf(diskcmd, sizeof(diskcmd), "md:%s", p2.name);
+            command(p2.dev, diskcmd);
         } else
             error(SYSOUT_UNSUPPORTED_DIRECTORY_OP);
         physicaldev = 255;
@@ -532,10 +531,10 @@ __noinline void bank_navcmd(unsigned char operation)
         error(SYSOUT_DIRECTORY_NOT_FOUND);
         return;
     }
-    strcpy(full, navpath.dir);
-    if (!appendpart(full, navpath.name))
+    strcpy(full, p2.dir);
+    if (!appendpart(full, p2.name))
         return;
-    working_get(navpath.logical, remembered);
+    working_get(p2.logical, remembered);
     end = remembered;
     i = strlen(full);
     if (!strncmp(end, full, i) && (!end[i] || (unsigned char)end[i] == 0x5c)) {
@@ -549,25 +548,25 @@ __noinline void bank_navcmd(unsigned char operation)
     if (recursive && !suppress && !yesno(SYSOUT_REMOVE_DIRECTORY_TREE))
         return;
     if (filesystem == FS_HOST) {
-        host_remove(&navpath, recursive);
+        host_remove(&p2, recursive);
         physicaldev = 255;
         return;
     }
     if (filesystem == 4) {
         if (!recursive) {
-            if (!bank_location_list(navpath.dev, full))
+            if (!bank_location_list(p2.dev, full))
                 return;
             if (count) {
                 error(SYSOUT_DIRECTORY_NOT_EMPTY);
                 return;
             }
         }
-        if (select_ok(navpath.dev, navpath.dir)) {
-            snprintf(diskcmd, sizeof(diskcmd), "s0:%s", navpath.name);
-            command(navpath.dev, diskcmd);
+        if (select_ok(p2.dev, p2.dir)) {
+            snprintf(diskcmd, sizeof(diskcmd), "s0:%s", p2.name);
+            command(p2.dev, diskcmd);
         }
     } else if (filesystem == 1)
-        removenative(&navpath);
+        removenative(&p2);
     physicaldev = 255;
     return;
 syntax:

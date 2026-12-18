@@ -123,6 +123,9 @@ assert.equal(layout.freeRam, 8192);
 assert.equal(layout.hiddenState.end-layout.hiddenState.start, layout.hiddenStateBytes);
 assert(layout.hiddenState.end <= 0xc000);
 const ramMap = fs.readFileSync(base + 'shell.map', 'utf8');
+// The second path and MOUNT staging must occupy a single 149-byte slot.
+assert.match(ramMap,/^[0-7][0-9a-f]{3} \(0095\) : command_target, DATA:bss$/m);
+assert.doesNotMatch(ramMap,/ : (?:p2|navpath|next), DATA:bss$/m);
 assert.equal(layout.commandBanks.find(b=>b.name==='services').bank,33);
 assert.equal(layout.commandBanks.find(b=>b.name==='files').bank,34);
 assert.equal(layout.commandBanks.find(b=>b.name==='mutate').bank,35);

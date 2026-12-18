@@ -434,9 +434,9 @@ static unsigned char ultimate_insert(MountRecord *record)
 }
 __noinline void bank_mountcmd(unsigned char unmount)
 {
-    /* Commands are serialized. Keep transaction snapshots out of the small
-     * C64 software stack while path and IEC services make nested bank calls. */
-    static MountRecord next;
+    /* The committed record stays under ROM until insertion succeeds.
+     * This command owns the second path slot throughout the transaction. */
+    MountRecord *next = &command_target.slot.mount;
     char shown[17];
     const char *label = shown, *leaf, *image = 0, *target = 0;
     unsigned char i, suppress = 0;
@@ -493,12 +493,12 @@ __noinline void bank_mountcmd(unsigned char unmount)
         ram_string(working[location_index(dev)], mount_hostdir); mount_bypass = 1;
     }
     optionalheader = 1;
-    ok = mount_source(image, &p1, &next, model != DRIVE_SD2IEC);
+    ok = mount_source(image, &p1, next, model != DRIVE_SD2IEC);
     mount_bypass = 0;
     ram_string(working[location_index(dev)], mount_cwd);
     optionalheader = oldquiet;
     if (ok) { strcpy(shown, p1.name); uppername(shown, shown); }
-    if (ok && (next.type & MOUNT_NATIVE)) {
+    if (ok && (next->type & MOUNT_NATIVE)) {
         leaf = strrchr(image, 0x5c);
         if (!leaf) leaf = strchr(image, ':');
         label = leaf ? leaf + 1 : image;
@@ -508,24 +508,24 @@ __noinline void bank_mountcmd(unsigned char unmount)
     if (model == DRIVE_SD2IEC) {
         if (p1.dev != dev || !p1.dir[0] || !kind || (kind > 4 && kind != 8)) goto failed;
     } else if ((drivemodel(p1.dev, 0) != DRIVE_SOFTIEC && drivemodel(p1.dev, 0) != DRIVE_SOFTIEC_PART)) goto failed;
-    next.dev = dev; next.source = p1.dev; next.model = model;
-    if (!(next.type & MOUNT_NATIVE)) {
-        next.type = kind; strcpy(next.dir, p1.dir); strcpy(next.name, p1.name);
+    next->dev = dev; next->source = p1.dev; next->model = model;
+    if (!(next->type & MOUNT_NATIVE)) {
+        next->type = kind; strcpy(next->dir, p1.dir); strcpy(next->name, p1.name);
     }
     /* Ultimate's legacy interface cannot report existing media: confirmation
      * also covers mounts made through its menu before entering the shell. */
     if (!suppress && (had_previous || model != DRIVE_SD2IEC) && !mount_confirm()) return;
     optionalheader = 1;
     close_media();
-    ok = model == DRIVE_SD2IEC ? sd_insert(&next) : ultimate_insert(&next);
+    ok = model == DRIVE_SD2IEC ? sd_insert(next) : ultimate_insert(next);
     optionalheader = oldquiet;
     if (!ok) {
         ambiguous = model != DRIVE_SD2IEC && !strcmp(statusbuf, SYSOUT_AMBIGUOUS_FILE_NAME);
         if (had_previous) {
             optionalheader = 1;
             /* The committed record is intact until the replacement succeeds. */
-            mount_get(slot, &next);
-            ok = model == DRIVE_SD2IEC ? sd_insert(&next) : ultimate_insert(&next);
+            mount_get(slot, next);
+            ok = model == DRIVE_SD2IEC ? sd_insert(next) : ultimate_insert(next);
             optionalheader = oldquiet;
             if (!ok) {
                 mounts[slot].dev = 0;
@@ -536,7 +536,7 @@ __noinline void bank_mountcmd(unsigned char unmount)
         }
         nav_invalidate(); goto failed;
     }
-    memcpy(&mounts[slot], &next, sizeof(next));
+    memcpy(&mounts[slot], next, sizeof(*next));
     if (model == DRIVE_SD2IEC && !had_previous) ram_string(mount_hostdir, mount_cwd);
     working[location_index(dev)][0] = 0;
     nav_invalidate();

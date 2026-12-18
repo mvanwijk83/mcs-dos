@@ -1206,11 +1206,50 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26352.3 leaves 18 bytes below $8000 and 404 bytes
+development build 26352.4 leaves 305 bytes below $8000 and 404 bytes
 for the dynamic C stack. Bank 32 uses 5,531 bytes, bank 33 uses
-6,462 bytes, bank 34 uses 8,062 bytes and [bank 35](src/native-mutate.h)
-uses 2,875 bytes. Recheck the generated report
+6,466 bytes, bank 34 uses 8,162 bytes and [bank 35](src/native-mutate.h)
+uses 2,883 bytes. Recheck the generated report
 after every change to resident code.
+
+### Resident RAM audit
+
+The scarce space is the linked shell below $8000. Reclaiming a byte here
+leaves room for resident code or data. It does not enlarge the 8 KiB
+native program area. RAM under cartridge ROM has a separate budget.
+
+| Allocation | Bytes | Lifetime and placement |
+| --- | ---: | --- |
+| Second path or pending mount | 149 | One shared slot below $8000, previously 443 bytes |
+| Directory entries | 5,920 | One cache of 296 entries across all drives |
+| Current directories | 3,072 | 24 paths of 128 bytes under ROM, including drive 0 |
+| Drive models and touched flags | 48 | Two 24-byte arrays below $8000 |
+| KEY bindings | 256 | Under ROM, included in saved sessions |
+
+Compared with build 26352.3 the buffer change saves 294 bytes of BSS.
+The linked code grew by 7 bytes, so the net gain is 287 bytes. BSS ends
+at $7ECF (exclusive). The aligned heap starts at $7ED0.
+
+[CommandTarget](src/core.h) overlays the second path with a pending
+mount record. CD, MD and RD use the same second path as two-path commands.
+MOUNT resolves its source in p1 and owns the whole slot until it returns.
+Helpers called during that interval must leave p2 alone. A failed
+replacement reloads the committed record from under ROM. Neither
+[redirection](src/core.c) nor a suspended batch can borrow this slot
+across commands.
+
+Restricting both physical and logical drives to 8–15 would save 1,920
+bytes under ROM and 30 bytes in the two resident arrays before code
+changes. SUBST also needs an independent current directory per alias.
+Retaining 8–30 preserves those aliases and the saved session layout.
+The directory cache is independent of the drive count.
+
+Verification of build 26352.4 passed the unit, linked image, mount
+and native mutation suites. One [directory test](tests/directories.js)
+remains open. In VICE, deleting the active CMD HD directory from BASIC
+and returning with SHELL restores drive 0 instead of the drive 9 root.
+The previous development cartridge behaved identically in a separate
+replay. Both builds could reselect drive 9 and list its root.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
 through the visible 120-byte mailbox. After the host directory stream
@@ -2528,8 +2567,12 @@ scratch and redirection state. Two fixed-base programs cannot coexist.
 
 ### External utilities
 
-Keep existing commands internal during platform development. Evaluate
-EDIT, CHKDSK, TAPECOPY and other candidates only after measuring resident
-RAM savings separately from cartridge ROM savings. A utility such as TREE
+KEY already runs in bank 5. Its resident gate takes 32 bytes. A TSR
+would occupy application space and need editor support to replace or
+submit an entire command line. The KEY event currently consumes or
+returns a single key. FIND is a simpler candidate for a standalone
+utility, but its resident gate is only 20 bytes and the command body
+is already in bank 6. Measure dispatch and shared dependencies separately
+from ROM savings before moving a command. A utility such as TREE
 or XCOPY could exercise the file API. Relocatable EXE files, overlays
 and expansion memory are possible later extensions.

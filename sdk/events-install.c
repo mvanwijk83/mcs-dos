@@ -13,7 +13,7 @@ static void number(unsigned int n)
 static unsigned char report(void)
 {
     unsigned char id=dosfindtsr(CSIG,0), reply;
-    unsigned int counts[4];
+    unsigned int counts[5];
     if (!id) return doswrite("No EVENTS resident.\n");
     while (id) {
         if (doscalltsr(id,0,counts,sizeof(counts),&reply) || reply) return 1;
@@ -22,6 +22,7 @@ static unsigned char report(void)
         doswrite("  Timer "); number(counts[1]);
         doswrite("\n       Idle "); number(counts[2]);
         doswrite("  Keys "); number(counts[3]);
+        doswrite("  IO "); number(counts[4]);
         dosnewline();
         id=dosfindtsr(CSIG,id);
     }
@@ -44,7 +45,8 @@ int main(void)
         if (dosgetargc()!=2 || dosgetarg(1,arg,sizeof(arg))) return 1;
         if (!strcmp(arg,"check")) return report();
         if (!strcmp(arg,"timer")) k.events=DOSMESSAGE|DOSTIMER;
-        else return doswrite("EVENTS [check|timer]\n");
+        else if (!strcmp(arg,"io")) k.events=DOSMESSAGE|DOSTIMER|DOSPROMPT|DOSFILEIO;
+        else return doswrite("EVENTS [check|timer|io]\n");
     }
     unsigned char error=doskeep(&k);
     doswrite("Install refused\n");

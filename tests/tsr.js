@@ -34,6 +34,17 @@ __noinline void bank_memcmd(void){}
 MemoryBlock *memory_blocks,${memory.replace(/^#pragma (code|data).*$/gm,'')}
 static unsigned long ticks;
 #define TSR_TICKS() ticks
+static Byte queued, redirected, errorlevel, optionalheader, cleaned, restored;
+typedef struct FileState { Byte count; } FileState;
+#define FS ((FileState *)(workspace+304))
+__noinline Byte native_files(Byte op){
+    if(op==FILE_END) ++cleaned;
+    else ++FS->count;
+    errorlevel=99;
+    return 0;
+}
+__noinline void resident_restore_paths(void){++restored;}
+#define kbhit() queued
 ${tsr}
 static const Byte payload[]={${c.image.join(',')}};
 static const Byte fixes[]={${c.fixups.join(',')}};
@@ -135,8 +146,63 @@ int main(void){
     workspace[159]=89;notify(TSR_KEY);
     if(workspace[159]!=8 || workspace[144]!=17 || workspace[145]!=19) return 31;
     if(service(0x32,b->state) || resident_events || memory_blocks) return 32;
+    memory_reset();
+    const Byte mask=TSR_FILEIO|TSR_KEY|TSR_IDLE|TSR_TIMER|TSR_PROMPT;
+    const Byte pending=mask|TSR_PENDING;
+    a=start();K->events=TSR_PENDING;
+    if(service(0x30,0x8010)!=INVALID)return 33;
+    K->events=TSR_PROMPT;P[1]=64;
+    if(service(0x30,0x8010))return 34;
+    notify(TSR_PROMPT);
+    if(resident_events!=TSR_PROMPT || service(0x32,1))return 35;
+    a=start();K->events=mask;*(volatile Byte *)0x801f=60;
+    /* TAX / INC $0340,X / LDA #$40 / RTS */
+    P[0]=0xaa;P[1]=0xfe;P[2]=0x40;P[3]=3;P[4]=0xa9;P[5]=64;P[6]=0x60;
+    *(volatile Byte *)0x380=0;
+    if(service(0x30,0x8010))return 36;
+    notify(TSR_KEY);
+    if(workspace[159]!=64 || resident_events!=mask)return 37;
+    notify(TSR_PROMPT);notify(TSR_PROMPT);
+    queued=1;bank_resident_service(TSR_FILEIO);
+    if(resident_events!=pending || resident_last_io || *(volatile Byte *)0x380)return 38;
+    queued=0;redirected=1;bank_resident_service(TSR_FILEIO);
+    if(resident_events!=pending || resident_last_io)return 55;
+    redirected=0;bank_resident_service(TSR_FILEIO);bank_resident_service(TSR_FILEIO);
+    if(resident_events!=mask || resident_last_io!=2 || *(volatile Byte *)0x380!=1)return 39;
+    /* IDLE and TIMER must each be able to request a turn independently. */
+    ticks+=6;periodic();
+    if(resident_events!=pending)return 40;
+    pending_io();
+    ticks+=54;idle_tick=(Byte)ticks;periodic();
+    if(resident_events!=pending)return 48;
+    b=start();K->events=TSR_FILEIO|TSR_PROMPT;P[1]=64;
+    if(service(0x30,0x8010))return 41;
+    notify(TSR_PROMPT);pending_io();
+    if(resident_last_io!=3 || resident_events!=pending)return 44;
+    notify(TSR_PROMPT);pending_io();
+    if(resident_last_io!=2 || resident_events!=pending)return 45;
+    if(service(0x32,3) || resident_events!=mask)return 46;
+    /* Direct dispatch check with the relocated limits from the last turn. */
+    if(NATIVE_BASE!=memory_start(a) || NATIVE_LIMIT!=(Word)metadata(a)-4)return 49;
+    NATIVE_A=0x40;NATIVE_XY=NATIVE_BASE-1;resident_dispatch();
+    if(NATIVE_A!=INVALID || FILE_ACTIVE)return 50;
+    NATIVE_A=0x40;NATIVE_XY=NATIVE_LIMIT-3;resident_dispatch();
+    if(NATIVE_A!=INVALID || FILE_ACTIVE)return 51;
+    NATIVE_A=0x40;NATIVE_XY=NATIVE_BASE;resident_dispatch();
+    if(NATIVE_A!=BUSY || FILE_ACTIVE)return 52;
+    NATIVE_A=0x42;resident_dispatch();
+    if(NATIVE_A!=BUSY || FILE_ACTIVE)return 53;
+    /* LDA #$43 / JMP ($c390) exercises the gateway and automatic cleanup. */
+    addr=memory_start(a);
+    *(Byte *)addr=0xa9;*(Byte *)(addr+1)=0x43;*(Byte *)(addr+2)=0x6c;
+    *(Byte *)(addr+3)=0x90;*(Byte *)(addr+4)=0xc3;
+    errorlevel=42;optionalheader=0;
+    run_io(a);
+    if(!cleaned || !restored || errorlevel!=42 || optionalheader || FS->count!=1)return 54;
+    notify(TSR_PROMPT);bank_resident_service(1);
+    if(resident_events || memory_blocks)return 47;
     return 0;
 }
 `);
 require('./simulator')('build/test-tsr.c',{keepBss:true});
-console.log('PASS resident bounds, split operands, ID wrap, INIT rollback, batch ownership, timers, midnight, key chains and gateway guard');
+console.log('PASS resident bounds, split operands, ID wrap, INIT rollback, batch ownership, timers, midnight, key chains, gateway guard, request coalescing, fairness and cancellation');

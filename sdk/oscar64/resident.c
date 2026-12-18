@@ -1,7 +1,7 @@
 #include "resident.h"
 #pragma section(startup, 0)
 #pragma region(startup, DOSBASE, DOSCODE, , , {startup})
-#pragma region(main, DOSCODE, DOSEND, , , {code, data, bss, heap, stack})
+#pragma region(main, DOSCODE, DOSRESEND, , , {code, data, bss, heap, stack})
 #pragma stacksize(DOSFRAMES)
 #pragma heapsize(0)
 unsigned char dosevent, dosid, doscommand;

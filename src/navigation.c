@@ -628,6 +628,31 @@ __noinline void bank_nav_finish(void)
 #pragma code(code)
 #pragma data(data)
 
+/* A resident must never trigger the shell's working-directory recovery
+ * policy. Restore only touched devices, silently invalidate on failure. */
+#pragma code(memory_code)
+#pragma data(memory_data)
+__noinline void resident_restore_paths(void)
+{
+    unsigned char i, dev;
+    char dir[PATHSIZE];
+    Substitution *s;
+    rawreadmask = rawreading = 0;
+    for (i=0; i<LOCATIONCOUNT; ++i) {
+        if (!touched[i]) continue;
+        dev = i ? i+7 : 0;
+        working_get(dev, dir);
+        s = subst_find(dev);
+        location_select(s ? s->target : dev, dir);
+    }
+    memset(touched, 0, sizeof(touched));
+    physicaldev = 255;
+    memset(location_models, 0, sizeof(location_models));
+    cachevalid = 0;
+}
+#pragma code(code)
+#pragma data(data)
+
 /* Map cartridge zero and IEC devices 8..30 into compact persistent slots. */
 unsigned char location_index(unsigned char dev)
 {

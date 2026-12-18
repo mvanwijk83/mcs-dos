@@ -40,7 +40,11 @@ function relocate(link) {
             const index=records[i]+((records[i+1]&127)<<8);
             actual[index]+=records[i+1]&128 ? (d+records[i+2])>>8 : d;
         }
-        if (!actual.equals(linked)) throw Error('Non-relocatable link at delta '+d);
+        if (!actual.equals(linked)) {
+            const i=actual.findIndex((v,i)=>v!==linked[i]);
+            throw Error('Non-relocatable link at delta '+d+', offset '+i+
+                ', expected '+linked[i]+', got '+actual[i]);
+        }
     }
     return {image,fixups:Buffer.from(records)};
 }
@@ -65,7 +69,7 @@ function build(source,identifier,{out='build/native-examples',stack=64}={}) {
             .replace('#pragma startup(startup)','').replace(/\bstartup\b/g,'runtime_startup'));
         const compile=(base,end,frames,sp)=>{
             run(cc,['-n','-Os','-psci','-tf=bin','-rt='+crt,'-i=sdk/oscar64',
-                '-dDOSBASE='+base,'-dDOSCODE='+(base+20),'-dDOSEND='+end,'-dDOSFRAMES='+frames,
+                '-dDOSBASE='+base,'-dDOSCODE='+(base+20),'-dDOSRESEND='+end,'-dDOSFRAMES='+frames,
                 '-dDOSSTACKLO='+(sp&255),'-dDOSSTACKHI='+(sp>>8),'-o='+prefix+'.bin',
                 'sdk/oscar64/resident.c',source]);
             return fs.readFileSync(prefix+'.map','utf8');

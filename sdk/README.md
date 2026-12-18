@@ -142,16 +142,34 @@ the relocated output with independent links. This works for ordinary
 absolute addresses and split low/high operands. Avoid addresses transformed
 by arithmetic other than a constant offset, layout-dependent assembly,
 uninitialized assembly sections, heap calls and zero-page globals.
-Test every new runtime or compiler version on the target. All six events are synchronous leaf calls. A nested call to DOS returns
-DOSBUSY. See [events.c](events.c) and [events-install.c](events-install.c)
+Test every new runtime or compiler version on the target. All events are synchronous. Ordinary callbacks return DOSBUSY on DOS
+calls. The deferred read exception is described below. See [events.c](events.c) and [events-install.c](events-install.c)
 for PROMPT, TIMER, IDLE and KEY. For DOSTIMER, initialize DosKeep.interval
 to 1–255 ticks. Without it, the old 15-byte request remains valid.
 DOSKEY receives its input in doscommand. Return that byte unchanged to
 pass it through, a replacement to remap it, or zero to consume it.
 
+For a deferred turn, include DOSFILEIO in DosKeep.events and return
+DOSREQUESTIO from DOSPROMPT, DOSTIMER or DOSIDLE. Return zero otherwise.
+Repeated requests merge. The shell waits for an empty interactive line
+and gives keyboard input priority. EVENTS IO and EVENTS CHECK illustrate scheduling without storage.
+
+Only during DOSFILEIO, include both resident.h and mcsdos.h to use
+dosfopen (DOSREAD), dosfread, dosftell, dosfclose, dosfstat,
+dosgetfileerror and dosgeterrortext. Use your own resident storage
+for every path, request and result. Copy MESSAGE data before returning.
+Keep handles local to this invocation. DOS closes leaked readers and
+discards diagnostics on return. A numeric handle can be reused later.
+All other gateway calls return DOSBUSY. File operations block input.
+
+See [RREAD](rread.c) and its [installer](rread-install.c). Use static
+storage for address-taken multi-byte variables when Oscar64 aligns a
+local differently at odd origins. The SDK checks relocation against
+independent links and rejects an inconsistent layout.
+
 ## Example disk
 
-To build all 29 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all 30 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

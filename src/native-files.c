@@ -10,7 +10,7 @@
 
 static Byte valid(Word p, Word n)
 {
-    return p >= WORKSPACE_START && p < NATIVE_LIMIT && n <= NATIVE_LIMIT-p;
+    return p >= NATIVE_BASE && p < NATIVE_LIMIT && n <= NATIVE_LIMIT-p;
 }
 
 static const char *description(Byte code)

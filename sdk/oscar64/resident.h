@@ -1,12 +1,15 @@
 #ifndef DOS_RESIDENT_H
 #define DOS_RESIDENT_H
-/* Leaf callbacks. Do not call DOS. For DOSKEY return a key or zero. */
+/* Only DOSFILEIO may call the read-only DOS subset in mcsdos.h.
+ * For DOSKEY return a key or zero. */
 #define DOSINIT 1
 #define DOSPROMPT 2
 #define DOSTIMER 4
 #define DOSIDLE 8
 #define DOSKEY 16
 #define DOSMESSAGE 32
+#define DOSFILEIO 64
+#define DOSREQUESTIO 64
 extern unsigned char dosevent, dosid, doscommand;
 #define dosmsgptr (*(unsigned char **)0xc39c)
 #define dosmsglen (*(unsigned char *)0xc39e)

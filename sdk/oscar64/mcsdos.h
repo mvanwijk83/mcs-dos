@@ -196,6 +196,8 @@ typedef struct DosKeep {
 #define DOSIDLE 8
 #define DOSKEY 16
 #define DOSMESSAGE 32
+#define DOSFILEIO 64
+#define DOSREQUESTIO 64
 unsigned char doskeep(const DosKeep *request);
 unsigned char dosfindtsr(unsigned long signature, unsigned char previous);
 unsigned char dosremovetsr(unsigned char id);

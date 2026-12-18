@@ -28,16 +28,21 @@ static void history_recall(char *buf,unsigned char slot) {buf[0]=0;}
 static unsigned char events[10],mods[10];
 static int used,reads,newlines;
 typedef struct {unsigned char dev; char name[17]; char dir[128];} Path;
+static Path p1,p2;
 static struct {char name[17];} files[1];
 static clock_t ticks;
 static clock_t testclock(void) {return ++ticks;}
 #define clock testclock
-static int kbhit(void) {held=mods[reads];return reads<used;}
-static unsigned char getch(void) {held=mods[reads];return events[reads++];}
+static int gap=-1;
+static unsigned char sprite, during_io, after_io, check_restore;
+static int kbhit(void) {if (gap==reads){gap=-1;return 0;}held=mods[reads];return reads<used;}
+static unsigned char getch(void) {
+    if(check_restore){after_io=sprite;check_restore=0;}
+    held=mods[reads];return events[reads++];}
 static void textcursor(unsigned char c) {}
 static void caret_init(void) {}
-static void caret_show(unsigned char x,unsigned char y) {}
-static void caret_hide(void) {}
+static void caret_show(unsigned char x,unsigned char y) {sprite=1;}
+static void caret_hide(void) {sprite=0;}
 static void gotoxy(unsigned char x,unsigned char y) {}
 static void newline(void) {++newlines;}
 #define consoleline newline
@@ -49,8 +54,14 @@ static int directory(unsigned char d) {return 0;}
 static void showprompt(void) {}
 #define TSR_KEY 16
 #define TSR_PERIODIC 12
+#define TSR_PENDING 128
+#define TSR_FILEIO 64
+static unsigned char filecalls;
 static unsigned char resident_events, resident_tick, resident_delay, calls;
 static void resident_service(unsigned char op) {
+    if (op==TSR_FILEIO) {
+        during_io=sprite;check_restore=1;
+        ++filecalls; resident_events &= ~TSR_PENDING; return; }
     ++calls;
     workspace[159]=workspace[159]=='X' ? 'Y' : 0;
 }
@@ -101,6 +112,11 @@ int main(void) {
     prepare('Q',0,1);if(!input(buf,65,1)||*buf||calls!=2)return 39;
     prepare('X',0,0);if(!input(buf,65,INPUT_COPY_CON)||strcmp(buf,"X")||calls!=2)return 40;
     prepare(CH_STOP,0,1);if(!input(buf,65,1)||*buf||calls!=2)return 41;
+    resident_events=TSR_PENDING|TSR_FILEIO;
+    prepare('X',0,1);gap=1;if(!input(buf,65,1)||filecalls)return 42;
+    prepare('X',0,0);gap=0;if(!input(buf,65,INPUT_COPY_CON)||filecalls)return 43;
+    prepare('X',0,1);gap=0;if(!input(buf,65,1)||filecalls!=1||strcmp(buf,"X"))return 44;
+    if(during_io || !after_io)return 45;
     return 0;
 }
 `;

@@ -3,6 +3,7 @@
 /* Native frame in idle command scratch. Bytes 2..143 are the suspended
  * shell's ZP, 144..145 the API vector, 146 the entry SP, 147..149 A/X/Y,
  * 150..151 the tail pointer, 152 the token offset and 162..303 app ZP. */
+#define NATIVE_BASE (*(unsigned int *)(workspace + 160))
 #define NATIVE_LIMIT (*(unsigned int *)workspace)
 #define NATIVE_TAIL (*(char **)(workspace + 150))
 #define NATIVE_FIRST workspace[152]

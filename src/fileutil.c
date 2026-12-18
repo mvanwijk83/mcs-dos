@@ -545,6 +545,7 @@ static void native_run(char *command, unsigned char implicit, int n)
         return;
     }
     block->bytes = image;
+    NATIVE_BASE = WORKSPACE_START;
     if (native_files(FILE_BEGIN)) {
         memory_release(block);
         return;

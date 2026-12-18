@@ -39,7 +39,7 @@ require('./shell')('native-examples', async session => {
     await check('filetest 0:pattern','Verified 513 bytes');
     await check('info 0:pattern','SEQ  Blocks: 3  Bytes: 513');
     await check('hash 0:pattern','CRC16=D433');
-    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 29');
+    await check('iotest 0:pattern 0:sample *.com','I/O passed, matches 30');
     await check('marc /?','MARC v1.0','Usage:','MARC [/]a archive source [option]',
         'MARC [/]t archive','LZSS compression, 2 KB dictionary');
     await check('marc a 0:pack 0:pattern','Done.');
@@ -47,15 +47,15 @@ require('./shell')('native-examples', async session => {
     // ARGPROBE.COM ends with a short input block that flushes the writer.
     // Exercise the real wildcard and all subsequent member boundaries.
     for (const [cmd,summary,success] of [
-        ['marc a 0:backup *.com','Archived 29 files','Done.'],
-        ['marc l 0:backup','xdir.com         ','29 files         '],
-        ['marc t 0:backup','xdir.com         OK','Tested 29 files: archive OK.']
+        ['marc a 0:backup *.com','Archived 30 files','Done.'],
+        ['marc l 0:backup','xdir.com         ','30 files         '],
+        ['marc t 0:backup','xdir.com         OK','Tested 30 files: archive OK.']
     ]) {
         await enter('cls');
         const text = await enter(cmd,600);
         console.log(cmd,text);
         if (cmd==='marc l 0:backup') {
-            const totals = text.split('\n').find(line=>line.startsWith('29 files'));
+            const totals = text.split('\n').find(line=>line.startsWith('30 files'));
             assert(totals && /^ *\d+ +\d+$/.test(totals.slice(17)) && totals.length===30,text);
         }
         assert(text.includes(summary) && text.includes(success),text);

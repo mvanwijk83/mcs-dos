@@ -39,7 +39,7 @@ static Byte inside(Word address, Word length)
     return address>=WORKSPACE_START && address<NATIVE_LIMIT && length<=NATIVE_LIMIT-address;
 }
 
-/* All current events are leaf callbacks. Save Oscar64's register file in
+/* Ordinary events are leaf callbacks. Save Oscar64's register file in
  * transient I/O scratch, independent of both native ZP snapshots. */
 #pragma optimize(push)
 #pragma optimize(noasm)
@@ -127,6 +127,172 @@ static void refresh_events(void)
         if (b->kind==MEMORY_RESIDENT) resident_events |= metadata(b)->events;
 }
 
+/* Only these three events have a spare return byte. KEY and MESSAGE
+ * results, including $40, retain their original meaning. */
+static void request_io(MemoryBlock *b, Byte result)
+{
+    if (result==TSR_FILEIO && (metadata(b)->events & TSR_FILEIO)) {
+        metadata(b)->events |= TSR_PENDING;
+        resident_events |= TSR_PENDING;
+    }
+}
+
+/* FILEIO borrows the foreground frame only at an empty prompt. Keep
+ * both ZP snapshots away from io[], which is live during file reads. */
+__noinline void resident_restore_paths(void);
+#define FILE_ACTIVE (*(volatile Byte *)(workspace+153))
+static __noinline void resident_dispatch(void)
+{
+    Byte op=NATIVE_A;
+    Word addr=NATIVE_XY;
+    NATIVE_A=BUSY;
+    if (op==0x40) {
+        if (addr<NATIVE_BASE || addr>=NATIVE_LIMIT || NATIVE_LIMIT-addr<4) {
+            NATIVE_A=INVALID;
+            NATIVE_XY=0;
+            return;
+        }
+        if (((Byte *)addr)[2]) {
+            NATIVE_XY=0;
+            return;
+        }
+    } else if (op!=0x41 && op!=0x43 && op!=0x44 && op!=0x46 &&
+               op!=0x48 && op!=0x55) {
+        NATIVE_XY=0;
+        return;
+    }
+    if (!FILE_ACTIVE) {
+        memset(FS,0,sizeof(FileState));
+        FILE_ACTIVE=1;
+    }
+    NATIVE_A=native_files(op);
+}
+
+#pragma optimize(push)
+#pragma optimize(noasm)
+static __noinline void file_callback(void)
+{
+    __asm {
+        php
+        lda workspace+144
+        pha
+        lda workspace+145
+        pha
+        lda 0x0286
+        pha
+        lda #<gate
+        sta workspace+144
+        lda #>gate
+        sta workspace+145
+        ldx #2
+    save:
+        lda 0,x
+        sta workspace,x
+        inx
+        cpx #0x90
+        bne save
+        lda #64
+        ldx workspace+159
+        ldy #0
+        jsr jump
+        cld
+        ldx #2
+    restore:
+        lda workspace,x
+        sta 0,x
+        inx
+        cpx #0x90
+        bne restore
+        pla
+        sta 0x0286
+        pla
+        sta workspace+145
+        pla
+        sta workspace+144
+        plp
+        jmp done
+    jump:
+        jmp (0xc39a)
+    gate:
+        cld
+        sta workspace+147
+        stx workspace+148
+        sty workspace+149
+        ldx #2
+    suspend:
+        lda 0,x
+        sta workspace+160,x
+        lda workspace,x
+        sta 0,x
+        inx
+        cpx #0x90
+        bne suspend
+        jsr resident_dispatch
+        ldx #2
+    resume:
+        lda workspace+160,x
+        sta 0,x
+        inx
+        cpx #0x90
+        bne resume
+        ldx workspace+148
+        ldy workspace+149
+        lda workspace+147
+        cmp #1
+        rts
+    done:
+        nop
+    }
+}
+#pragma optimize(pop)
+
+static void run_io(MemoryBlock *b)
+{
+    Resident *m=metadata(b);
+    Byte status=errorlevel, quiet=optionalheader;
+    NATIVE_BASE=memory_start(b);
+    NATIVE_LIMIT=(Word)m-((m->events & TSR_TIMER) ? 4 : 0);
+    *(Word *)(workspace+154)=m->entry;
+    workspace[159]=b->state;
+    FILE_ACTIVE=0;
+    file_callback();
+    if (FILE_ACTIVE) {
+        optionalheader=1;
+        native_files(FILE_END);
+        resident_restore_paths();
+        optionalheader=quiet;
+        errorlevel=status;
+    }
+}
+
+/* Select the next pending ID in circular order. Never retain a pointer
+ * between polls: an intervening command may have unloaded the instance. */
+static void pending_io(void)
+{
+    MemoryBlock *b, *chosen=0;
+    Byte distance=255;
+    resident_events &= ~TSR_PENDING;
+    for (b=memory_blocks;b;b=b->next) {
+        if (b->kind==MEMORY_RESIDENT && (metadata(b)->events & TSR_PENDING)) {
+            Byte delta=b->state-resident_last_io-1;
+            if (chosen) resident_events |= TSR_PENDING;
+            if (!chosen || delta<distance) {
+                chosen=b;
+                distance=delta;
+            }
+        }
+    }
+    if (!chosen) return;
+    if (redirected || kbhit()) {
+        resident_events |= TSR_PENDING;
+        return;
+    }
+    resident_last_io=chosen->state;
+    metadata(chosen)->events &= ~TSR_PENDING;
+    memset(workspace+156,0,3);
+    run_io(chosen);
+}
+
 /* Walk in MEM /C order. A consumed key never reaches another handler. */
 static void notify(Byte event)
 {
@@ -136,7 +302,8 @@ static void notify(Byte event)
     for (b=memory_blocks;b;b=b->next)
         if (b->kind==MEMORY_RESIDENT && (metadata(b)->events & event)) {
             Byte result=invoke(b,event,key);
-            if (event==TSR_KEY && !(key=result)) break;
+            if (event==TSR_PROMPT) request_io(b,result);
+            else if (!(key=result)) break;
         }
     workspace[159]=key;
 }
@@ -169,12 +336,12 @@ static void periodic(void)
             if (elapsed>=b->bytes) {
                 STAMP(m)=now;
                 elapsed=0;
-                invoke(b,TSR_TIMER,0);
+                request_io(b,invoke(b,TSR_TIMER,0));
             }
             left=b->bytes-(Byte)elapsed;
             if (left<delay) delay=left;
         }
-        if (m->events & idle) invoke(b,TSR_IDLE,0);
+        if (m->events & idle) request_io(b,invoke(b,TSR_IDLE,0));
     }
     /* Leave room for a late poll before the low clock byte wraps. */
     resident_delay=delay>128 ? 128 : delay;
@@ -192,7 +359,7 @@ static Byte keep(Word address)
     if (!inside(address,sizeof(k))) return INVALID;
     memcpy(&k,(void *)address,sizeof(k));
     if (k.entry>=k.length || !inside(k.image,k.length) || k.count>k.length ||
-        (k.events & ~0x3f)) return INVALID;
+        (k.events & TSR_PENDING)) return INVALID;
     if (k.events & TSR_TIMER) {
         if (!inside(address,sizeof(k)+1)) return INVALID;
         interval=*(Byte *)(address+sizeof(k));
@@ -335,6 +502,7 @@ __noinline void bank_resident_service(Byte operation)
     if (!operation) bank_memcmd();
     else if (operation==1) { unload(); refresh_events(); }
     else if (operation==TSR_PERIODIC) periodic();
+    else if (operation==TSR_FILEIO) pending_io();
     else if (operation==TSR_KEY || operation==TSR_PROMPT) notify(operation);
     else NATIVE_A=service(operation,NATIVE_XY);
 }

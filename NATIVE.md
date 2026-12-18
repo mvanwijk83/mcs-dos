@@ -46,6 +46,7 @@ NIBBLES
 | File | What to look for |
 |---|---|
 | [EVENTS.COM](sdk/events.c) | [Interactive callback demo](#phase-10c--interactive-events). EVENTS CHECK prints one set of counters per instance. |
+| [RREAD.COM](sdk/rread.c) | [Read a sample or request file information](#phase-10e2--read-only-resident-file-services) from a deferred C callback. |
 | [ATSR.COM](sdk/atsr.s) | Installs a ca65 counter. See [resident programs](#resident-programs). |
 | [CTSR.COM](sdk/ctsr.c) | Installs an Oscar64 counter. [CTSR CHECK](sdk/ctsr-install.c) messages all instances of both examples. |
 | [STATUS.COM](sdk/status.s) | Returns 42 without printing. Check the exit code immediately. |
@@ -1191,19 +1192,21 @@ these live bytes, including any nested file or console helpers they call.
 | $C393–$C395 | Service number or status, X and Y |
 | $C396–$C397 | Command tail pointer |
 | $C398 | First application token in the shell argument list |
-| $C399 | KEEP has consumed the installer |
+| $C399 | KEEP has consumed the installer, or file services active during FILEIO |
 | $C39A–$C39B | Resident callback address |
 | $C39C–$C39E | MESSAGE pointer and length |
 | $C39F | Callback ID on entry and reply on return |
-| $C3A2–$C42F | Application $02–$8F |
+| $C3A0–$C3A1 | Lower bound for file service buffers ($8000 or relocated payload start) |
+| $C3A2–$C42F | Application or FILEIO callback $02–$8F |
 | $C430 onward | Two streams, search cursor, redirection reservation, error and lookup state. A compile-time check in [native-state.h](src/native-state.h) enforces the $C6C0 boundary. |
 
 The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26351.4 leaves 64 bytes below $8000. Bank 32 uses
-4,755 bytes, bank 33 uses 6,385 bytes, bank 34 uses 8,045 bytes and [bank 35](src/native-mutate.h)
+development build 26352.0 leaves 59 bytes below $8000 and 404 bytes
+for the dynamic C stack. Bank 32 uses 5,549 bytes, bank 33 uses
+6,377 bytes, bank 34 uses 8,057 bytes and [bank 35](src/native-mutate.h)
 uses 2,588 bytes. Recheck the generated report
 after every change to resident code.
 
@@ -1264,7 +1267,10 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| Phase 10C and 10D | Build 26351.4 passed 82 unit suites and the cartridge image checks. [Interactive VICE checks](tests/native-events.js) verified callback counts, timer-only subscription, key filtering, literal batch input, ERRORLEVEL, failed lookup, conventional PRG return, BASIC/SHELL and REBOOT. [KEY regression](tests/key-session.js) verified bindings and CTRL execution. Hardware testing is pending. |
+| Phase 10E2 cursor fix | Build 26352.0 passed 82 unit suites, image checks and the VICE scheduling, RREAD and guard sessions. On the 1.2.1 Ultimate with external drives disconnected, RREAD.COM ran from `11:\USB1\UTILS` alongside STATUS.COM. RREAD read the cartridge README and then sampled STATUS.COM three times (16 bytes, first 0, last 19). STAT returned type 17 and one block. The clock advanced and CHECK returned to the prompt. |
+| Phase 10E2 | Build 26351.8 passed all 82 unit suites, cartridge image checks and VICE tests for [read requests](tests/native-rread.js), [guards and cleanup](tests/native-rguard.js), [deferred scheduling](tests/native-fileio.js) and [filename completion](tests/filename-completion.js). SoftIEC testing on hardware exposed the cursor issue below. |
+| Phase 10E1 | Build 26351.5 passed 82 unit suites and the cartridge image checks. [VICE](tests/native-fileio.js) verified that TIMER continued while typing, two instances received deferred callbacks and unloading discarded pending work. [Simulator checks](tests/tsr.js) cover coalescing, circular order, key priority and reserved bits. The [event](tests/native-events.js), [resident](tests/native-tsr.js) and [key](tests/key-session.js) regressions passed. Hardware verification subsequently passed. |
+| Phase 10C and 10D | Build 26351.4 passed 82 unit suites and the cartridge image checks. [Interactive VICE checks](tests/native-events.js) verified callback counts, timer-only subscription, key filtering, literal batch input, ERRORLEVEL, failed lookup, conventional PRG return, BASIC/SHELL and REBOOT. [KEY regression](tests/key-session.js) verified bindings and CTRL execution. Hardware tests subsequently passed. |
 | Phase 10A and 10B | Build 26351.3 passed the [allocator and C callback checks](tests/tsr.js), 82 unit suites in total and the cartridge image checks. The [VICE test](tests/native-tsr.js) loaded one ca65 and two Oscar64 instances, sent messages, rejected ambiguous removal and a malformed installer, rolled back INIT status 77, refused MARC without eviction and reused the middle hole. Both individual removal and UNLOAD /A restored the $9FE7 limit. Both examples and memory recovery were subsequently verified on hardware. |
 | Cartridge directory sizes | Build 26351.1 passed the [VICE size test](tests/cartridge-sizes-session.js). DIR reported 6,101 bytes and 25 blocks after copying FILEMAN from a 1541 image. The test also checks /C, /OS with two one-block files, filtered totals and remaining payload bytes against the journal. Both the timestamp and file size fixes were confirmed on hardware. |
 | Cartridge copy dates | Build 26351.0 passed VICE COPY, MOVE and FCOPY from a 1541 image using a fixed clock response on a disposable cartridge. Journal inspection confirmed all seven timestamp bytes and both 6,101-byte FILEMAN copies. The unmodified build passed the no-clock cartridge session and [FCOPY source date check](tests/opguard.c). Hardware clock verification remains pending. |
@@ -2045,7 +2051,7 @@ rolls back the new allocation and sets ERRORLEVEL to the callback result.
 | 8 | 2 | Callback entry offset inside the payload |
 | 10 | 2 | Pointer to fixups, ignored when count is zero |
 | 12 | 2 | Number of three-byte fixups |
-| 14 | 1 | Event mask, OR of the six events below. Bits 6 and 7 must be zero. |
+| 14 | 1 | Event mask, OR of the seven events below. Bit 7 is reserved and must be zero. |
 | 15 | 1 | TIMER interval, 1–255 KERNAL ticks. Required only with TIMER. |
 
 Each fixup contains a byte offset word and a carry operand. Bit 15 of
@@ -2069,20 +2075,21 @@ its length. The buffer expires on return. Return via RTS with A = status
 for INIT or reply for MESSAGE. INIT sees the final address and ID before
 installation commits. Bank 32 remains mapped at $A000. Keep the hardware
 stack balanced and leave banking unchanged. DOS saves $02–$8F in I/O
-scratch across each callback and restores $0286. The gateway temporarily
-returns DOSBUSY (A=8, carry set) even for EXIT. No event currently permits
-file I/O, IRQ hooks or retaining pointers into the foreground program.
+scratch across each callback and restores $0286. Ordinary callbacks get DOSBUSY (A=8, carry set) even for EXIT. FILEIO
+uses command scratch instead of I/O scratch and allows the read subset
+below. No event permits IRQ hooks or retaining foreground pointers.
 
 ### Phase 10C — Interactive events
 
 | Bit | SDK constant | When it runs | Return A |
 |---|---|---|---|
 | $01 | DOSINIT | Once at the final address | Zero accepts installation |
-| $02 | DOSPROMPT | Before a new interactive prompt | Ignored |
-| $04 | DOSTIMER | When due on a quiet command-line poll | Ignored |
-| $08 | DOSIDLE | While waiting for input, at most once per six ticks | Ignored |
+| $02 | DOSPROMPT | Before a new interactive prompt | Zero or DOSREQUESTIO |
+| $04 | DOSTIMER | When due on a quiet command-line poll | Zero or DOSREQUESTIO |
+| $08 | DOSIDLE | While waiting for input, at most once per six ticks | Zero or DOSREQUESTIO |
 | $10 | DOSKEY | Ordinary command-line input before key bindings | Replacement byte or zero to consume |
 | $20 | DOSMESSAGE | Synchronous CALLTSR | Reply byte |
+| $40 | DOSFILEIO | Deferred turn at an empty interactive prompt | Ignored |
 
 C callbacks use dosevent, dosid and doscommand from [resident.h](sdk/oscar64/resident.h).
 KEY passes its result to the next subscriber in MEM /C address order.
@@ -2093,7 +2100,7 @@ completion do not emit a second PROMPT.
 
 The shell caches the event mask at installation and recomputes it after
 removal. The input loop checks the KERNAL key queue and CTRL shortcuts
-first. Without periodic subscribers it skips the scheduler. Otherwise
+first. Without periodic subscribers it skips the timer check. Otherwise
 it compares the low jiffy byte with a shared delay capped at 128 ticks.
 A due poll reads RDTIM once, checks individual timers and computes the
 next wakeup. A new prompt or directory completion forces a fresh check.
@@ -2114,9 +2121,9 @@ UNLOAD /A
 ECHO A!#B
 ```
 
-[EVENTS](sdk/events-install.c) occupies 308 bytes including its stack and
+[EVENTS](sdk/events-install.c) occupies 356 bytes including its stack and
 timer. Its filter replaces ! with ? and consumes #, so the first ECHO
-prints A?B. CHECK reports 16-bit prompt, timer, idle and key counters.
+prints A?B. CHECK reports 16-bit prompt, timer, idle, key and deferred IO counters.
 The TIMER variant requests only TIMER and MESSAGE. Its timer advances
 roughly once a second while waiting, with the other counters at zero.
 After unloading, the same ECHO prints A!#B.
@@ -2140,17 +2147,161 @@ and the example callbacks. Samples include ordinary idle work. Other
 events coinciding, IRQs and resident code can increase latency. Prefer
 TIMER for infrequent tasks. Keep IDLE and KEY handlers short.
 
+### Phase 10E1 — Deferred requests
+
+Subscribe to DOSFILEIO ($40) and return DOSREQUESTIO ($40) from PROMPT,
+TIMER or IDLE. The same value in KEY or MESSAGE remains ordinary data.
+FILEIO cannot request another turn by returning $40. Each instance has
+one pending bit in its existing event byte. Repeated requests merge.
+UNLOAD discards pending work with the instance. One shared byte records
+the most recently served ID. No pointers or queues survive a poll.
+
+The editor checks the aggregate pending bit after queued input and CTRL
+shortcuts. An empty command line, inactive completion and released
+Commodore key are required. The scheduler scans the allocation list once,
+selects the next pending ID in circular order and rechecks the keyboard
+queue. It runs at most one callback before polling for input again.
+There is no preemption once it starts. In 10E1 FILEIO was a dry run.
+The 10E1 gateway returned DOSBUSY for every resident callback.
+
+Build 26351.5 uses 250 additional bytes in bank 32 and leaves 60
+resident bytes free, four fewer than 26351.4. The allocation overhead
+per resident is unchanged. The example's larger counters and code are
+part of its own payload. [PAL VICE measurements](tests/tsr-cycles.js)
+gave these results for the new build.
+
+| Operation | Cycles |
+|---|---:|
+| Empty prompt poll | 228 |
+| Quiet poll with one or three EVENTS instances | 245 |
+| Periodic dispatch with one instance, median | 6,616 |
+| Periodic dispatch with three instances, median | 17,285 |
+| Deferred dispatch with one EVENTS IO instance, median | 6,148 |
+
+Quiet polling adds seven cycles in both configurations. The deferred
+measurement covers the entire banked service call including the scan
+and C counter update (about 6.2 ms on PAL). It excludes the requesting
+event and all storage latency. Dispatch medians use seven samples.
+
+Install EVENTS IO at a fresh prompt. Wait a few seconds, then type
+EVENTS CHECK and wait several more seconds before pressing RETURN.
+Timer should pull ahead of IO while the line is occupied. Run EVENTS
+CHECK again after leaving the prompt empty. IO should advance. Install
+a second EVENTS IO to see both counters advance. Finish with UNLOAD /A.
+
+### Phase 10E2 — Read-only resident file services
+
+During DOSFILEIO alone, JSR $09FC accepts the existing API 1.0 requests
+for FOPEN ($40, DOSREAD only), FREAD ($41), FCLOSE ($43), FSTAT ($44),
+GETFILEERROR ($46), FTELL ($48) and GETERRORTEXT ($55). Other services
+and write modes return DOSBUSY. Check the returned status directly.
+Gateway refusals do not update file diagnostics. EXIT cannot unwind
+the callback. Return with RTS.
+
+The [bank 32 bridge](src/tsr.c) swaps $02–$8F between the resident and
+shell through command scratch so reads may use the full I/O buffer.
+The existing [file bank](src/native-files.c) validates request records,
+paths and output ranges against the relocated payload. The upper bound
+excludes the timer stamp, resident metadata and allocation descriptor.
+This is cooperative validation. The 6510 cannot prevent direct memory
+access. File calls use normal MCS-DOS paths, including SUBST.
+
+The [prompt editor](src/edit.c) hides its underscore sprite before
+entering FILEIO and restores it afterwards if the blink phase was on.
+This covers the whole callback including path restoration. Leaving
+sprite 0 active during IEC transfers can stall the KERNAL with IRQs
+disabled. The prompt may already be visible while the drive is busy.
+
+On a PAL C64 Ultimate with firmware 1.2.1, the unmodified 26351.8
+build stalled during RREAD STATUS.COM on SoftIEC. The captured stacks
+showed KERNAL CHRIN in directory or partition reads. The failure
+recurred with external drives disconnected. Foreground INFO and HASH
+succeeded on the same file. Two temporary diagnostic images differed
+only in the mask applied to $D015 before the callback. Preserving
+sprite 0 reproduced the stall. Clearing it returned the expected
+16 bytes. This points to sprite DMA affecting serial timing. The
+individual bus transitions were not measured.
+
+The first accepted call initializes the existing two-slot file table.
+The callback must finish all work in one turn. DOS closes leftover
+readers, silently attempts to restore touched devices, invalidates the
+location cache and restores ERRORLEVEL. Logical working directories
+survive even if a device disappears. A later shell command can perform
+normal recovery. Never save a handle for another turn. Numbers may be
+reused. A callback issuing no file requests skips file setup and cleanup.
+
+[RREAD](sdk/rread.c) uses [MESSAGE](sdk/rread-install.c) to copy one
+request into resident memory. The next PROMPT requests one turn. CHECK
+retrieves the cached result. No recurring timer or background polling
+is involved. The payload is 806 bytes, 838 including metadata and the
+descriptor. Try these commands from drive 8.
+
+```bat
+RREAD
+RREAD 0:README.TXT
+RREAD CHECK
+RREAD 8:STATUS.COM
+RREAD CHECK
+RREAD STAT 8:STATUS.COM
+RREAD CHECK
+RREAD 0:ABSENT
+RREAD CHECK
+UNLOAD RREAD
+```
+
+Reads report the count and first and last byte of a sample up to 16
+bytes. STAT reports the type and block count. A missing file reports
+DOS 3. On SoftIEC use a known file such as `11:\USB1\UTILS\NATIVE.D64`.
+Wait for each request to finish. Typing ahead can defer the callback.
+
+The [VICE timing test](tests/native-rread.js) times the complete banked
+callback from the command editor, excluding the foreground RREAD launch.
+It uses PAL timing, true 1541 emulation and a disposable copy of the
+example disk. These are individual samples from build 26351.8 with
+the same STATUS.COM data on each medium. The sample includes the PRG
+load address. File reads include open, read, tell, close and cleanup.
+
+| Request | PAL cycles | Time |
+|---|---:|---:|
+| Cartridge, 16 bytes | 265,164 | 269 ms |
+| 1541, 16 bytes | 12,516,678 | 12.704 s |
+| 1541, STAT only | 11,004,277 | 11.169 s |
+| Cartridge, missing file | 169,356 | 172 ms |
+
+Even the metadata lookup is disruptive on floppy. The ordinary file
+bank invalidates the directory cache before lookup and findfile reads
+the directory on a 1541. Keep file access explicitly user-triggered
+on slow media. A small transfer size alone cannot bound the pause.
+
+The [guard test](tests/native-rguard.js) installs a
+[test resident](tests/resident-read.c) that leaves a reader open twice,
+checks invalid ranges, blocked writers and diagnostics, and verifies
+that STATUS still returns 42. A subsequent foreground FILETEST checks
+that ordinary writes and reads still work.
+
+Filename completion borrows p2 and p1.dir while the editor owns the
+interactive prompt. No file callback runs during completion. This
+saves 292 bytes of compiler stack compared with keeping a Path and a
+128-byte prefix local to the editor.
+
 ### Following phases
 
-* 10E adds safe file services with the ownership rules below.
+* 10E3 evaluates writes and seeking against observed storage delays.
 * 10F revisits performance and exercises a practical demonstration utility on hardware.
 
 ### Sharing rules for future TSR file services
 
-Separate the lifetime of an open file from time spent executing a DOS
-service. Two readers can have independent positions while DOS serializes
-their actual I/O. The current file table belongs to a single foreground
-invocation. Extend ownership as follows before introducing callbacks.
+Keep exclusive ownership of the file table for one callback. A future
+writer must explicitly close to publish and DOS must abort unfinished
+writes before returning to the editor. Keep file operations out of
+interrupts and ordinary events.
+
+The scheduler can defer starting an operation. It cannot interrupt a
+slow IEC call once underway. Prefer explicit requests and small,
+infrequent transactions. Avoid polling a file from IDLE or TIMER.
+
+Only consider the following additional machinery if a later release
+allows handles to survive between callbacks or overlap foreground I/O.
 
 * Associate each handle with its owner. A foreground cleanup must never
   release another owner's handles. Keep file errors local to the caller.
@@ -2165,12 +2316,6 @@ invocation. Extend ownership as follows before introducing callbacks.
   aliases. Apply the same checks to shell writers, redirection, delete and
   rename. Block incompatible media or partition changes while handles are
   live. Direct KERNAL access bypasses these guarantees.
-* Initially allow TSR file calls only in a dedicated shell callback with
-  no foreground execution or filesystem operation in progress. An interrupt
-  may flag pending work. It must never enter DOS or IEC. Give the callback
-  an owner context and validated resident buffers. Close readers and abort
-  unfinished writers on callback return. No TSR handle survives between
-  callbacks in this first design.
 
 The shell calls a TSR synchronously at a safe point and resumes its own
 work only after the callback returns. During the callback the resident
@@ -2180,7 +2325,7 @@ record more pending work. Keep callbacks bounded to avoid a sluggish
 prompt. A later cooperative YIELD would need separate context management
 and would leave all existing foreground locks in force.
 
-Test with two simulated owners before enabling TSRs. Interleave reads,
+Test with two simulated owners before allowing overlapping handles. Interleave reads,
 try conflicting opens through SUBST, exhaust channels, fail a staged close
 and check that the other owner's position, error and handles survive.
 

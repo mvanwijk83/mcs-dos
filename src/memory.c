@@ -62,7 +62,7 @@ void working_clear(unsigned char dev)
 /* Descriptors occupy the tail of their allocation, keeping $8000 available as
  * the first program address. The sorted list has no fixed record limit. */
 MemoryBlock *memory_blocks, *batch_image, *batch_calls;
-unsigned char resident_id, resident_events, resident_tick, resident_delay;
+unsigned char resident_id, resident_last_io, resident_events, resident_tick, resident_delay;
 
 unsigned int memory_start(const MemoryBlock *block)
 {
@@ -71,7 +71,7 @@ unsigned int memory_start(const MemoryBlock *block)
 
 void memory_reset(void)
 {
-    resident_id = resident_events = 0;
+    resident_id = resident_last_io = resident_events = 0;
     memory_blocks = batch_image = batch_calls = (MemoryBlock *)0;
     batch = (char *)0;
 }

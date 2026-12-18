@@ -710,12 +710,12 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
     unsigned char x = ox, y = oy, w = 39 - ox, c, oldmod = 0;
     unsigned char h = histcount, dirty = 1, comp = 0;
     unsigned int ci = 0;
-    /* Only prompt completion writes token. The prefix and lead survive
-     * cycling separately. EDIT and COPY CON input must leave scratch alone. */
-    char *token = workspace;
-    char prefix[17], shown[40], lead[PATHSIZE];
+    /* Only the interactive prompt runs completion. It owns the command
+     * paths until execution, and FILEIO waits for completion to end.
+     * EDIT and COPY CON input must leave these buffers alone. */
+    char *token = workspace, *lead = p1.dir;
+    char prefix[17], shown[40];
     unsigned char mod, quoted;
-    Path cp;
     clock_t blink;
     unsigned char visible = 1, accept = 0, control, recall = mode == 1;
     /* Only the interactive prompt owns both scratch buffers. Recheck
@@ -801,11 +801,11 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
                     if (buf[i] != '"')
                         token[n++] = buf[i];
                 token[n] = 0;
-                if (!path(token, &cp)) {
+                if (!path(token, &p2)) {
                     dirty = 1;
                     continue;
                 }
-                strcpy(prefix, cp.name);
+                strcpy(prefix, p2.name);
                 lead[0] = 0;
                 for (i = 0; token[i]; ++i)
                     if (token[i] == 0x5c || token[i] == ':') {
@@ -813,12 +813,12 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
                         lead[i + 1] = 0;
                     }
                 ci = 0;
-                if (!host_device(cp.dev) && (!cachevalid || cachedev != cp.dev || !ram_equal(cachedir, cp.dir))) {
+                if (!host_device(p2.dev) && (!cachevalid || cachedev != p2.dev || !ram_equal(cachedir, p2.dir))) {
                     caret_hide();
                     /* Successful directory reads are silent: keep this row. */
                     ox = 0;
                     oy = y;
-                    if (!location_list(cp.dev, cp.dir)) {
+                    if (!location_list(p2.dev, p2.dir)) {
                         nav_finish();
                         showprompt();
                         if (ox == 39)
@@ -834,9 +834,9 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
                 }
                 comp = 1;
             }
-            if (host_device(cp.dev)) {
+            if (host_device(p2.dev)) {
                 caret_hide();
-                if (host_complete(&cp, prefix, &ci) &&
+                if (host_complete(&p2, prefix, &ci) &&
                     start + strlen(directory_entries[0].name) + strlen(lead) + 2 < max) {
                     snprintf(buf + start, max - start, "\"%s%s\"", lead, directory_entries[0].name);
                     for (i = start; i < LINE; ++i) rawset(rawline, i, 0);
@@ -881,7 +881,16 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
         } else {
             c = recall && !editprompt ? bank_controlkey() : 0;
             if (!c) {
-                if ((hooks & TSR_PERIODIC) &&
+                /* Check again after each callback, including queued input.
+                 * Never borrow the editor's live line or completion cache. */
+                if ((resident_events & TSR_PENDING) && (hooks & TSR_FILEIO) &&
+                    !len && !comp && !mod) {
+                    /* Keep sprite DMA out of KERNAL IEC transfers, just as
+                     * for foreground commands and filename completion. */
+                    caret_hide();
+                    resident_service(TSR_FILEIO);
+                    if (visible) caret_show(x + pos - view, y);
+                } else if ((hooks & TSR_PERIODIC) &&
                     (unsigned char)(PEEK(162) - resident_tick) >= resident_delay)
                     resident_service(TSR_PERIODIC);
                 continue;

@@ -18,8 +18,10 @@
 #define TSR_TIMER 4
 #define TSR_IDLE 8
 #define TSR_KEY 16
+#define TSR_FILEIO 64
+#define TSR_PENDING 128
 #define TSR_PERIODIC (TSR_TIMER | TSR_IDLE)
-extern unsigned char resident_id, resident_events, resident_tick, resident_delay;
+extern unsigned char resident_id, resident_last_io, resident_events, resident_tick, resident_delay;
 void resident_service(unsigned char operation);
 #define HIDDEN_STATE_SIZE 4415U
 typedef struct MemoryBlock {

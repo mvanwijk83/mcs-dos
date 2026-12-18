@@ -318,9 +318,16 @@ __noinline unsigned char dosfwrite(unsigned char handle, const void *data, unsig
 
 __noinline unsigned char dosfstat(const char *path, DosStat *info)
 {
+#ifdef DOSBASE
+    /* Byte alignment keeps the relocatable frame stable at odd origins. */
+    unsigned char request[4], *ptr = request;
+    *(const char **)request = path;
+    *(DosStat **)(request+2) = info;
+#else
     unsigned int request[2], *ptr = request;
     request[0] = (unsigned int)path;
     request[1] = (unsigned int)info;
+#endif
     unsigned char result = __asm {
         ldx ptr
         ldy ptr+1

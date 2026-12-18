@@ -674,13 +674,19 @@ static __noinline Byte files_dispatch(Byte op)
 
 #pragma code(code)
 #pragma data(data)
-/* Only the service dispatcher enters here. The native frame carries
- * parameters and results so the resident gate needs no register saves. */
+/* Each dispatcher returns to its own bank through resident RAM. */
 __noinline void native_mutate(void)
 {
     bank_leave(BANK_MUTATE);
     mutate_dispatch();
     bank_leave(BANK_SERVICES);
+}
+
+__noinline void resident_delete(void)
+{
+    bank_leave(BANK_MUTATE);
+    delete_dispatch();
+    bank_leave(BANK_MEMORY);
 }
 
 __noinline Byte native_files(Byte op)

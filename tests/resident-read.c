@@ -9,7 +9,8 @@ static unsigned int count;
 static unsigned char verify(void)
 {
     unsigned char h;
-    if (dosfdelete("0:forbid")!=DOSBUSY) return 1;
+    if (dosrmdir("0:forbid")!=DOSBUSY) return 1;
+    if (dosfdelete((char *)0x8000)!=DOSINVALID) return 21;
     if (dosfopen((char *)0x8000,DOSREAD,DOSAUTO,&h)!=DOSINVALID) return 2;
     if (dosfstat("8:status.com",(DosStat *)0x9fe0)!=DOSINVALID) return 3;
     if (dosgetfileerror(&diagnostic) || diagnostic.code!=DOSINVALID) return 4;
@@ -23,6 +24,7 @@ static unsigned char verify(void)
     if (dosfopen("0:guard",DOSREAD,DOSAUTO,&h)!=DOSMISSING) return 20;
     if (dosfopen("8:status.com",DOSREAD,DOSPRG,&h)) return 8;
     previous=h;
+    if (dosfdelete("0:forbid")!=DOSBUSY) return 22;
     if (dosfwrite(h,buf,1,&count)!=DOSDENIED || count) return 13;
     if (dosfabort(h)!=DOSDENIED) return 14;
     if (dosfseek(h,0x10000UL)!=DOSRANGE || dosfseek(h,0)) return 15;

@@ -112,6 +112,11 @@ int main(void) {
     prepare('Q',0,1);if(!input(buf,65,1)||*buf||calls!=2)return 39;
     prepare('X',0,0);if(!input(buf,65,INPUT_COPY_CON)||strcmp(buf,"X")||calls!=2)return 40;
     prepare(CH_STOP,0,1);if(!input(buf,65,1)||*buf||calls!=2)return 41;
+    /* A held Commodore qualifier at an empty prompt must reach KEY
+     * before the editor attempts completion, including the scan index. */
+    prepare(129,2,1);held=2;scan=56;
+    if(!input(buf,65,1)||*buf||calls!=3||workspace[157]!=56 ||
+       (unsigned char)workspace[158]!=130)return 46;
     resident_events=TSR_PENDING|TSR_FILEIO;
     prepare('X',0,1);gap=1;if(!input(buf,65,1)||filecalls)return 42;
     prepare('X',0,0);gap=0;if(!input(buf,65,INPUT_COPY_CON)||filecalls)return 43;

@@ -43,6 +43,7 @@ __noinline Byte native_files(Byte op){
     errorlevel=99;
     return 0;
 }
+__noinline void resident_delete(void){NATIVE_A=native_files(NATIVE_A);}
 __noinline void resident_restore_paths(void){++restored;}
 #define kbhit() queued
 ${tsr}
@@ -162,6 +163,18 @@ int main(void){
     if(service(0x30,0x8010))return 36;
     notify(TSR_KEY);
     if(workspace[159]!=64 || resident_events!=mask)return 37;
+    /* Only a consumed key can schedule a turn via $c39c. */
+    addr=memory_start(a);
+    memcpy((void *)0x8200,(void *)addr,8);
+    *(Byte *)addr=0xa9; *(Byte *)(addr+1)=64;
+    *(Byte *)(addr+2)=0x8d; *(Byte *)(addr+3)=0x9c; *(Byte *)(addr+4)=0xc3;
+    *(Byte *)(addr+5)=0xa9; *(Byte *)(addr+6)=88; *(Byte *)(addr+7)=0x60;
+    notify(TSR_KEY);
+    if(workspace[159]!=88 || resident_events!=mask)return 56;
+    *(Byte *)(addr+6)=0;
+    notify(TSR_KEY);
+    if(workspace[159] || resident_events!=pending)return 57;
+    memcpy((void *)addr,(void *)0x8200,8);
     notify(TSR_PROMPT);notify(TSR_PROMPT);
     queued=1;bank_resident_service(TSR_FILEIO);
     if(resident_events!=pending || resident_last_io || *(volatile Byte *)0x380)return 38;
@@ -185,15 +198,15 @@ int main(void){
     /* Direct dispatch check with the relocated limits from the last turn. */
     if(NATIVE_BASE!=memory_start(a) || NATIVE_LIMIT!=(Word)metadata(a)-4)return 49;
     /* Requests are validated in the real file bank. Test that only the
-     * ten public stream and error selectors reach it, including no EXIT. */
+     * eleven permitted selectors reach it, including no EXIT. */
     for(addr=0;addr<256;++addr) {
         NATIVE_A=addr;NATIVE_XY=0x8100;
         resident_dispatch();
-        if ((addr>=0x40 && addr<=0x46) || addr==0x48 || addr==0x49 || addr==0x55) {
+        if ((addr>=0x40 && addr<=0x46) || addr==0x48 || addr==0x49 || addr==0x4d || addr==0x55) {
             if(NATIVE_A || !FILE_ACTIVE || !FS->resident)return 50;
         } else if(NATIVE_A!=BUSY || NATIVE_XY)return 51;
     }
-    if(FS->count!=10)return 52;
+    if(FS->count!=11)return 52;
     /* LDA #$43 / JMP ($c390) exercises the gateway and automatic cleanup. */
     addr=memory_start(a);
     *(Byte *)addr=0xa9;*(Byte *)(addr+1)=0x43;*(Byte *)(addr+2)=0x6c;

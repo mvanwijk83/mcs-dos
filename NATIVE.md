@@ -46,6 +46,7 @@ NIBBLES
 | File | What to look for |
 |---|---|
 | [EVENTS.COM](sdk/events.c) | [Interactive callback demo](#phase-10c--interactive-events). EVENTS CHECK prints one set of counters per instance. |
+| [SNAP.COM](apps/snap/resident.c) | [Text screenshots](#phase-10f--snapcom) from an empty shell prompt. |
 | [RWRITE.COM](sdk/rwrite.c) | [Deferred writes and seeks](#phase-10e3--resident-writes-and-seeking) on a disposable SEQ file. |
 | [RREAD.COM](sdk/rread.c) | [Read a sample or request file information](#phase-10e2--read-only-resident-file-services) from a deferred C callback. |
 | [ATSR.COM](sdk/atsr.s) | Installs a ca65 counter. See [resident programs](#resident-programs). |
@@ -1195,7 +1196,7 @@ these live bytes, including any nested file or console helpers they call.
 | $C398 | First application token in the shell argument list |
 | $C399 | KEEP has consumed the installer, or file services active during FILEIO |
 | $C39A–$C39B | Resident callback address |
-| $C39C–$C39E | MESSAGE pointer and length |
+| $C39C–$C39E | MESSAGE pointer and length, or KEY request byte, scan index and flags |
 | $C39F | Callback ID on entry and reply on return |
 | $C3A0–$C3A1 | Lower bound for file service buffers ($8000 or relocated payload start) |
 | $C3A2–$C42F | Application or FILEIO callback $02–$8F |
@@ -1205,10 +1206,10 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26352.1 leaves 59 bytes below $8000 and 404 bytes
-for the dynamic C stack. Bank 32 uses 5,476 bytes, bank 33 uses
+development build 26352.2 leaves 35 bytes below $8000 and 404 bytes
+for the dynamic C stack. Bank 32 uses 5,507 bytes, bank 33 uses
 6,377 bytes, bank 34 uses 8,062 bytes and [bank 35](src/native-mutate.h)
-uses 2,588 bytes. Recheck the generated report
+uses 2,875 bytes. Recheck the generated report
 after every change to resident code.
 
 The cartridge bridge temporarily hides RAM at $8000. Transfers pass
@@ -1268,7 +1269,9 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
-| Phase 10E3 | Build 26352.1 passed all 82 unit suites and image checks. [VICE tests](tests/native-rwrite.js) passed on cartridge and emulated 1541 for create, duplicate rejection, replace, append, explicit and automatic abort, seek and unload. [Guard tests](tests/native-rguard.js) covered invalid buffers, failed writes, handles, seek bounds and shell state. Hardware checks pending. |
+| SNAP directory setting | On cartridge build 26352.2, [VICE](tests/native-snap.js) verified invalid drive rejection, a 1,000-byte save to drive 0 from drive 8 after clearing SNAPPATH, viewing, deletion, removal and the unset current-directory behavior. |
+| Phase 10F | Build 26352.2 passed all 82 unit suites, image checks and [SNAP in VICE](tests/native-snap.js) on cartridge and an emulated 1541. The floppy test independently compared all 1,000 SEQ bytes and both runs checked screen restoration and removal. Twelve saves on cartridge verified the wrap through 0 and replacement of slot 2. [Resident guard](tests/native-rguard.js), [event lifecycle](tests/native-events.js) and [foreground mutation](tests/native-mutations.js) checks passed. Physical keyboard and hardware checks pending. |
+| Phase 10E3 | Build 26352.1 passed all 82 unit suites and image checks. [VICE tests](tests/native-rwrite.js) passed on cartridge and emulated 1541 for create, duplicate rejection, replace, append, explicit and automatic abort, seek and unload. [Guard tests](tests/native-rguard.js) covered invalid buffers, failed writes, handles, seek bounds and shell state. SoftIEC confirmed on hardware. SD2IEC and physical 1541 checks pending. |
 | Phase 10E2 cursor fix | Build 26352.0 passed 82 unit suites, image checks and the VICE scheduling, RREAD and guard sessions. On the 1.2.1 Ultimate with external drives disconnected, RREAD.COM ran from `11:\USB1\UTILS` alongside STATUS.COM. RREAD read the cartridge README and then sampled STATUS.COM three times (16 bytes, first 0, last 19). STAT returned type 17 and one block. The clock advanced and CHECK returned to the prompt. The developer subsequently confirmed all expected results on SoftIEC and SD2IEC. |
 | Phase 10E2 | Build 26351.8 passed all 82 unit suites, cartridge image checks and VICE tests for [read requests](tests/native-rread.js), [guards and cleanup](tests/native-rguard.js), [deferred scheduling](tests/native-fileio.js) and [filename completion](tests/filename-completion.js). SoftIEC testing on hardware exposed the cursor issue below. |
 | Phase 10E1 | Build 26351.5 passed 82 unit suites and the cartridge image checks. [VICE](tests/native-fileio.js) verified that TIMER continued while typing, two instances received deferred callbacks and unloading discarded pending work. [Simulator checks](tests/tsr.js) cover coalescing, circular order, key priority and reserved bits. The [event](tests/native-events.js), [resident](tests/native-tsr.js) and [key](tests/key-session.js) regressions passed. Hardware verification subsequently passed. |
@@ -2288,7 +2291,7 @@ saves 292 bytes of compiler stack compared with keeping a Path and a
 
 ### Phase 10E3 — Resident writes and seeking
 
-The [FILEIO gateway](src/tsr.c) accepts ten API 1.0 services. Numbers,
+In 10E3 the [FILEIO gateway](src/tsr.c) accepted ten API 1.0 services. [10F](#phase-10f--snapcom) adds FDELETE. Numbers,
 request layouts and errors match the foreground file API.
 
 | Selectors | Services |
@@ -2373,8 +2376,96 @@ has to compact it first. The 9.113 seconds include that work. Even a
 four-byte append on the 1541 held up input for 25 seconds. Reserve
 slow operations for explicit user requests.
 
-### Following phases
-* 10F revisits performance and exercises a practical demonstration utility on hardware.
+### Phase 10F — SNAP.COM
+
+[SNAP](apps/snap/resident.c) is a single-instance C resident. Its
+[installer](apps/snap/install.c) uses the MCSLABS.SNAP signature to find
+and remove it. Build separately with `node apps/snap/build.js` or as part
+of the SDK example disk. The 2,254-byte payload includes the screen
+buffer and private stack. The installer appends one byte recording the
+slot digit's offset and the NUL-terminated filename at DOSPAYLOADEND.
+Including metadata, SNAP uses 2,293 bytes with SNAPPATH unset. A fixed
+directory costs one extra byte per character of the resolved prefix,
+including the drive and trailing backslash. No timer or idle polling is needed.
+Remove it before launching larger applications such as MARC or FILEMAN.
+
+Use a test directory where **0.SNP through 9.SNP are disposable**.
+SNAP reserves those names by convention. Saving replaces a matching
+SEQ file and deleting removes the named file without asking.
+
+| At an empty interactive prompt | Action |
+|---|---|
+| SNAP | Install once. Prints `SNAP.COM: Installed`. |
+| CTRL-S | Save the visible 40 by 25 screen in the snapshot directory. |
+| CTRL-0 through CTRL-9 | View the corresponding snapshot. RUN/STOP restores the previous screen. |
+| Commodore-0 through Commodore-9 | Delete the corresponding snapshot. |
+| SNAP Q or SNAP QUIT | Remove the resident. Keep SNAP.COM accessible, or use UNLOAD SNAP. |
+
+By default, all three shortcuts use the current directory. To keep
+snapshots together, set SNAPPATH before installing SNAP. For example,
+with an existing directory on SoftIEC and SNAP.COM on drive 8, use
+
+```bat
+SET SNAPPATH=11:\USB1\SNAPS
+8:SNAP
+```
+
+The installer reads SNAPPATH with GETENV. It appends the slot filename
+and uses RESOLVEPATH to normalize the logical path once. Relative paths
+use the installation directory. A drive alone uses its remembered
+directory. A trailing backslash is optional. SUBST is honored when the
+file is accessed. A malformed path prevents installation. Resolution
+does not probe the drive or create directories. If storage is unavailable,
+SNAP never retries in the current directory.
+
+To change the setting, run `8:SNAP Q`, change SNAPPATH and reinstall.
+Use `SET SNAPPATH=` to resume following the current directory.
+
+For a first test, run SNAP, type `ECHO FIRST` and press RETURN, then
+CTRL-S. After the cursor returns, run `ECHO SECOND`. CTRL-1 should
+show the screen before SECOND. RUN/STOP should restore both lines.
+Commodore-1 removes 1.SNP. Check that CTRL-1 now leaves the screen
+alone and that a tap of Commodore alone still completes a filename.
+Use `8:SNAP Q` if the program is on drive 8 and you changed drives.
+
+The counter belongs to the installation. It starts at 1, advances only
+after successful close, wraps from 9 to 0 and continues at 1. Changing
+drives or directories leaves the counter alone. Missing slots are silent.
+Other errors show a DOS number until
+RUN/STOP. Wait for the cursor to return before the next shortcut.
+A foreground program, batch or EDIT session cannot trigger SNAP.
+
+Each SEQ file holds exactly 1,000 printable PETSCII bytes in row order.
+There are no separators, header, colors, reverse flags or font data.
+The viewer uses the active character set and existing screen colors.
+A 1,001-byte read detects both short and oversized input. Control
+characters are rejected. The viewer exchanges its buffer with screen
+RAM under the KERNAL one row at a time, leaving the original screen
+codes in that same buffer for restoration. The prompt sprite stays
+hidden for the entire transfer and viewing session.
+
+#### KEY and FILEIO additions
+
+During KEY, $C39D (doskeyscan) holds the KERNAL matrix position and
+$C39E (doskeyflags) holds Shift, Commodore and CTRL in bits 0, 1 and 2.
+Bit 7 (DOSKEYEMPTY) means the input line is empty and no completion
+is active. The matrix and modifiers are sampled when the editor reads
+the key. SNAP checks them against the queued PETSCII byte, since HOME
+and CTRL-S both produce $13 and Commodore-0 also produces ordinary 0.
+With a KEY filter installed, tapping Commodore at an empty prompt
+starts completion on release so a chord can take precedence.
+
+Set $C39C (doskeyio) to DOSREQUESTIO and return zero to consume the
+key and schedule FILEIO. DOS clears this byte before each filter.
+Returning a nonzero key never schedules work. The existing pending
+bit still coalesces requests. SNAP cancels stale work on PROMPT so
+a delayed deletion cannot follow a command into another directory.
+
+FILEIO also admits FDELETE ($4D). Both handles must be closed. The
+[mutation bank](src/native-mutate.h) applies the foreground checks,
+including exact path, locks, active batch and mounted image protection.
+The resident path pointer must lie within its relocated payload.
+Other file management and directory operations remain unavailable.
 
 ### Sharing rules for future TSR file services
 

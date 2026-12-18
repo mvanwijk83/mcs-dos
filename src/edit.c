@@ -774,7 +774,11 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
                 caret_hide();
         }
         mod = PEEK(653) & 2;
-        if (recall && mod && !oldmod) {
+        /* At an empty prompt let a KEY subscriber see C= chords before
+         * completion borrows the directory cache. A tap completes on release. */
+        if (mod && !len && !comp && (hooks & TSR_KEY))
+            oldmod = kbhit() || oldmod == 2 ? 2 : 1;
+        if (recall && ((mod && !oldmod) || (!mod && oldmod == 1))) {
             oldmod = mod;
             if (hooks & TSR_PERIODIC) resident_delay = 0;
             if (!comp) {
@@ -873,6 +877,8 @@ __noinline unsigned char bank_input(char *buf, unsigned int max, unsigned char m
         else if (kbhit()) {
             c = getch();
             if ((hooks & TSR_KEY) && c != CH_STOP && c != CH_ENTER) {
+                workspace[157] = PEEK(197);
+                workspace[158] = (PEEK(653) & 7) | (!len && !comp ? 128 : 0);
                 workspace[159] = c;
                 resident_service(TSR_KEY);
                 c = workspace[159];

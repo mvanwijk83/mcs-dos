@@ -9,7 +9,7 @@ enum { REMOVE_FILE=0x4d, RENAME_FILE, MAKE_DIR, REMOVE_DIR, COPY_FILE, SET_ATTR,
 
 static Byte in_range(Word p, Word n)
 {
-    return p >= WORKSPACE_START && p < NATIVE_LIMIT && n <= NATIVE_LIMIT-p;
+    return p >= NATIVE_BASE && p < NATIVE_LIMIT && n <= NATIVE_LIMIT-p;
 }
 
 static Byte exact_path(Word addr)
@@ -194,12 +194,39 @@ static Byte copy_file(Word addr)
     return err ? err : late;
 }
 
+static Byte change_target(Word address, int *index)
+{
+    Byte err = exact_path(address);
+    if (err) return err;
+    if (location_root(p2.dev,p2.dir)) return DENIED;
+    err = inspect_target(index);
+    if (err) return err;
+    return location_file(p2.dev,p2.dir) ? OK : BADPATH;
+}
+
+/* Both gateways use this path. Keep directory creation and its prompt
+ * out of the editor's call graph to avoid recursive software frames. */
+static Byte delete_file(Word addr)
+{
+    int index;
+    Byte err, type;
+    if (FS->slot[0].id || FS->slot[1].id) return BUSY;
+    err = change_target(addr,&index);
+    if (err) return err;
+    if (index<0) return MISSING;
+    if (DIR_ACCESS(index)==CBM_A_RO) return DENIED;
+    type = directory_entries[index].type;
+    if (type<CBM_T_SEQ || type>CBM_T_USR) return BADTYPE;
+    snprintf(diskcmd,sizeof(diskcmd),"s0:%s",p2.name);
+    return issue();
+}
+
 static Byte change_file(Byte op, Word addr)
 {
     Byte err, kind, type, *request = (Byte *)addr;
     Word first = addr, arg=0;
     int index;
-    if (op!=REMOVE_FILE && op!=REMOVE_DIR) {
+    if (op!=REMOVE_DIR) {
         if (!in_range(addr,op==SET_TIME ? 9 : op==SET_ATTR ? 3 : op==COPY_FILE ? 5 : 4)) return INVALID;
         first = *(Word *)addr;
         if (op==SET_ATTR) {
@@ -221,12 +248,8 @@ static Byte change_file(Byte op, Word addr)
         FS->copycart = 0;
         return err;
     }
-    err = exact_path(first);
+    err = change_target(first,&index);
     if (err) return err;
-    if (location_root(p2.dev,p2.dir)) return DENIED;
-    err = inspect_target(&index);
-    if (err) return err;
-    if (!location_file(p2.dev,p2.dir)) return BADPATH;
     kind = location_kind();
     if (op==MAKE_DIR) {
         if (index>=0) return EXISTS;
@@ -262,17 +285,29 @@ static Byte change_file(Byte op, Word addr)
         cachevalid = 0;
         return native_files(MUTATION_STATUS);
     }
-    snprintf(diskcmd,sizeof(diskcmd),"s0:%s",p2.name);
-    return issue();
+    return UNSUPPORTED;
 }
 
-static __noinline void mutate_dispatch(void)
+static __noinline void delete_dispatch(void)
 {
     Byte quiet = optionalheader, err;
     optionalheader = 1;
     memset(FS->diagnostic,0,5);
-    err = change_file(NATIVE_A,NATIVE_XY);
+    err = delete_file(NATIVE_XY);
     FS->diagnostic[0] = err;
     optionalheader = quiet;
     NATIVE_A = err;
+}
+
+static __noinline void mutate_dispatch(void)
+{
+    Byte quiet = optionalheader;
+    if (NATIVE_A==REMOVE_FILE) {
+        delete_dispatch();
+        return;
+    }
+    optionalheader = 1;
+    memset(FS->diagnostic,0,5);
+    NATIVE_A = FS->diagnostic[0] = change_file(NATIVE_A,NATIVE_XY);
+    optionalheader = quiet;
 }

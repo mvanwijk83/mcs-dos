@@ -70,7 +70,7 @@ function build(source,identifier,{out='build/native-examples',stack=64}={}) {
         const compile=(base,end,frames,sp)=>{
             run(cc,['-n','-Os','-psci','-tf=bin','-rt='+crt,'-i=sdk/oscar64',
                 '-dDOSBASE='+base,'-dDOSCODE='+(base+20),'-dDOSRESEND='+end,'-dDOSFRAMES='+frames,
-                '-dDOSSTACKLO='+(sp&255),'-dDOSSTACKHI='+(sp>>8),'-o='+prefix+'.bin',
+                '-dDOSPAYLOADEND='+(sp+2),'-dDOSSTACKLO='+(sp&255),'-dDOSSTACKHI='+(sp>>8),'-o='+prefix+'.bin',
                 'sdk/oscar64/resident.c',source]);
             return fs.readFileSync(prefix+'.map','utf8');
         };

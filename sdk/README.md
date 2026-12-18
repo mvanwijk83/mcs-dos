@@ -143,11 +143,17 @@ absolute addresses and split low/high operands. Avoid addresses transformed
 by arithmetic other than a constant offset, layout-dependent assembly,
 uninitialized assembly sections, heap calls and zero-page globals.
 Test every new runtime or compiler version on the target. All events are synchronous. Ordinary callbacks return DOSBUSY on DOS
-calls. The deferred read exception is described below. See [events.c](events.c) and [events-install.c](events-install.c)
+calls. The deferred file I/O exception is described below. See [events.c](events.c) and [events-install.c](events-install.c)
 for PROMPT, TIMER, IDLE and KEY. For DOSTIMER, initialize DosKeep.interval
 to 1–255 ticks. Without it, the old 15-byte request remains valid.
 DOSKEY receives its input in doscommand. Return that byte unchanged to
 pass it through, a replacement to remap it, or zero to consume it.
+For prompt shortcuts, doskeyflags contains the KERNAL modifier bits
+(1 Shift, 2 Commodore, 4 CTRL) plus DOSKEYEMPTY on an empty line outside
+completion. doskeyscan is the current KERNAL matrix index. Check it
+against doscommand before acting. To schedule file access for a consumed
+shortcut, set doskeyio to DOSREQUESTIO and return zero. See
+[SNAP](../apps/snap/resident.c) for an example.
 
 For a deferred turn, include DOSFILEIO in DosKeep.events and return
 DOSREQUESTIO from DOSPROMPT, DOSTIMER or DOSIDLE. Return zero otherwise.
@@ -156,12 +162,12 @@ and gives keyboard input priority. EVENTS IO and EVENTS CHECK illustrate schedul
 
 Include both resident.h and mcsdos.h. Only DOSFILEIO permits dosfopen
 (all modes), dosfread, dosfwrite, dosfclose, dosfabort, dosfstat,
-dosftell, dosfseek, dosgetfileerror and dosgeterrortext. Use your own resident storage
+dosftell, dosfseek, dosfdelete, dosgetfileerror and dosgeterrortext. Use your own resident storage
 for every path, request and result. Copy MESSAGE data before returning.
 Keep handles local to this invocation. Explicitly close to publish and
 check the return status. DOS closes leaked readers, aborts unfinished
 writers and discards diagnostics on return. Seek and tell require a
-reader. APPEND can copy the entire original file on IEC. A numeric handle can be reused later.
+reader. Close all handles before deleting an exact path. APPEND can copy the entire original file on IEC. A numeric handle can be reused later.
 All other gateway calls return DOSBUSY. File operations block input.
 
 See [RREAD](rread.c) and [RWRITE](rwrite.c) for one-shot requests.
@@ -171,9 +177,15 @@ storage for address-taken multi-byte variables when Oscar64 aligns a
 local differently at odd origins. The SDK checks relocation against
 independent links and rejects an inconsistent layout.
 
+The C resident builder defines DOSPAYLOADEND as the first byte after
+the linked image and private stack. An installer may append data here
+by extending the image supplied to KEEP and including those bytes in
+DosKeep.length. See the [SNAP installer](../apps/snap/install.c) for
+a variable-length path resolved once at installation.
+
 ## Example disk
 
-To build all 31 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all 32 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

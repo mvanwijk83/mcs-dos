@@ -140,6 +140,7 @@ static void request_io(MemoryBlock *b, Byte result)
 /* FILEIO borrows the foreground frame only at an empty prompt. Keep
  * both ZP snapshots away from io[], which is live during file transfers. */
 __noinline void resident_restore_paths(void);
+__noinline void resident_delete(void);
 #define FILE_ACTIVE (*(volatile Byte *)(workspace+153))
 static __noinline void resident_dispatch(void)
 {
@@ -147,7 +148,7 @@ static __noinline void resident_dispatch(void)
     /* The file bank validates both request and payload against the
      * relocated limits. Keep console diagnostics ($47) and internal
      * selectors out of the callback. */
-    if ((op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x55) {
+    if ((op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x4d && op!=0x55) {
         NATIVE_A=BUSY;
         NATIVE_XY=0;
         return;
@@ -157,7 +158,8 @@ static __noinline void resident_dispatch(void)
         FS->resident=1;
         FILE_ACTIVE=1;
     }
-    NATIVE_A=native_files(op);
+    if (op==0x4d) resident_delete();
+    else NATIVE_A=native_files(op);
 }
 
 #pragma optimize(push)
@@ -290,12 +292,16 @@ static void notify(Byte event)
 {
     MemoryBlock *b;
     Byte key=event==TSR_KEY ? workspace[159] : 0;
-    memset(workspace+156,0,3);
+    if (event!=TSR_KEY) memset(workspace+156,0,3);
     for (b=memory_blocks;b;b=b->next)
         if (b->kind==MEMORY_RESIDENT && (metadata(b)->events & event)) {
+            workspace[156]=0;
             Byte result=invoke(b,event,key);
             if (event==TSR_PROMPT) request_io(b,result);
-            else if (!(key=result)) break;
+            else if (!(key=result)) {
+                request_io(b,workspace[156]);
+                break;
+            }
         }
     workspace[159]=key;
 }

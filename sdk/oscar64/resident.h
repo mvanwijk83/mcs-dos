@@ -13,5 +13,10 @@
 extern unsigned char dosevent, dosid, doscommand;
 #define dosmsgptr (*(unsigned char **)0xc39c)
 #define dosmsglen (*(unsigned char *)0xc39e)
+/* DOSKEY only. Set doskeyio to DOSREQUESTIO when consuming a shortcut. */
+#define doskeyio (*(unsigned char *)0xc39c)
+#define doskeyscan (*(unsigned char *)0xc39d)
+#define doskeyflags (*(unsigned char *)0xc39e)
+#define DOSKEYEMPTY 128
 unsigned char resident(void);
 #endif

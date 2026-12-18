@@ -24,6 +24,11 @@ Run `node tests/native-tsr.js` after building the example disk for the VICE
 installation, messaging, memory pressure and UNLOAD checks. The `tsr` unit
 suite links the C resident at multiple origins and runs it against the
 allocator and callback bridge in the Oscar64 simulator.
+Run `node tests/native-snap.js` to exercise the SNAP shortcuts on disposable
+VICE media. It injects KERNAL key codes and matrix state at the editor.
+Use `--rollover` for twelve saves on cartridge or `--1541` to check the
+saved bytes on an emulated floppy with c1541. Use `--path` to test invalid
+SNAPPATH syntax and a fixed cartridge destination from drive 8.
 Run `node tests/native-events.js` on the same build to verify interactive
 events, input filtering and lifecycle transitions. `node tests/tsr-cycles.js`
 measures quiet poll and periodic dispatch costs. To compare a previous

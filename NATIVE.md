@@ -1206,9 +1206,9 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26352.4 leaves 305 bytes below $8000 and 404 bytes
-for the dynamic C stack. Bank 32 uses 5,531 bytes, bank 33 uses
-6,466 bytes, bank 34 uses 8,162 bytes and [bank 35](src/native-mutate.h)
+development build 26352.5 leaves 305 bytes below $8000 and 404 bytes
+for the dynamic C stack. Bank 32 uses 5,535 bytes, bank 33 uses
+6,512 bytes, bank 34 uses 8,162 bytes and [bank 35](src/native-mutate.h)
 uses 2,883 bytes. Recheck the generated report
 after every change to resident code.
 
@@ -1308,6 +1308,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Phase 11A | Build 26352.5 passed all 82 unit suites, linked image checks, [foreground queries](tests/native-info.js) and [resident checks](tests/native-rguard.js) in VICE. The second FILEIO turn read 29 February 2024 at 23:59:58 from a simulated clock. No additional resident RAM was needed. Physical RTC verification remains open. |
 | Live TSR GETENV | Build 26352.3 passed all 82 unit suites, image checks, foreground environment checks and [resident guards](tests/native-rguard.js) including live readers and writers, callback ERRORLEVEL, buffer bounds and denied clock probes. [SNAP in VICE](tests/native-snap.js) passed live path changes and clearing, an invalid drive, and independent SEQ readback on the emulated 1541. Hardware verification pending. |
 | SNAP directory setting (superseded) | On cartridge build 26352.2, [VICE](tests/native-snap.js) verified invalid drive rejection, a 1,000-byte save to drive 0 from drive 8 after clearing SNAPPATH, viewing, deletion, removal and the unset current-directory behavior. |
 | Phase 10F | Build 26352.2 passed all 82 unit suites, image checks and [SNAP in VICE](tests/native-snap.js) on cartridge and an emulated 1541. The floppy test independently compared all 1,000 SEQ bytes and both runs checked screen restoration and removal. Twelve saves on cartridge verified the wrap through 0 and replacement of slot 2. [Resident guard](tests/native-rguard.js), [event lifecycle](tests/native-events.js) and [foreground mutation](tests/native-mutations.js) checks passed. Physical keyboard and hardware checks pending. |
@@ -2519,6 +2520,57 @@ FILEIO also admits FDELETE ($4D). Both handles must be closed. The
 including exact path, locks, active batch and mounted image protection.
 The resident path pointer must lie within its relocated payload.
 Other file management and directory operations remain unavailable.
+
+### Phase 11A — Locale and clock queries in FILEIO
+
+Build 26352.5 keeps API 1.0 and adds two existing selectors to the
+[FILEIO dispatcher](src/tsr.c). [Bank 33](src/native.c) shares the
+validation and result layout with foreground programs. Supply a buffer
+inside the relocated resident payload. Invalid ranges return DOSINVALID.
+Failures leave the buffer unchanged.
+
+| Selector | SDK call | During FILEIO |
+| --- | --- | --- |
+| $21 | dosgetcountry | Copies 13 locale bytes even with live streams |
+| $22 | dosgetdatetime | Copies one 7-byte binary RTC sample. Returns DOSBUSY with an open reader or writer and $02 when no clock is available |
+
+A clock can be an IEC device. Request a deferred turn and sample before
+opening any files or after closing them. TIMER and PROMPT cannot make
+these calls directly. The [resident test](tests/native-rguard.js) uses
+a disposable VICE session for missing-clock and simulated leap-day cases.
+
+### Planned phases 11B–11D — Full-width viewport and CLOCK.COM
+
+The viewport spans all 40 columns. Only the top row and height vary.
+The default is row 0 with 25 rows. CLOCK requests row 0 with 24 rows.
+Console clearing, wrapping, scrolling, color RAM and line editing must
+honor these limits. One resident may own a persistent viewport.
+Foreground changes are temporary. Restore the prior viewport on program
+exit and the default on owner removal. Full-screen applications retain
+direct screen access. SNAP captures all 25 rows, including the clock.
+
+```text
+CLOCK [/TEXT:n] [/ACCENT:n] [/BLINK:0|1]
+CLOCK /Q
+CLOCK /QUIT
+CLOCK /?
+```
+
+Use [clock4.petmate](assets/clock4.petmate) for the layout. Both colors
+default to the shell text color and accept 0–15. Blinking is off by
+default. With /BLINK:1 the locale time separator alternates between
+visible and hidden every second. /BLINK:0 disables blinking. Reinvocation
+updates only supplied settings through CALLTSR, preserving uptime and
+preventing a second installation. /Q and /QUIT remove the instance.
+
+On installation read COUNTRY and the RTC. If no clock is available,
+print "No clock available" and exit. Use elapsed KERNAL ticks for
+uptime and local time, accounting for midnight wrap. Show a three-letter
+weekday, localized date and time, and uptime in hours and minutes.
+Allow up to three hour digits, dropping excess leading digits. Keep
+the cooperative scheduler. Redraw on return to the prompt after a busy
+command. Request a FILEIO resynchronization roughly every five minutes.
+Refresh locale then and keep advancing locally if the RTC read fails.
 
 ### Sharing rules for future TSR file services
 

@@ -160,7 +160,8 @@ DOSREQUESTIO from DOSPROMPT, DOSTIMER or DOSIDLE. Return zero otherwise.
 Repeated requests merge. The shell waits for an empty interactive line
 and gives keyboard input priority. EVENTS IO and EVENTS CHECK illustrate scheduling without storage.
 
-Include both resident.h and mcsdos.h. Only DOSFILEIO permits dosgetenv, dosfopen
+Include both resident.h and mcsdos.h. Only DOSFILEIO permits dosgetenv,
+dosgetcountry, dosgetdatetime, dosfopen
 (all modes), dosfread, dosfwrite, dosfclose, dosfabort, dosfstat,
 dosftell, dosfseek, dosfdelete, dosgetfileerror and dosgeterrortext. Use your own resident storage
 for every path, request and result. Copy MESSAGE data before returning.
@@ -169,6 +170,11 @@ check the return status. DOS closes leaked readers, aborts unfinished
 writers and discards diagnostics on return. Seek and tell require a
 reader. Close all handles before deleting an exact path. APPEND can copy the entire original file on IEC. A numeric handle can be reused later.
 All other gateway calls return DOSBUSY. File operations block input.
+
+dosgetcountry copies the current 13-byte locale even during a file transfer.
+Call dosgetdatetime before opening streams or after closing them. An RTC
+query may use IEC. DOSBUSY means a stream is active, and 2 means no clock
+is available. A failed query leaves the destination unchanged.
 
 dosgetenv reads the current shell environment on each request. See
 [SNAP](../apps/snap/resident.c) for live configuration. ERRORLEVEL is

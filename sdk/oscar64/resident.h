@@ -1,6 +1,7 @@
 #ifndef DOS_RESIDENT_H
 #define DOS_RESIDENT_H
-/* Only DOSFILEIO may call dosgetenv and the DOS file subset in mcsdos.h.
+/* Only DOSFILEIO may call dosgetenv, dosgetcountry, dosgetdatetime
+ * and the DOS file subset in mcsdos.h.
  * For DOSKEY return a key or zero. */
 #define DOSINIT 1
 #define DOSPROMPT 2

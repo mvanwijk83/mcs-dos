@@ -141,7 +141,7 @@ static void request_io(MemoryBlock *b, Byte result)
  * both ZP snapshots away from io[], which is live during file transfers. */
 __noinline void resident_restore_paths(void);
 __noinline void resident_delete(void);
-__noinline void resident_getenv(void);
+__noinline void resident_system_query(void);
 #define FILE_ACTIVE (*(volatile Byte *)(workspace+153))
 static __noinline void resident_dispatch(void)
 {
@@ -149,7 +149,7 @@ static __noinline void resident_dispatch(void)
     /* The file bank validates both request and payload against the
      * relocated limits. Keep console diagnostics ($47) and internal
      * selectors out of the callback. */
-    if (op!=0x20 && (op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x4d && op!=0x55) {
+    if ((op<0x20 || op>0x22) && (op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x4d && op!=0x55) {
         NATIVE_A=BUSY;
         NATIVE_XY=0;
         return;
@@ -159,7 +159,7 @@ static __noinline void resident_dispatch(void)
         FS->resident=1;
         FILE_ACTIVE=1;
     }
-    if (op==0x20) resident_getenv();
+    if (op<=0x22) resident_system_query();
     else if (op==0x4d) resident_delete();
     else NATIVE_A=native_files(op);
 }

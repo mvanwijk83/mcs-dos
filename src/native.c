@@ -505,6 +505,36 @@ static __noinline Byte storage_info(Byte op, Word addr)
     return OK;
 }
 
+/* Foreground and FILEIO share bounds checks and clock channel guards. */
+static __noinline void system_query(void)
+{
+    unsigned int address = NATIVE_XY;
+    unsigned char service = NATIVE_A;
+    NATIVE_A = 0;
+    switch (service) {
+    case 0x20:
+        NATIVE_A = query(service, address);
+        break;
+    case 0x21: /* GETCOUNTRY */
+        if (!owned(address, 13)) NATIVE_A = INVALID;
+        else {
+            memset((void *)address, 0, 7);
+            strcpy((char *)address, locale_code);
+            memcpy((void *)(address + 7), &locale, 6);
+        }
+        break;
+    case 0x22: /* GETDATETIME */
+        if (!owned(address, sizeof(DateTime))) NATIVE_A = INVALID;
+        else if (streams_active()) NATIVE_A = BUSY;
+        else {
+            DateTime dt;
+            if (!clock_snapshot(&dt)) NATIVE_A = 2;
+            else memcpy((void *)address, &dt, sizeof(dt));
+        }
+        break;
+    }
+}
+
 /* Bank 33 exposes the entire application at $8000 and above. */
 static __noinline void native_dispatch(void)
 {
@@ -528,7 +558,6 @@ static __noinline void native_dispatch(void)
         NATIVE_X = argc - NATIVE_FIRST;
         break;
     case 5: /* GETARG */
-    case 0x20: /* GETENV */
     case 0x24: /* GETCWD */
         NATIVE_A = query(service, address);
         break;
@@ -575,22 +604,11 @@ static __noinline void native_dispatch(void)
     case 0x16: /* CLS */
         clear();
         break;
+    case 0x20: /* GETENV */
     case 0x21: /* GETCOUNTRY */
-        if (!owned(address, 13)) NATIVE_A = INVALID;
-        else {
-            memset((void *)address, 0, 7);
-            strcpy((char *)address, locale_code);
-            memcpy((void *)(address + 7), &locale, 6);
-        }
-        break;
     case 0x22: /* GETDATETIME */
-        if (!owned(address, sizeof(DateTime))) NATIVE_A = INVALID;
-        else if (streams_active()) NATIVE_A = BUSY;
-        else {
-            DateTime dt;
-            if (!clock_snapshot(&dt)) NATIVE_A = 2;
-            else memcpy((void *)address, &dt, sizeof(dt));
-        }
+        NATIVE_A = service;
+        system_query();
         break;
     case 0x23: /* GETDRIVE */
         NATIVE_X = drive;
@@ -637,18 +655,11 @@ static __noinline void native_dispatch(void)
     if (service >= 0x10 && service <= 0x13 && !NATIVE_A && redirected && outputfailed)
         NATIVE_A = 3;
 }
-/* FILEIO uses the same GETENV request and device guards as foreground
- * programs. Only this narrow entry is reachable from the editor. */
-static __noinline void fileio_getenv(void)
-{
-    NATIVE_A = query(0x20, NATIVE_XY);
-}
-
 #pragma code(code)
-__noinline void resident_getenv(void)
+__noinline void resident_system_query(void)
 {
     bank_leave(BANK_SERVICES);
-    fileio_getenv();
+    system_query();
     bank_leave(BANK_MEMORY);
 }
 

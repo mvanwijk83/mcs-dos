@@ -19,6 +19,9 @@
 #define TSR_IDLE 8
 #define TSR_KEY 16
 #define TSR_FILEIO 64
+/* KEEP bit 7 becomes bit 0 after INIT, leaving bit 7 for queued I/O. */
+#define TSR_INVOKE 128
+#define TSR_LISTENER 1
 #define TSR_PENDING 128
 #define TSR_PERIODIC (TSR_TIMER | TSR_IDLE)
 extern unsigned char resident_id, resident_last_io, resident_events, resident_tick, resident_delay;

@@ -122,29 +122,91 @@ const char *const commands[] = {
     "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK", "DATE", "TIME", "NLSFUNC",
     "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL", "UNLOAD"};
 
-/* Clear the screen and reset the shell cursor to its top-left corner. */
-void clear(void)
+/* A foreground viewport is temporary. Only a successful KEEPVIEWPORT
+ * commits the bounds restored on return to the shell. Rows are inclusive
+ * internally, so the common newline needs just one comparison. */
+unsigned char view_top, view_bottom = 24, view_owner, home_top, home_bottom = 24;
+
+#pragma code(memory_code)
+static void blank_rows(unsigned int start, unsigned int size)
 {
-    clrscr();
-    ox = oy = 0;
+    if (!size) return;
+    memset((void *)(screenbase + start), 32, size);
+    memset((void *)(0xd800 + start), fg, size);
 }
 
-/* Advance the screen cursor, scrolling if needed. */
+__noinline void bank_viewport(unsigned char op)
+{
+    unsigned int start, size;
+    if (op == VIEW_RELEASE) {
+        /* Erase only the strips that belonged to the departing widget. */
+        blank_rows(0, 40U * home_top);
+        blank_rows(40U * (home_bottom + 1), 40U * (24 - home_bottom));
+        view_owner = home_top = 0;
+        home_bottom = 24;
+        op = VIEW_RESTORE;
+    }
+    if (op == VIEW_RESTORE) {
+        view_top = home_top;
+        view_bottom = home_bottom;
+    }
+    if (op == VIEW_RESTORE || op == VIEW_FIT) {
+        if (oy >= view_top && oy <= view_bottom) return;
+        ox = 0;
+        if (oy < view_top) {
+            oy = view_top;
+            gotoxy(0, oy);
+            return;
+        }
+        /* The old prompt was below the new bottom. Make room for it. */
+        oy = view_bottom;
+        op = VIEW_SCROLL;
+    }
+    start = 40U * view_top;
+    size = 40U * (view_bottom - view_top);
+    if (op == VIEW_CLEAR) {
+        blank_rows(start, size + 40);
+        ox = 0;
+        oy = view_top;
+    } else {
+        if (size == 960) {
+            if (screenbase == 0x0400)
+                memmove((void *)0x0400, (void *)0x0428, 960);
+            else
+                charset_scroll();
+            charset_colorscroll();
+        } else {
+            /* Forward row copies never overlap. Reveal RAM under KERNAL
+             * for just 40 bytes at a time so IRQs can run between rows. */
+            unsigned int p;
+            for (p=start; p<start+size; p+=40) {
+                ram_read((void *)(screenbase+p), (void *)(screenbase+p+40), 40);
+                memcpy((void *)(0xd800+p), (void *)(0xd828+p), 40);
+            }
+        }
+        blank_rows(start + size, 40);
+    }
+    gotoxy(ox, oy);
+}
+#pragma code(code)
+
+void clear(void)
+{
+    if (view_top || view_bottom != 24)
+        viewport(VIEW_CLEAR);
+    else {
+        clrscr();
+        ox = oy = 0;
+    }
+}
+
 void consoleline(void)
 {
     ox = 0;
-    if (oy < 24)
-        ++oy;
-    else {
-        if (screenbase == 0x0400)
-            memmove((void *)0x0400, (void *)0x0428, 960);
-        else
-            charset_scroll();
-        charset_colorscroll();
-        memset((void *)(screenbase + 960), 32, 40);
-        memset((void *)0xdbc0, fg, 40);
-    }
-    gotoxy(ox, oy);
+    if (oy < view_bottom)
+        gotoxy(0, ++oy);
+    else
+        viewport(VIEW_SCROLL);
 }
 
 /* End a text line on the current standard output. */
@@ -466,7 +528,7 @@ unsigned char page(void)
     char *setting = !redirected && envready ? envget("PAGE") : (char *)0;
     if (redirected || (setting && !stricmp(setting, "OFF")))
         return !aborted && !stop();
-    if (++pagelines < 22)
+    if (++pagelines + 2 < view_bottom - view_top)
         return !stop();
     outs(SYSOUT_PRESS_ANY_KEY);
     c = getch();

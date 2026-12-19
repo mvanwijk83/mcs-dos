@@ -604,6 +604,18 @@ static __noinline void native_dispatch(void)
     case 0x16: /* CLS */
         clear();
         break;
+    case 0x17: /* GETVIEWPORT */
+        NATIVE_X = view_top;
+        NATIVE_Y = view_bottom - view_top + 1;
+        break;
+    case 0x18: /* SETVIEWPORT */
+        if (!VALID_VIEW(NATIVE_X, NATIVE_Y)) NATIVE_A = INVALID;
+        else {
+            view_top = NATIVE_X;
+            view_bottom = view_top + NATIVE_Y - 1;
+            viewport(VIEW_FIT);
+        }
+        break;
     case 0x20: /* GETENV */
     case 0x21: /* GETCOUNTRY */
     case 0x22: /* GETDATETIME */
@@ -627,7 +639,7 @@ static __noinline void native_dispatch(void)
         FS->diagnostic[0] = NATIVE_A = storage_info(service,address);
         optionalheader = 0;
         break;
-    case 0x30: case 0x31: case 0x32: case 0x33:
+    case 0x30: case 0x31: case 0x32: case 0x33: case 0x34:
         resident_service(service);
         break;
     case 0x54: /* READDIR */

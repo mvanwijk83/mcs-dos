@@ -57,7 +57,12 @@ static int commandid(const char *s) {return !stricmp(s,"CLS")?2:!stricmp(s,"RUN"
 #define editcmd() ((void)0)
 #define formatcmd() ((void)0)
 #define labelcmd() ((void)0)
-#define resident_service(op) ((void)0)
+#define TSR_LISTENER 1
+#define TSR_INVOKE 128
+static unsigned char workspace[160],resident_events,messages;
+static void resident_service(unsigned char op) {
+    if(op==TSR_INVOKE) { ++messages;workspace[159]=1; }
+}
 #define typecmd(n) ((void)0)
 #define renamecmd() ((void)0)
 
@@ -219,6 +224,16 @@ int main(void) {
     location_models[1]=DRIVE_1581;
     run("RUN both");
     if(!native || probes!=2 || closes!=4)return 47;
+    resident_events=TSR_LISTENER;
+    run("both");
+    if(messages!=1 || native || probes || batches)return 48;
+    run("CLS");
+    if(messages!=1 || !cleared)return 49;
+    run("RUN both");
+    if(messages!=1 || !native)return 50;
+    native_redirect=1;
+    run("both");
+    if(messages!=1 || !native)return 51;
     return 0;
 }
 `;

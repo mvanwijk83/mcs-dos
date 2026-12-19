@@ -218,6 +218,11 @@ void charset_prepare(void);
 void charset_commit(void);
 void charset_enable(void);
 void charset_default(void);
+extern unsigned char view_top, view_bottom, view_owner, home_top, home_bottom;
+enum { VIEW_CLEAR, VIEW_SCROLL, VIEW_FIT, VIEW_RESTORE, VIEW_RELEASE };
+#define VALID_VIEW(top,height) ((top) < 25 && (height) && (height) <= 25 - (top))
+__noinline void bank_viewport(unsigned char op);
+__noinline void viewport(unsigned char op);
 void charset_scroll(void);
 void charset_colorscroll(void);
 unsigned int splash_nmi_address(void);

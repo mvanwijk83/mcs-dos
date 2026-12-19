@@ -1,0 +1,21 @@
+const fs=require('fs'), path=require('path'), assert=require('assert/strict');
+const out='build/clock';
+const c=require('../../sdk/tsr').build('apps/clock/resident.c','MCSLABS.CLOCK',{out});
+// Locate the initializer in the final measured link, independent of its
+// probe origin. Only this BSS range is filled by the foreground program.
+const map=fs.readFileSync(out+'/resident-resident.map','utf8');
+const base=parseInt(map.match(/^([a-f0-9]{4}) - \w+ : DATA, startup$/m)[1],16);
+const [seed,end]=map.match(/^(\w+) - (\w+) : seed, DATA:bss$/m).slice(1).map(x=>parseInt(x,16));
+assert(end-seed===23 && seed>=base && end<=base+c.image.length);
+fs.writeFileSync(out+'/clock.c',[
+    '#define CSIG '+c.signature+'UL',
+    '#define SEED_OFFSET '+(seed-base),
+    '#include "../../apps/clock/clock.h"',
+    'static unsigned char payload[]={'+c.image.join(',')+'};',
+    'static const unsigned char fixups[]={'+c.fixups.join(',')+'};',
+    fs.readFileSync(path.join(__dirname,'install.c'),'utf8')
+].join('\n'));
+const {file}=require('../../sdk/oscar64/build')(out+'/clock.c',{out,stack:128});
+const program=path.join(__dirname,'clock.com');
+fs.copyFileSync(file,program);
+module.exports=program;

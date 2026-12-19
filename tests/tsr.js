@@ -47,6 +47,12 @@ __noinline void resident_system_query(void){NATIVE_A=native_files(NATIVE_A);}
 __noinline void resident_delete(void){NATIVE_A=native_files(NATIVE_A);}
 __noinline void resident_restore_paths(void){++restored;}
 #define kbhit() queued
+${fs.readFileSync('src/core.h','utf8').match(/^#define VALID_VIEW.*$/m)[0]}
+static Byte view_owner, home_top, home_bottom=24;
+#define VIEW_RELEASE 4
+static void bank_viewport(Byte op) {
+    if (op==VIEW_RELEASE) { view_owner=home_top=0; home_bottom=24; }
+}
 ${tsr}
 static const Byte payload[]={${c.image.join(',')}};
 static const Byte fixes[]={${c.fixups.join(',')}};
@@ -151,9 +157,25 @@ int main(void){
     memory_reset();
     const Byte mask=TSR_FILEIO|TSR_KEY|TSR_IDLE|TSR_TIMER|TSR_PROMPT;
     const Byte pending=mask|TSR_PENDING;
-    a=start();K->events=TSR_PENDING;
-    if(service(0x30,0x8010)!=INVALID)return 33;
-    K->events=TSR_PROMPT;P[1]=64;
+    a=start();K->events=TSR_INVOKE|1;
+    if(service(0x30,0x8010) || resident_events!=TSR_LISTENER)return 33;
+    argc=2;args[0]=(char *)"sample";args[1]=(char *)"test";
+    /* Return the event byte, then verify the borrowed argument vector. */
+    addr=memory_start(a);
+    *(Byte *)addr=0x60;
+    bank_resident_service(TSR_INVOKE);
+    if(!workspace[159] || errorlevel!=128 || workspace[158]!=2 ||
+       *(Word *)(workspace+156)!=(Word)args)return 60;
+    args[0]=(char *)"8:sample";
+    if(deliver_command())return 61;
+    args[0]=(char *)"sample.COM";
+    *(Byte *)addr=0xa9;*(Byte *)(addr+1)=255;
+    if(deliver_command())return 62;
+    *(Byte *)(addr+1)=254;
+    if(!deliver_command() || errorlevel || memory_blocks || resident_events)return 63;
+    args[1]=(char *)"/A";
+    memory_reset();
+    a=start();K->events=TSR_PROMPT;P[1]=64;
     if(service(0x30,0x8010))return 34;
     notify(TSR_PROMPT);
     if(resident_events!=TSR_PROMPT || service(0x32,1))return 35;
@@ -217,6 +239,23 @@ int main(void){
     if(previous_status!=17 || !cleaned || !restored || errorlevel!=42 || optionalheader || FS->count!=1)return 54;
     notify(TSR_PROMPT);bank_resident_service(1);
     if(resident_events || memory_blocks)return 47;
+    a=start();
+    Byte *v=(Byte *)K+sizeof(Keep)+1;
+    v[0]=24;v[1]=2;
+    if(service(0x34,0x8010)!=INVALID || NATIVE_KEEP || view_owner)return 55;
+    v[0]=1;v[1]=23;P[1]=77;
+    if(service(0x34,0x8010)!=77 || view_owner)return 56;
+    bank_memory_release(a);
+    a=start();
+    if(service(0x34,0x8010) || view_owner!=a->state || home_top!=1 || home_bottom!=23)return 57;
+    b=start();v[0]=0;v[1]=24;
+    if(service(0x34,0x8010)!=BUSY || NATIVE_KEEP)return 58;
+    if(service(0x32,a->state) || view_owner || home_bottom!=24)return 59;
+    if(service(0x34,0x8010) || !view_owner)return 60;
+    /* Mirror loader cleanup when the resident used the freed high hole. */
+    if(b->kind==MEMORY_NATIVE) bank_memory_release(b);
+    bank_resident_service(1);
+    if(memory_blocks || view_owner)return 61;
     return 0;
 }
 `);

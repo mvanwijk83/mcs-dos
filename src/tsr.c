@@ -122,6 +122,7 @@ static Byte idle_tick;
 static void refresh_events(void)
 {
     MemoryBlock *b;
+    if (view_owner && !instance(view_owner)) bank_viewport(VIEW_RELEASE);
     resident_events=0;
     for (b=memory_blocks;b;b=b->next)
         if (b->kind==MEMORY_RESIDENT) resident_events |= metadata(b)->events;
@@ -361,8 +362,7 @@ static Byte keep(Word address)
     Resident *m;
     if (!inside(address,sizeof(k))) return INVALID;
     memcpy(&k,(void *)address,sizeof(k));
-    if (k.entry>=k.length || !inside(k.image,k.length) || k.count>k.length ||
-        (k.events & TSR_PENDING)) return INVALID;
+    if (k.entry>=k.length || !inside(k.image,k.length) || k.count>k.length) return INVALID;
     if (k.events & TSR_TIMER) {
         if (!inside(address,sizeof(k)+1)) return INVALID;
         interval=*(Byte *)(address+sizeof(k));
@@ -402,7 +402,7 @@ static Byte keep(Word address)
     m=metadata(b);
     memcpy(m->signature,k.signature,4);
     m->entry=base+k.entry;
-    m->events=k.events;
+    m->events=(k.events & 126) | ((k.events & TSR_INVOKE) ? TSR_LISTENER : 0);
     if (k.events & 1) {
         memset(workspace+156,0,3);
         result=invoke(b,1,0);
@@ -417,7 +417,7 @@ static Byte keep(Word address)
         b->bytes=interval;
         STAMP(m)=TSR_TICKS();
     }
-    resident_events |= k.events;
+    resident_events |= m->events;
     resident_id=id;
     return OK;
 }
@@ -427,6 +427,23 @@ static Byte service(Byte op, Word address)
     Byte *p=(Byte *)address, id;
     MemoryBlock *b;
     if (op==0x30) return keep(address);
+    if (op==0x34) {
+        /* KEEPVIEWPORT appends top and height after the fixed interval
+         * byte. Copy both before relocation can overwrite the request. */
+        Byte top, height, result;
+        if (!inside(address,sizeof(Keep)+3)) return INVALID;
+        top=p[sizeof(Keep)+1];
+        height=p[sizeof(Keep)+2];
+        if (!VALID_VIEW(top,height)) return INVALID;
+        if (view_owner) return BUSY;
+        result=keep(address);
+        if (!result) {
+            home_top=top;
+            home_bottom=top+height-1;
+            view_owner=resident_id;
+        }
+        return result;
+    }
     if (op==0x31) {
         if (!inside(address,5)) return INVALID;
         id=p[4];
@@ -457,6 +474,36 @@ static Byte service(Byte op, Word address)
     memcpy(workspace+156,p+2,3);
     NATIVE_XY=invoke(b,32,p[1]);
     return OK;
+}
+
+/* A short-lived, read-only argv message. As with KEY, visit listeners
+ * in MEM /C order. A decline leaves normal command processing intact. */
+static Byte deliver_command(void)
+{
+    MemoryBlock *b;
+    char name[17];
+    const char *s=args[0];
+    Byte reply;
+    if (!*s || strlen(s)>16 || strpbrk(s,":\\*?")) return 0;
+    strcpy(name,s);
+    if (strlen(s)<=12 && !strchr(s,'.')) strcat(name,".COM");
+    for (b=memory_blocks;b;b=b->next) {
+        if (b->kind!=MEMORY_RESIDENT || !(metadata(b)->events & TSR_LISTENER) ||
+            stricmp(b->name,name)) continue;
+        *(char ***)(workspace+156)=args;
+        workspace[158]=argc;
+        reply=invoke(b,TSR_INVOKE,0);
+        if (reply==255) continue;
+        if (reply==254) {
+            bank_memory_release(b);
+            refresh_events();
+            reply=0;
+        }
+        if (reply==253) error(SYSOUT_INVALID_PARAM);
+        else errorlevel=reply;
+        return 1;
+    }
+    return 0;
 }
 
 static void unload(void)
@@ -504,6 +551,7 @@ __noinline void bank_resident_service(Byte operation)
 {
     if (!operation) bank_memcmd();
     else if (operation==1) { unload(); refresh_events(); }
+    else if (operation==TSR_INVOKE) workspace[159]=deliver_command();
     else if (operation==TSR_PERIODIC) periodic();
     else if (operation==TSR_FILEIO) pending_io();
     else if (operation==TSR_KEY || operation==TSR_PROMPT) notify(operation);

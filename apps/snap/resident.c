@@ -96,6 +96,14 @@ Byte resident(void)
     static const Byte eraseKeys[]={0x30,0x81,0x95,0x96,0x97,0x98,0x99,0x9a,0x9b,0x29};
     static const Byte viewKeys[]={0x92,0x90,5,0x1c,0x9f,0x9c,0x1e,0x1f,0x9e,0x12};
     Byte i,err;
+    if (dosevent==DOSINVOKE) {
+        const char *p;
+        if (dosinvargc!=2) return DOSPASSTHROUGH;
+        p=dosinvargv[1];
+        if ((p[0]&127)=='q' && (!p[1] || ((p[1]&127)=='u' &&
+            (p[2]&127)=='i' && (p[3]&127)=='t' && !p[4]))) return DOSTERMINATE;
+        return DOSPASSTHROUGH;
+    }
     if (dosevent==DOSKEY) {
         if (doskeyflags!=132 && doskeyflags!=130) return doscommand;
         if (doskeyflags==132 && doskeyscan==13 && doscommand==19) {

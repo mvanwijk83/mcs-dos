@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
 const {build}=require('./tsr'), buildC=require('./oscar64/build');
-module.exports=function examples(out) {
+module.exports=function examples(out, names=['ctsr','events','rread','rwrite','view']) {
     const asm=build('sdk/atsr.s','MCSLABS.ATSR',{out});
     const ca=name=>process.env.CC65_HOME ? path.join(process.env.CC65_HOME,'bin',name) : name;
     const run=(cmd,args)=>execFileSync(cmd,args,{stdio:'inherit',windowsHide:true});
@@ -15,7 +15,7 @@ module.exports=function examples(out) {
     run(ca('ca65'),['-I',out,'sdk/atsr-install.s','-o',prefix+'.o']);
     run(ca('ld65'),['-t','none','--start-addr','32766','-D','__STACKSTART__=40960',
         '-D','__STACKSIZE__=25',prefix+'.o','-o',prefix+'.com']);
-    for (const name of ['ctsr','events','rread','rwrite']) {
+    for (const name of names) {
         const c=build('sdk/'+name+'.c','MCSLABS.'+name.toUpperCase(),{out});
         fs.writeFileSync(out+'/'+name+'.c',[
             '#define ASIG '+asm.signature+'UL',

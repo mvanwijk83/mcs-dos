@@ -47,6 +47,7 @@ NIBBLES
 |---|---|
 | [EVENTS.COM](sdk/events.c) | [Interactive callback demo](#phase-10c--interactive-events). EVENTS CHECK prints one set of counters per instance. |
 | [SNAP.COM](apps/snap/resident.c) | [Text screenshots](#phase-10f--snapcom) from an empty shell prompt. |
+| [CLOCK.COM](apps/clock/resident.c) | [Clock widget](#phases-11c11d--clockcom) with local date, time and uptime on row 25. |
 | [RWRITE.COM](sdk/rwrite.c) | [Deferred writes and seeks](#phase-10e3--resident-writes-and-seeking) on a disposable SEQ file. |
 | [RREAD.COM](sdk/rread.c) | [Read a sample or request file information](#phase-10e2--read-only-resident-file-services) from a deferred C callback. |
 | [ATSR.COM](sdk/atsr.s) | Installs a ca65 counter. See [resident programs](#resident-programs). |
@@ -587,7 +588,9 @@ other flags and unspecified registers as volatile.
 | $13 | NEWLINE | — | End a line on standard output |
 | $14 | CONWRITE | X/Y = source | Print a zero-terminated PETSCII string directly on screen |
 | $15 | ISREDIRECTED | — | X = 0 for console, 1 for file, printer or NUL |
-| $16 | CLS | — | Clear the console and set the shell cursor to (0,0). Leaves redirected output alone. |
+| $16 | CLS | — | Clear the viewport and home the cursor within it. Leaves redirected output alone. |
+| $17 | GETVIEWPORT | — | X = top row, Y = height |
+| $18 | SETVIEWPORT | X = top row, Y = height | Set a temporary full-width console viewport |
 | $20 | GETENV | X/Y = request | Copy a stored or system information variable |
 | $21 | GETCOUNTRY | X/Y = destination | Copy a 13-byte locale record |
 | $22 | GETDATETIME | X/Y = destination | Copy one 7-byte binary clock snapshot |
@@ -604,6 +607,7 @@ other flags and unspecified registers as volatile.
 | $31 | FINDTSR | X/Y = signature and previous ID | X = instance ID, zero when exhausted |
 | $32 | REMOVETSR | X = instance ID, Y = 0 | Force removal |
 | $33 | CALLTSR | X/Y = message request | X = resident reply |
+| $34 | KEEPVIEWPORT | X/Y = 18-byte installation request | Install a resident with a persistent [viewport](#phase-11b--full-width-console-viewport) |
 | $40–$55 | File services | See [requests and results](#native-file-services) | Streams, metadata, diagnostics, reader positioning, directory search and changes |
 
 ### Storage queries
@@ -1196,7 +1200,7 @@ these live bytes, including any nested file or console helpers they call.
 | $C398 | First application token in the shell argument list |
 | $C399 | KEEP has consumed the installer, or file services active during FILEIO |
 | $C39A–$C39B | Resident callback address |
-| $C39C–$C39E | MESSAGE pointer and length, or KEY request byte, scan index and flags |
+| $C39C–$C39E | MESSAGE buffer or INVOKE vector and count, or KEY request byte, scan index and flags |
 | $C39F | Callback ID on entry and reply on return |
 | $C3A0–$C3A1 | Lower bound for file service buffers ($8000 or relocated payload start) |
 | $C3A2–$C42F | Application or FILEIO callback $02–$8F |
@@ -1206,9 +1210,9 @@ The [linker layout](src/memory.h) reserves $0980–$09BF for directory
 locks and formatting, $09C0–$09FB for [bank switching](src/banking.c)
 and $09FC–$09FF for the public entry. The [build](scripts/build-easyflash.js)
 checks the program base, gateway instruction and scratch address. The
-development build 26352.5 leaves 305 bytes below $8000 and 404 bytes
-for the dynamic C stack. Bank 32 uses 5,535 bytes, bank 33 uses
-6,512 bytes, bank 34 uses 8,162 bytes and [bank 35](src/native-mutate.h)
+development build 26352.6 leaves 217 bytes below $8000 and 430 bytes
+for the dynamic C stack. Bank 32 uses 6,395 bytes, bank 33 uses
+6,597 bytes, bank 34 uses 8,117 bytes and [bank 35](src/native-mutate.h)
 uses 2,883 bytes. Recheck the generated report
 after every change to resident code.
 
@@ -1226,9 +1230,11 @@ native program area. RAM under cartridge ROM has a separate budget.
 | Drive models and touched flags | 48 | Two 24-byte arrays below $8000 |
 | KEY bindings | 256 | Under ROM, included in saved sessions |
 
-Compared with build 26352.3 the buffer change saves 294 bytes of BSS.
-The linked code grew by 7 bytes, so the net gain is 287 bytes. BSS ends
-at $7ECF (exclusive). The aligned heap starts at $7ED0.
+In build 26352.4 the buffer change saved 294 bytes of BSS compared
+with 26352.3. Linked code grew by 7 bytes for a net gain of 287 bytes.
+Phase 11B subsequently used 88 bytes of that headroom. Build 26353.0 uses 22 more
+bytes for invocation support. BSS ends at $7F3D (exclusive) and the aligned
+heap starts at $7F40, leaving 192 aligned bytes.
 
 [CommandTarget](src/core.h) overlays the second path with a pending
 mount record. CD, MD and RD use the same second path as two-path commands.
@@ -1308,6 +1314,9 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Phase 12A | Build 26353.0 passed 83 unit suites, linked image checks and [CLOCK](tests/native-clock.js) and [SNAP](tests/native-snap.js) in VICE. CLOCK reconfigured and quit with SNAP loaded and insufficient space to reload CLOCK.COM. SNAP QUIT also worked from another drive. Hardware verification pending. |
+| Phase 11B | Build 26352.6 passed 82 unit suites, linked image checks and [VICE viewport tests](tests/native-viewport.js) for ownership, CLS, color scrolling, bottom-row input, EDIT and removal. VIEW occupies 184 bytes including metadata. [Page guard](tests/pageguard.c) verified all 17 error strings after replacing the switch with a table to fit bank 34. Viewport confirmed on hardware. |
+| Phases 11C and 11D | [Calendar and layout tests](tests/clock.js) and [CLOCK in VICE](tests/native-clock.js) use the same cartridge with controlled RTC samples. Hardware verification pending. |
 | Phase 11A | Build 26352.5 passed all 82 unit suites, linked image checks, [foreground queries](tests/native-info.js) and [resident checks](tests/native-rguard.js) in VICE. The second FILEIO turn read 29 February 2024 at 23:59:58 from a simulated clock. No additional resident RAM was needed. Physical RTC verification remains open. |
 | Live TSR GETENV | Build 26352.3 passed all 82 unit suites, image checks, foreground environment checks and [resident guards](tests/native-rguard.js) including live readers and writers, callback ERRORLEVEL, buffer bounds and denied clock probes. [SNAP in VICE](tests/native-snap.js) passed live path changes and clearing, an invalid drive, and independent SEQ readback on the emulated 1541. Hardware verification pending. |
 | SNAP directory setting (superseded) | On cartridge build 26352.2, [VICE](tests/native-snap.js) verified invalid drive rejection, a 1,000-byte save to drive 0 from drive 8 after clearing SNAPPATH, viewing, deletion, removal and the unset current-directory behavior. |
@@ -1427,7 +1436,7 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 
 | Range | Proposed additions |
 |---|---|
-| $34–$3F | Further memory and resident program management |
+| $35–$3F | Further memory and resident program management |
 | $56–$5F | Additional file operations, CHAIN and possibly EXEC |
 | $60–$6F | Device and hardware information |
 | $70–$7F | Cooperative events |
@@ -1588,8 +1597,8 @@ the test copy, leave the folder and remove it with F6. Repeat across
 drives, including a SoftIEC target. Keep the originals backed up.
 
 **9D — FILEMAN v1.0.** RUN/STOP restores the original border, background
-and sprite state. CLS ($16, API 1.0, build 26350.8) clears the screen and
-homes both the hardware and shell cursors. CONWRITE prints the two lines
+and sprite state. CLS ($16, API 1.0, build 26350.8) clears the current
+console viewport and homes both the hardware and shell cursors. CONWRITE prints the two lines
 below in the shell text colour, including a newline after the copyright.
 The interactive shell supplies the blank line and the current prompt.
 
@@ -2097,7 +2106,7 @@ rolls back the new allocation and sets ERRORLEVEL to the callback result.
 | 8 | 2 | Callback entry offset inside the payload |
 | 10 | 2 | Pointer to fixups, ignored when count is zero |
 | 12 | 2 | Number of three-byte fixups |
-| 14 | 1 | Event mask, OR of the seven events below. Bit 7 is reserved and must be zero. |
+| 14 | 1 | Event mask, OR of the eight events below. INVOKE requires build 26353.0 or later. |
 | 15 | 1 | TIMER interval, 1–255 KERNAL ticks. Required only with TIMER. |
 
 Each fixup contains a byte offset word and a carry operand. Bit 15 of
@@ -2136,6 +2145,7 @@ below. No event permits IRQ hooks or retaining foreground pointers.
 | $10 | DOSKEY | Ordinary command-line input before key bindings | Replacement byte or zero to consume |
 | $20 | DOSMESSAGE | Synchronous CALLTSR | Reply byte |
 | $40 | DOSFILEIO | Deferred turn at an empty interactive prompt | Ignored |
+| $80 | DOSINVOKE | Unqualified command matching the resident name | [Invocation reply](#phase-12a--invocation-messages) |
 
 C callbacks use dosevent, dosid and doscommand from [resident.h](sdk/oscar64/resident.h).
 KEY passes its result to the next subscriber in MEM /C address order.
@@ -2422,11 +2432,11 @@ slow operations for explicit user requests.
 [SNAP](apps/snap/resident.c) is a single-instance C resident. Its
 [installer](apps/snap/install.c) uses the MCSLABS.SNAP signature to find
 and remove it. Build separately with `node apps/snap/build.js` or as part
-of the SDK example disk. The 2,454-byte payload includes the screen
-buffer, a 39-byte path buffer and private stack. SNAP occupies 2,486
+of the SDK example disk. The 2,558-byte payload includes the screen
+buffer, a 39-byte path buffer and private stack. SNAP occupies 2,590
 bytes including metadata regardless of the path. No timer or idle
-polling is needed. Use development cartridge 26352.3 or later for live
-GETENV in FILEIO.
+polling is needed. The current binary requires 26353.0 for INVOKE. SNAP Q and
+SNAP QUIT work even after changing disks.
 Remove it before launching larger applications such as MARC or FILEMAN.
 
 Use a test directory where **0.SNP through 9.SNP are disposable**.
@@ -2539,15 +2549,53 @@ opening any files or after closing them. TIMER and PROMPT cannot make
 these calls directly. The [resident test](tests/native-rguard.js) uses
 a disposable VICE session for missing-clock and simulated leap-day cases.
 
-### Planned phases 11B–11D — Full-width viewport and CLOCK.COM
+### Phase 11B — Full-width console viewport
 
-The viewport spans all 40 columns. Only the top row and height vary.
-The default is row 0 with 25 rows. CLOCK requests row 0 with 24 rows.
-Console clearing, wrapping, scrolling, color RAM and line editing must
-honor these limits. One resident may own a persistent viewport.
-Foreground changes are temporary. Restore the prior viewport on program
-exit and the default on owner removal. Full-screen applications retain
-direct screen access. SNAP captures all 25 rows, including the clock.
+The [console](src/core.c) uses all 40 columns and a contiguous range of
+rows. The default is top 0, height 25. For a bottom status bar use 0,24.
+For a title and status bar use 1,23. Row numbers are absolute and
+zero-based. GETVIEWPORT ($17) returns the active bounds in X and Y.
+SETVIEWPORT ($18) accepts the same pair. A zero height, a top above 24
+or an end beyond row 24 returns DOSINVALID without changing the viewport.
+
+Changing the bounds keeps an in-range cursor. A cursor above the new
+area homes to its top left. A cursor below it moves to column zero on
+the last row after a scroll to make room. Use CLS ($16) to start with a
+blank viewport. DOS console writes, wrapping, scrolling, prompt input
+and pagination follow these bounds. Redirection is independent.
+Full-screen EDIT temporarily uses all 25 rows. Direct writes to VIC
+screen and color RAM can still draw anywhere. A resident should redraw
+its strips on DOSPROMPT after full-screen applications return.
+
+Foreground changes expire on return or EXIT. KEEPVIEWPORT ($34) installs
+one persistent owner. Its request is the normal KEEP record including
+the interval byte at offset 15 (zero without DOSTIMER), then top and
+height at offsets 16 and 17. Ordinary KEEP ($30) is unchanged. The
+[resident manager](src/tsr.c) validates both bytes before relocation.
+A busy owner returns DOSBUSY without consuming the installer. Bounds
+commit only after successful INIT. REMOVETSR, UNLOAD and UNLOAD /A
+erase the former owner's strips and restore the default. A reboot or
+shell suspension discards ownership with the other residents.
+
+The active and persistent top and bottom rows plus owner ID take five
+bytes. Bank 32 handles clearing and scrolling. Full-screen scrolling
+keeps the fixed assembly loops. Partial views copy one 40-byte row at
+a time, exposing screen RAM under KERNAL only during each character
+copy. Color RAM moves with the text. A single-row viewport simply
+clears its row on overflow.
+
+Try [VIEW.COM](sdk/view-install.c) on NATIVE.D64. Its [resident](sdk/view.c)
+draws a yellow top rail and a cyan bottom rail. Run CLS and DIR to check
+both rails. VIEW TEST exercises temporary one-row and five-row areas
+and prints "Viewport OK". Try EDIT and exit without saving. VIEW DROP
+or UNLOAD VIEW releases both rows. A second VIEW reports that the
+viewport is already owned.
+
+### Phases 11C–11D — CLOCK.COM
+
+The [installer](apps/clock/install.c) requests top 0 and height 24.
+The [resident](apps/clock/resident.c) draws directly on row 25.
+SNAP captures all 25 physical rows, including the clock.
 
 ```text
 CLOCK [/TEXT:n] [/ACCENT:n] [/BLINK:0|1]
@@ -2556,21 +2604,90 @@ CLOCK /QUIT
 CLOCK /?
 ```
 
-Use [clock4.petmate](assets/clock4.petmate) for the layout. Both colors
+`CLOCK /TEXT:1 /ACCENT:7` reproduces [clock4.petmate](assets/clock4.petmate)
+with a Dutch locale. Both colors
 default to the shell text color and accept 0–15. Blinking is off by
 default. With /BLINK:1 the locale time separator alternates between
 visible and hidden every second. /BLINK:0 disables blinking. Reinvocation
-updates only supplied settings through CALLTSR, preserving uptime and
+updates only supplied settings through INVOKE, preserving uptime and
 preventing a second installation. /Q and /QUIT remove the instance.
 
-On installation read COUNTRY and the RTC. If no clock is available,
-print "No clock available" and exit. Use elapsed KERNAL ticks for
-uptime and local time, accounting for midnight wrap. Show a three-letter
-weekday, localized date and time, and uptime in hours and minutes.
-Allow up to three hour digits, dropping excess leading digits. Keep
-the cooperative scheduler. Redraw on return to the prompt after a busy
-command. Request a FILEIO resynchronization roughly every five minutes.
-Refresh locale then and keep advancing locally if the RTC read fails.
+Bare CLOCK is a silent no-op when installed. The first launch reads
+COUNTRY and the RTC before claiming the viewport. If the RTC is absent,
+CLOCK prints "No clock available" and exits. The installer places both
+records and the three settings into the payload before relocation.
+
+INIT samples KERNAL RDTIM. TIMER runs every 60 jiffies and normally
+only updates the blinking separator, if enabled. A minute change or
+return to the prompt redraws the row. The display pauses during commands
+and catches up using elapsed jiffies, retaining fractional seconds across
+callbacks. The calculation handles midnight but cannot count whole days
+missed between callbacks. Every five minutes CLOCK requests FILEIO to
+refresh COUNTRY and the RTC. A failed read leaves local time running.
+Clock corrections never change uptime.
+
+Weekdays use English three-letter abbreviations and Gregorian leap
+years. COUNTRY selects field order, separators and 12-hour (a/p) or
+24-hour time. Uptime expands leftwards to 999h59m, then wraps to 0h00m.
+
+Run `node apps/clock/build.js` to produce [CLOCK.COM](apps/clock/clock.com).
+The current build needs 4,616 bytes plus the user block descriptor.
+The 2,111-byte payload has 326 relocation records and occupies 2,147 bytes
+including timer state and metadata. MEM /C shows 6,045 bytes free with
+CLOCK alone, or 3,455 with SNAP. Use cartridge 26353.0 or later.
+
+### Phase 12A - Invocation messages
+
+A resident opts in with DOSINVOKE ($80) in KEEP or KEEPVIEWPORT. After
+INIT, DOS stores that subscription in the spent INIT bit. The internal
+high bit remains available for deferred FILEIO. There is no new queue,
+event buffer or per-instance field. Build 26353.0 uses 22 more bytes of
+shell RAM than 26352.6. An unsubscribed shell skips the list walk.
+
+Built-ins win. Before searching disk, DOS compares an unqualified
+external command to subscribed executable names, ignoring case and
+appending .COM to extensionless tokens. As with KEY, listeners run in
+MEM /C order. This usually puts the newest first, but a reused hole
+can change the order. An explicit path, RUN or output redirection
+selects normal execution. This preserves foreground redirection semantics.
+
+A = $80, X = runtime ID, Y = zero. The word at $C39C points to an array
+of PETSCII string pointers. $C39E is the count, including the typed name
+at index zero. C uses dosinvargv and dosinvargc. These borrowed tokens
+are read-only and valid only until the callback returns. The tokenizer
+has already handled quotes and split switches. No gateway services are
+available. Keep existing CALLTSR messages independent of these events.
+
+| Return | Action |
+|---|---|
+| DOSHANDLED (0) or 1 to 252 | Finish with this ERRORLEVEL. |
+| DOSBADARGS ($FD) | Report the shell invalid parameter error. |
+| DOSTERMINATE ($FE) | Return to DOS, release this instance and its viewport, set status zero. |
+| DOSPASSTHROUGH ($FF) | Try the next listener, then ordinary executable lookup. |
+
+CLOCK validates all options before changing any setting. /? passes
+through to the executable so the help text stays transient. That still
+requires room to load the executable. /Q, /QUIT and setting changes
+work without it. SNAP only handles Q and QUIT. An explicit path can
+still use the previous installer logic, including CLOCK's CALLTSR.
+
+The first CLOCK implementation added 443 bytes. Sharing one keyword
+table for all options brought that down to 363 bytes over the original
+1,784. SNAP's quit listener adds 88 bytes over a rebuild with the
+current SDK. The SDK callback fix accounts for another 16 bytes over
+the previously distributed SNAP.
+
+For a hardware check, install SNAP, then CLOCK /TEXT:1 /ACCENT:7.
+Change drives and issue CLOCK.COM /TEXT:15/ACCENT:2, then CLOCK /BLINK:1.
+Check MEM /C for unchanged IDs. CLOCK /TEXT:3 /BLINK:2 should report
+an error without applying the color. SNAP QUIT and CLOCK /Q should
+release both residents and restore all 25 rows.
+
+Preloaders, overlays and CHAIN remain design topics. A prefix loader
+would need to preserve the input stream across the first stage or pay
+for reopening and skipping data. Overlay placement and linking belong
+in the SDK. CHAIN additionally needs a defined transfer of foreground
+ownership and a failure path once the old image has been overwritten.
 
 ### Sharing rules for future TSR file services
 

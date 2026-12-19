@@ -11,9 +11,17 @@
 #define DOSMESSAGE 32
 #define DOSFILEIO 64
 #define DOSREQUESTIO 64
+#define DOSINVOKE 128
+#define DOSHANDLED 0
+#define DOSBADARGS 253
+#define DOSTERMINATE 254
+#define DOSPASSTHROUGH 255
 extern unsigned char dosevent, dosid, doscommand;
 #define dosmsgptr (*(unsigned char **)0xc39c)
 #define dosmsglen (*(unsigned char *)0xc39e)
+/* DOSINVOKE only. Borrowed PETSCII tokens including the command at [0]. */
+#define dosinvargc dosmsglen
+#define dosinvargv ((const char * const *)dosmsgptr)
 /* DOSKEY only. Set doskeyio to DOSREQUESTIO when consuming a shortcut. */
 #define doskeyio (*(unsigned char *)0xc39c)
 #define doskeyscan (*(unsigned char *)0xc39d)

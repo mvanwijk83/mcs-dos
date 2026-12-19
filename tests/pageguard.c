@@ -9,6 +9,15 @@ static DosError err;
 
 static unsigned char check(void)
 {
+    static const char *const text[]={
+        "", "Invalid file request", "Invalid file handle", "File not found",
+        "Path not found", "File or directory already exists", "Unsupported file type",
+        "Access denied", "File or device busy", "Operation not supported",
+        "Drive not ready", "Disk full", "Read fault error", "Write fault error",
+        "Cannot publish file", "No more files", "Seek past end of file"
+    };
+    for (unsigned char i=0;i<=DOSRANGE;++i)
+        if (dosgeterrortext(i,msg,sizeof(msg)) || strcmp(msg,text[i])) return 11;
     if (dosgetdrives(7,&mask)!=DOSINVALID || dosgetdrives(31,&mask)!=DOSINVALID ||
         dosgetdrives(8,&mask) || mask!=0x100101UL) return 1;
     if (dosreaddir(".",0,page,0,0,&n)!=DOSINVALID ||

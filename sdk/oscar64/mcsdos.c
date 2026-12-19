@@ -99,6 +99,29 @@ __noinline unsigned char doscls(void)
     };
 }
 
+__noinline void dosgetviewport(DosViewport *view)
+{
+    unsigned int rows = __asm {
+        lda #$17
+        jsr DOSAPI
+        stx accu
+        sty accu+1
+    };
+    view->top = (unsigned char)rows;
+    view->height = rows >> 8;
+}
+
+__noinline unsigned char dossetviewport(unsigned char top, unsigned char height)
+{
+    return __asm {
+        ldx top
+        ldy height
+        lda #$18
+        jsr DOSAPI
+        sta accu
+    };
+}
+
 __noinline unsigned char dosconwrite(const char *text)
 {
     return __asm {
@@ -458,6 +481,11 @@ static __forceinline unsigned char change(unsigned char service, const void *ptr
 __noinline unsigned char doskeep(const DosKeep *request)
 {
     return change(0x30,request);
+}
+
+__noinline unsigned char doskeepviewport(const DosKeepViewport *request)
+{
+    return change(0x34,request);
 }
 
 __noinline unsigned char dosfindtsr(unsigned long signature, unsigned char previous)

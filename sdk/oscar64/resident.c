@@ -5,6 +5,13 @@
 #pragma stacksize(DOSFRAMES)
 #pragma heapsize(0)
 unsigned char dosevent, dosid, doscommand;
+/* Let C consume the result: leaf functions may return in A while a
+ * register-restoring epilogue may leave it in Oscar64's ACCU. The event
+ * is dead once the callback returns, so reuse its byte for the reply. */
+static __noinline void dispatch(void)
+{
+    dosevent=resident();
+}
 __asm startup {
     sta dosevent
     stx dosid
@@ -13,7 +20,8 @@ __asm startup {
     sta $23
     lda #<DOSSTACKHI
     sta $24
-    /* Oscar64 returns an unsigned char in A, the resident ABI result. */
-    jmp resident
+    jsr dispatch
+    lda dosevent
+    rts
 }
 #pragma startup(startup)

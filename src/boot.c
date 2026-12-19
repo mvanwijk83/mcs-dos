@@ -732,6 +732,8 @@ __noinline void bank_bootstart(void)
             channel_close(14 + c);
         cmddev[c] = 0;
     }
+    view_top = home_top = view_owner = 0;
+    view_bottom = home_bottom = 24;
     drive = startupdevice;
     quit = reboot = batching = batchstop = batchdepth = batchio = errorlevel = aborted = editprompt = pagelines = 0;
     envready = 1;

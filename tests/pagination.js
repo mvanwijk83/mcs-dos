@@ -6,7 +6,7 @@ fs.writeFileSync('build/test-pagination.c', `
 #include <string.h>
 #define CH_STOP 3
 static unsigned char envready, redirected, aborted, pagelines, ox, oy;
-static unsigned char reply, pressed;
+static unsigned char reply, pressed, view_top, view_bottom=24;
 static unsigned int envused, prompts, reads, clears, polls;
 static char environment[64];
 static void outs(const char *s) { ++prompts; }
@@ -63,6 +63,11 @@ int main(void)
     if (!page() || prompts) return 13;
     strcpy(environment, "PAGE=ON"); envused = strlen(environment) + 1;
     if (!page() || prompts != 1) return 14;
+    reset("ON"); view_top=2; view_bottom=8;
+    for (row=0; row<8; ++row) if (!page()) return 15;
+    if (prompts!=2) return 16;
+    view_bottom=view_top;
+    if (!page() || prompts!=3) return 17;
     return 0;
 }
 `);

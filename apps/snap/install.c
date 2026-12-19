@@ -20,7 +20,7 @@ int main(void)
     k.entry=0;
     k.fixups=fixups;
     k.count=sizeof(fixups)/3;
-    k.events=DOSKEY|DOSPROMPT|DOSFILEIO;
+    k.events=DOSKEY|DOSPROMPT|DOSFILEIO|DOSINVOKE;
     dosconwrite("SNAP.COM: Installed\n");
     return doskeep(&k);
 }

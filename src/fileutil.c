@@ -568,6 +568,7 @@ static void native_run(char *command, unsigned char implicit, int n)
     color = PEEK(646);
     native_enter((unsigned int)block);
     POKE(646, color);
+    viewport(VIEW_RESTORE);
     native_files(FILE_END);
     if (block->kind == MEMORY_NATIVE) memory_release(block);
 }
@@ -610,6 +611,11 @@ __noinline void bank_runcmd(unsigned char implicit, char *command)
     if (!implicit && argc < 2) {
         error(SYSOUT_SYNTAX_RUN);
         return;
+    }
+    /* RUN and redirection require the ordinary foreground loader. */
+    if (implicit && !native_redirect && (resident_events & TSR_LISTENER)) {
+        resident_service(TSR_INVOKE);
+        if (workspace[159]) return;
     }
     token = args[implicit ? 0 : 1];
     if (!path(token, &p1))

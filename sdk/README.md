@@ -124,8 +124,16 @@ the carry flag before using the result.
 
 See [resident programs](../NATIVE.md#resident-programs) for the phase 10
 ABI, memory limits, events and UNLOAD syntax. Run `node sdk/examples.js`
-to build the three installer/payload pairs in [tsr-examples.js](tsr-examples.js).
+to build the installer/payload pairs in [tsr-examples.js](tsr-examples.js).
 
+* [VIEW](view-install.c) installs [a pair of rails](view.c). Use
+  `DosViewport v; dosgetviewport(&v);` to read the current top and height.
+  `dossetviewport(0,24)` leaves the bottom row outside normal console output
+  until program exit. `doscls()` clears only the active rows. For a
+  persistent reservation fill `DosKeepViewport.keep` as for KEEP, then
+  `view.top` and `view.height`. Call `doskeepviewport(&request)` and
+  handle DOSBUSY if another resident owns the viewport. The full 18-byte
+  structure is required even without a timer.
 * [ATSR](atsr.s) is the ca65 payload and [atsr-install.s](atsr-install.s)
   is its ordinary COM installer. Put persistent data in the emitted image.
 * [CTSR](ctsr.c) includes [resident.h](oscar64/resident.h). Implement
@@ -146,6 +154,15 @@ Test every new runtime or compiler version on the target. All events are synchro
 calls. The deferred file I/O exception is described below. See [events.c](events.c) and [events-install.c](events-install.c)
 for PROMPT, TIMER, IDLE and KEY. For DOSTIMER, initialize DosKeep.interval
 to 1–255 ticks. Without it, the old 15-byte request remains valid.
+Subscribe to DOSINVOKE to receive an unqualified command before disk
+lookup. During this callback dosinvargc includes the command name and
+dosinvargv points to the borrowed, read-only shell tokens. Do not retain
+them. No gateway calls are allowed. Match PETSCII case explicitly.
+Return DOSHANDLED, a status from 1 to 252, DOSBADARGS for a syntax error,
+DOSTERMINATE to remove yourself after returning, or DOSPASSTHROUGH to
+continue lookup. Explicit RUN, paths and redirected output use normal
+execution. See [CLOCK](../apps/clock/resident.c) and [SNAP](../apps/snap/resident.c).
+
 DOSKEY receives its input in doscommand. Return that byte unchanged to
 pass it through, a replacement to remap it, or zero to consume it.
 For prompt shortcuts, doskeyflags contains the KERNAL modifier bits
@@ -196,6 +213,12 @@ storage for address-taken multi-byte variables when Oscar64 aligns a
 local differently at odd origins. The SDK checks relocation against
 independent links and rejects an inconsistent layout.
 
+See [CLOCK](../apps/clock/resident.c) for a TIMER callback that requests
+FILEIO to refresh the RTC. The C startup stub now consumes the callback
+result in C and explicitly reloads it into A. This handles both leaf
+callbacks and callbacks whose epilogue restores registers. The event byte
+doubles as the reply after resident() returns.
+
 The C resident builder defines DOSPAYLOADEND as the first byte after
 the linked image and private stack. An installer may append data here
 by extending the image supplied to KEEP and including those bytes in
@@ -203,7 +226,7 @@ DosKeep.length.
 
 ## Example disk
 
-To build all 32 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all 34 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

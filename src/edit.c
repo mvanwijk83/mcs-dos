@@ -605,6 +605,8 @@ __noinline void bank_editcmd(void)
     }
     if (!editload())
         return;
+    view_top = 0;
+    view_bottom = 24;
     savefg = fg;
     savebg = bg;
     savebd = bd;
@@ -673,6 +675,7 @@ __noinline void bank_editcmd(void)
     if (editprompt)
         clear();
     editprompt = 0;
+    viewport(VIEW_RESTORE);
 }
 
 #pragma code(edit_code)

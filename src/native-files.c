@@ -15,27 +15,15 @@ static Byte valid(Word p, Word n)
 
 static const char *description(Byte code)
 {
-    const char *s;
-    switch (code) {
-    case OK: return "";
-    case ENDSEARCH: s = "No more files"; break;
-    case RANGE: s = "Seek past end of file"; break;
-    case INVALID: s = "Invalid file request"; break;
-    case BADHANDLE: s = "Invalid file handle"; break;
-    case MISSING: s = SYSOUT_FILE_NOT_FOUND; break;
-    case BADPATH: s = SYSOUT_PATH_NOT_FOUND; break;
-    case EXISTS: s = SYSOUT_FILE_OR_DIRECTORY_EXISTS; break;
-    case BADTYPE: s = SYSOUT_UNSUPPORTED_FILE_TYPE; break;
-    case DENIED: s = "Access denied"; break;
-    case BUSY: s = "File or device busy"; break;
-    case UNSUPPORTED: s = "Operation not supported"; break;
-    case NODEVICE: s = SYSOUT_DRIVE_NOT_READY; break;
-    case FULL: s = "Disk full"; break;
-    case READERR: s = SYSOUT_READ_FAULT_ERR; break;
-    case WRITEERR: s = SYSOUT_WRITE_FAULT_ERR; break;
-    default: s = "Cannot publish file";
-    }
-    return s;
+    /* Dense API codes OK through RANGE, in native-state.h order. */
+    static const char *const messages[] = {
+        "", "Invalid file request", "Invalid file handle", SYSOUT_FILE_NOT_FOUND,
+        SYSOUT_PATH_NOT_FOUND, SYSOUT_FILE_OR_DIRECTORY_EXISTS, SYSOUT_UNSUPPORTED_FILE_TYPE,
+        "Access denied", "File or device busy", "Operation not supported",
+        SYSOUT_DRIVE_NOT_READY, "Disk full", SYSOUT_READ_FAULT_ERR, SYSOUT_WRITE_FAULT_ERR,
+        "Cannot publish file", "No more files", "Seek past end of file"
+    };
+    return messages[code <= RANGE ? code : PUBLISH];
 }
 
 /* Keep the first device failure across CLOSE, rollback and scratch. */

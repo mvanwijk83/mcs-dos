@@ -93,6 +93,11 @@ unsigned char doswritebuf(const char *text, unsigned int count);
 unsigned char dosnewline(void);
 unsigned char dosconwrite(const char *text);
 unsigned char dosisredirected(void);
+typedef struct DosViewport {
+    unsigned char top, height;
+} DosViewport;
+void dosgetviewport(DosViewport *view);
+unsigned char dossetviewport(unsigned char top, unsigned char height);
 unsigned char doscls(void); /* clear console and home the shell cursor */
 void dosexit(unsigned char status);
 
@@ -192,6 +197,11 @@ typedef struct DosKeep {
     unsigned char events;
     unsigned char interval; /* 1..255 KERNAL ticks, read only for DOSTIMER */
 } DosKeep;
+typedef struct DosKeepViewport {
+    DosKeep keep;
+    DosViewport view;
+} DosKeepViewport;
+unsigned char doskeepviewport(const DosKeepViewport *request);
 #define DOSINIT 1
 #define DOSPROMPT 2
 #define DOSTIMER 4
@@ -200,6 +210,11 @@ typedef struct DosKeep {
 #define DOSMESSAGE 32
 #define DOSFILEIO 64
 #define DOSREQUESTIO 64
+#define DOSINVOKE 128
+#define DOSHANDLED 0
+#define DOSBADARGS 253
+#define DOSTERMINATE 254
+#define DOSPASSTHROUGH 255
 unsigned char doskeep(const DosKeep *request);
 unsigned char dosfindtsr(unsigned long signature, unsigned char previous);
 unsigned char dosremovetsr(unsigned char id);

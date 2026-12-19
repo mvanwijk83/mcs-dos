@@ -69,7 +69,7 @@ function build(source,identifier,{out='build/native-examples',stack=64}={}) {
             .replace('#pragma startup(startup)','').replace(/\bstartup\b/g,'runtime_startup'));
         const compile=(base,end,frames,sp)=>{
             run(cc,['-n','-Os','-psci','-tf=bin','-rt='+crt,'-i=sdk/oscar64',
-                '-dDOSBASE='+base,'-dDOSCODE='+(base+20),'-dDOSRESEND='+end,'-dDOSFRAMES='+frames,
+                '-dDOSBASE='+base,'-dDOSCODE='+(base+24),'-dDOSRESEND='+end,'-dDOSFRAMES='+frames,
                 '-dDOSPAYLOADEND='+(sp+2),'-dDOSSTACKLO='+(sp&255),'-dDOSSTACKHI='+(sp>>8),'-o='+prefix+'.bin',
                 'sdk/oscar64/resident.c',source]);
             return fs.readFileSync(prefix+'.map','utf8');

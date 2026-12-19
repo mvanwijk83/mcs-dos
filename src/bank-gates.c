@@ -25,6 +25,13 @@ __noinline void resident_service(unsigned char operation)
     BANK_POP();
 }
 
+__noinline void viewport(unsigned char op)
+{
+    BANK_PUSH(BANK_MEMORY);
+    bank_viewport(op);
+    BANK_POP();
+}
+
 __noinline void bank_caret_init(void);
 __noinline void caret_init(void)
 {

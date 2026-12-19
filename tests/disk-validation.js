@@ -29,7 +29,7 @@ static unsigned char location_list(unsigned char d,const char *p){
  count=0;if(!selected){child(0,"A");child(1,"RAW");count=2;}
  else if(selected==1){child(0,"B");count=1;}return 1;
 }
-static unsigned char fileentry(const Path *p){io[3]=!strcmp(p->name,"RAW")?9:1;io[4]=0;entryoffset=0;return 1;}
+static unsigned char disk_entry(const Path *p,unsigned char mode){if(mode)return 0;io[3]=!strcmp(p->name,"RAW")?9:1;io[4]=0;entryoffset=0;return 1;}
 static unsigned char rawopen(unsigned char d){return 1;}
 static unsigned char blockio(unsigned char d,unsigned char t,unsigned char s,unsigned char w){
  rawtrack=t;memset(io,0,256);io[2]=t==9?0:0x44;io[0]=t;io[1]=3;return 1;

@@ -4,11 +4,13 @@ const fs = require('fs'), {functions} = require('./source');
 fs.writeFileSync('build/test-editor-space.c', `
 #include <string.h>
 #include <stdlib.h>
+#include "../src/cart-protocol.h"
 #define FS_HOST 5
 typedef struct Path { char name[17], dir[128]; unsigned char dev; } Path;
 struct DirectoryEntry { char name[17]; unsigned int size; };
 static unsigned char optionalheader, kind, ready = 1, opened, closed, pos, broken;
 static unsigned char mailbox[32], status;
+#undef CART_MAILBOX
 #define CART_MAILBOX mailbox
 static unsigned int oldblocks, oldbytes, freeblocks, capacity = 64000, used;
 static unsigned char location_file(unsigned char d, const char *s) { return ready; }
@@ -24,14 +26,12 @@ static unsigned char directory_read(char f, struct DirectoryEntry *e) {
     e->size = freeblocks; return broken == 3 ? 1 : 2;
 }
 static void channel_close(unsigned char f) { ++closed; }
-static const char *cart_stats(unsigned char line) {
-    static char text[8]; unsigned int n = line ? used : capacity, i = 0, j;
-    do { text[i++] = '0' + n % 10; n /= 10; } while (n);
-    text[i] = 0;
-    for (j = 0; j < i / 2; ++j) { char c = text[j]; text[j] = text[i-j-1]; text[i-j-1] = c; }
-    return text;
+static const CartStats *cart_stats(void) {
+    static CartStats info;
+    info.capacity = capacity;
+    info.used = used;
+    return status ? (const CartStats *)0 : &info;
 }
-static unsigned char cart_status(void) { return status; }
 ${functions('editspace')}
 int main(void) {
     Path p = {"TEST", "", 8};

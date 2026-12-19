@@ -47,4 +47,11 @@ enum CartOperation {
     CART_SEEK = 22 /* CART_TEXT word in/out, clamped to reader length. */
 };
 
+/* CART_STATS returns all metrics together at CART_TEXT. Snapshot the
+ * fields before any further cartridge call, including redirected output. */
+typedef struct CartStats {
+    unsigned int capacity, used;
+    unsigned char files;
+} CartStats;
+
 #endif

@@ -68,7 +68,9 @@ void displaypath(unsigned char dev, const char *dir, char *dst);
 unsigned char sameplace(const struct Path *a, const struct Path *b);
 unsigned char location_kind(void);
 unsigned char location_header(void);
-unsigned char fileentry(const struct Path *p);
+/* Mode 0 reads, 1 locks, 2 unlocks. Return 1 on success, 0 on a
+ * directory read failure, 2 on failure to open or write the sector. */
+unsigned char disk_entry(const struct Path *p, unsigned char mode);
 extern unsigned char entrytrack, entrysector, entryoffset;
 void navcmd(unsigned char operation);
 void dirwalk(unsigned char flags, unsigned char filter);

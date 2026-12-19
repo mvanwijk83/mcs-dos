@@ -90,6 +90,12 @@ __noinline void bank_displaypath(unsigned char dev, const char *dir, char *dst)
 
 #include "path-parse.h"
 
+/* RESOLVEPATH and TRUENAME must not probe or select a device. */
+__noinline unsigned char bank_query_path(void)
+{
+    return parse_path(io, &p2, 0);
+}
+
 __noinline unsigned char bank_path(const char *s, Path *p)
 {
     if (!parse_path(s, p, 1)) return 0;

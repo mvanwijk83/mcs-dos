@@ -10,12 +10,40 @@
  * call otherwise makes Oscar64 spill registers to its software stack in many
  * gates. Each balanced pair uses one CPU-stack byte, including nested gates.
  * $07F5 is BANK_CURRENT. Typed calls still expose the full call graph, and
- * bank_leave performs the mapping change with interrupts masked as before. */
-#define BANK_PUSH(bank) do { \
-    __asm { lda 0x07f5; pha } \
-    bank_leave(bank); \
-} while (0)
-#define BANK_POP() bank_leave(__asm { pla; sta accu })
+ * bank_map changes the mapping with interrupts masked and leaves the
+ * compiler's return registers in zero page intact across the pop. */
+#define BANK_PUSH(bank) __asm { lda 0x07f5; pha; lda #0+bank; jsr bank_map }
+#define BANK_POP() __asm { pla; jsr bank_map }
+
+__noinline unsigned char files_dispatch(unsigned char op);
+__noinline unsigned char native_files(unsigned char op)
+{
+    BANK_PUSH(BANK_FILES);
+    unsigned char result = files_dispatch(op);
+    BANK_POP();
+    return result;
+}
+
+/* The input is already normalized in io. The query never probes a device. */
+__noinline unsigned char bank_query_path(void);
+__noinline unsigned char query_path(void)
+{
+    BANK_PUSH(BANK_NAV);
+    unsigned char result = bank_query_path();
+    BANK_POP();
+    return result;
+}
+
+__noinline unsigned char softiec_reply(unsigned char *data, unsigned int capacity,
+                                      unsigned int *length, unsigned char *more);
+__noinline unsigned char uci_reply(unsigned char *data, unsigned int capacity,
+                                  unsigned int *length, unsigned char *more)
+{
+    BANK_PUSH(BANK_HOST);
+    unsigned char result = softiec_reply(data, capacity, length, more);
+    BANK_POP();
+    return result;
+}
 
 __noinline void bank_resident_service(unsigned char operation);
 __noinline void resident_service(unsigned char operation)
@@ -414,9 +442,13 @@ __noinline void host_dir(unsigned char flags, unsigned char filter, unsigned cha
         recursive &= 1;
     if ((recursive & HOST_DIR_NATIVE) && !(recursive & 1) && !(flags & 32))
         if (fat_dir(flags, filter, HOST_DIR_NATIVE) != 2) return;
-    BANK_PUSH(recursive & HOST_DIR_NATIVE ? BANK_NATIVEDIR : BANK_HOSTDIR);
-    if (recursive & HOST_DIR_NATIVE) bank_native_dir(flags, filter, recursive & 1);
-    else bank_host_dir(flags, filter, recursive);
+    if (recursive & HOST_DIR_NATIVE) {
+        BANK_PUSH(BANK_NATIVEDIR);
+        bank_native_dir(flags, filter, recursive & 1);
+    } else {
+        BANK_PUSH(BANK_HOSTDIR);
+        bank_host_dir(flags, filter, recursive);
+    }
     BANK_POP();
 }
 
@@ -980,20 +1012,12 @@ __noinline int approvewrite(const Path *p)
     return result;
 }
 
-__noinline int bank_stagewrite(Path *p, char *original);
-__noinline int stagewrite(Path *p, char *original)
+/* Keep the search loop and both publication operations behind one gate. */
+__noinline unsigned char bank_write_action(Path *p, char *name, const char *avoid, unsigned char action);
+__noinline unsigned char write_action(Path *p, char *name, const char *avoid, unsigned char action)
 {
     BANK_PUSH(BANK_OVERWRITE);
-    int result = bank_stagewrite(p, original);
-    BANK_POP();
-    return result;
-}
-
-__noinline int bank_finishwrite(Path *p, const char *original, unsigned char ok);
-__noinline int finishwrite(Path *p, const char *original, unsigned char ok)
-{
-    BANK_PUSH(BANK_OVERWRITE);
-    int result = bank_finishwrite(p, original, ok);
+    unsigned char result = bank_write_action(p, name, avoid, action);
     BANK_POP();
     return result;
 }
@@ -1396,11 +1420,11 @@ __noinline int copyfile(unsigned char moving)
     return result;
 }
 
-__noinline unsigned char bank_fileentry(const Path *p);
-__noinline unsigned char fileentry(const Path *p)
+__noinline unsigned char bank_disk_entry(const Path *p, unsigned char mode);
+__noinline unsigned char disk_entry(const Path *p, unsigned char mode)
 {
     BANK_PUSH(BANK_TRANSFER);
-    unsigned char result = bank_fileentry(p);
+    unsigned char result = bank_disk_entry(p, mode);
     BANK_POP();
     return result;
 }

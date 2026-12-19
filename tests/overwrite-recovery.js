@@ -28,7 +28,9 @@ static unsigned char command(unsigned char dev,const char *text){
     for(i=0;i<80;++i)if(!strcmp(entries[i].name,from)){strcpy(entries[i].name,to);return 1;}
     return 0;
 }
-${functions('spare_name','rename_file','stagewrite','finishwrite')}
+${fs.readFileSync('src/core.h','utf8').match(/^enum \{ WRITE_DISCARD.*$/m)[0]}
+${functions('spare_name','rename_file','stagewrite','finishwrite','write_action')}
+${fs.readFileSync('src/core.h','utf8').match(/^#define (?:stagewrite|finishwrite|write_spare)\(.*$/gm).join('\n')}
 static void reset(Path *p){memset(entries,0,sizeof(entries));strcpy(entries[0].name,"TARGET");entries[0].value=11;
     strcpy(p->name,"TARGET");p->dev=8;p->dir[0]=0;approved=2;ready=1;locked=occupied=renames=failrename=failrollback=diagnostics=failcleanup=0;probes=0;}
 static unsigned char value(const char *name){unsigned char i;for(i=0;i<80;++i)if(!strcmp(entries[i].name,name))return entries[i].value;return 0;}
@@ -93,8 +95,8 @@ int main(void){
     reset(&p);occupied=2;if(stagewrite(&p,original)||strcmp(p.name,"TARGET")||renames)return 23;
     // Exercise the full 16-bit two-character search, including its last value.
     reset(&p);occupied=3;cachevalid=1;
-    if(!spare_name(&p,"report",(const char *)0)||strcmp(p.name,"repozz")||!cachevalid)return 24;
-    if(spare_name(&p,"report","repozz")||diagnostics!=1)return 25;
+    if(!write_spare(&p,(char *)"report",(const char *)0)||strcmp(p.name,"repozz")||!cachevalid)return 24;
+    if(write_spare(&p,(char *)"report","repozz")||diagnostics!=1)return 25;
     return 0;
 }
 `);

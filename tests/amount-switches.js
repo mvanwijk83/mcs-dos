@@ -89,12 +89,16 @@ static void say(const char *s)
     strcat(out, "\\n");
 }
 
+static CartStats statsreply;
+static unsigned char statsfailed, statscalls;
+
 /* Capture an un-terminated string without adding a newline.
  *
  * s: Text to emit without a newline. */
 static void outs(const char *s)
 {
     strcat(out, s);
+    memset(&statsreply, 0, sizeof(statsreply)); /* Output may reuse the mailbox. */
 }
 
 static void outc(unsigned char c)
@@ -127,12 +131,14 @@ static void print(const char *s, ...)
     strcat(out, b);
 }
 
-/* Return predictable cartridge statistics so report values can be checked independently.
- *
- * line: Statistic selector: capacity, allocation or file count. */
-static const char *cart_stats(unsigned char line)
+static const CartStats *cart_stats(void)
 {
-    return line == 0 ? "64000" : line == 1 ? "12345" : "5";
+    ++statscalls;
+    if (statsfailed) return (const CartStats *)0;
+    statsreply.capacity = 64000;
+    statsreply.used = 12345;
+    statsreply.files = 5;
+    return &statsreply;
 }
 
 static int compactions, compactresult = 1;
@@ -306,6 +312,12 @@ int main(void)
         !strstr(out, " 51,655 bytes available on disk") || strstr(out, "blocks") ||
         strstr(out, "memory"))
         return 20;
+    if (statscalls != 1) return 80;
+    reset(0, 0);
+    statsfailed = 1;
+    volcmd(1);
+    if (errors != 1 || out[0]) return 81;
+    statsfailed = 0;
     reset(0, 0);
     noseparators = 1;
     volcmd(1);

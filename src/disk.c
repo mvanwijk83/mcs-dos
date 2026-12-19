@@ -396,11 +396,17 @@ __noinline void bank_volcmd(unsigned char stats)
             say(compacted ? SYSOUT_COMPACT_COMPLETE : SYSOUT_ALREADY_COMPACT);
             return;
         }
-        used = (unsigned int)strtoul(cart_stats(1), 0, 10);
-        i = (unsigned int)strtoul(cart_stats(0), 0, 10);
+        const CartStats *info = cart_stats();
+        if (!info) {
+            error(SYSOUT_READ_FAULT_ERR);
+            return;
+        }
+        /* Printing can reuse the driver mailbox on cartridge redirection. */
+        used = info->used;
+        i = info->capacity;
+        filecount = info->files;
         outs(SYSOUT_CRT_VOL);
         print(SYSOUT_DISK_TOTAL_SPACE, decimal(i));
-        filecount = (unsigned int)strtoul(cart_stats(2), 0, 10);
         print(SYSOUT_DISK_ALLOCATED, decimal(used), filecount);
         print(SYSOUT_DISK_AVAILABLE, decimal(i - used));
         if (!validate)

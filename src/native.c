@@ -34,7 +34,7 @@ static unsigned char streams_active(void)
     return redirected || FS->slot[0].id || FS->slot[1].id;
 }
 
-#include "path-parse.h"
+__noinline unsigned char query_path(void);
 
 /* Keep this call separate. Oscar64 otherwise merges GETPROGRAM with
  * the five-byte input queries and reads a nonexistent source pointer. */
@@ -62,7 +62,7 @@ static __noinline Byte resolve_path(Byte service, Word address)
     if (!*text || strlen(text) >= ABS_PATH_SIZE || strpbrk(text, "=,\r")) return BADPATH;
     optionalheader = 1;
     filename(text, io);
-    ok = parse_path(io, &p2, 0) && !reserved_device(p2.name);
+    ok = query_path() && !reserved_device(p2.name);
     if (ok && service == 0x27) ok = subst_resolve(&p2);
     optionalheader = quiet;
     if (!ok) return BADPATH;
@@ -433,14 +433,12 @@ static __noinline Byte free_space(Byte dev, Byte flags, Byte *result)
 {
     struct DirectoryEntry entry;
     Byte r;
-    Word capacity, used;
     if (flags & VOLUME_BYTES) {
-        capacity = (Word)strtoul(cart_stats(0),0,10);
-        if (cart_status()) return READERR;
-        used = (Word)strtoul(cart_stats(1),0,10);
-        if (cart_status() || used > capacity) return READERR;
+        const CartStats *info = cart_stats();
+        if (!info) return READERR;
         result[0] = SPACE_BYTES;
-        *(unsigned long *)(result+3) = capacity - used;
+        /* storage_info zeroes the high word. Cartridge capacity fits in 16 bits. */
+        *(Word *)(result+3) = info->capacity - info->used;
     } else if (flags & VOLUME_BLOCKS) {
         /* Always read the current footer. An exchangeable disk may have
          * changed since the executable or the last directory was read. */
@@ -736,7 +734,7 @@ __noinline void native_enter(unsigned int limit)
         cpx #0x90
         bne save_app
         lda #BANK_SERVICES
-        jsr bank_leave
+        jsr bank_map
         jsr native_dispatch
         lda workspace+153
         beq ordinary
@@ -746,7 +744,7 @@ __noinline void native_enter(unsigned int limit)
         jmp finish
     ordinary:
         lda #BANK_NONE
-        jsr bank_leave
+        jsr bank_map
         ldx #2
     restore_app:
         lda workspace+160,x

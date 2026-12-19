@@ -14,17 +14,8 @@ static Byte in_range(Word p, Word n)
 
 static Byte exact_path(Word addr)
 {
-    Byte n;
-    if (!in_range(addr,1)) return INVALID;
-    for (n=0; n<ABS_PATH_SIZE; ++n) {
-        if (addr+n >= NATIVE_LIMIT) return INVALID;
-        if (!*(char *)(addr+n)) break;
-    }
-    if (!n || n==ABS_PATH_SIZE || strpbrk((char *)addr,"*?=,\r")) return INVALID;
-    if (!path((char *)addr,&p2)) return BADPATH;
-    FS->diagnostic[1] = p2.dev;
-    if (!p2.name[0] || reserved_device(p2.name)) return INVALID;
-    return OK;
+    NATIVE_XY = addr;
+    return native_files(EXACT_PATH);
 }
 
 /* Return the exact match, including a host's native spelling. */
@@ -148,13 +139,8 @@ static Byte set_attr(Byte flag)
         return native_files(MUTATION_STATUS);
     }
     if (location_kind()==FS_HOST || !location_models[location_index(p2.dev)]) return UNSUPPORTED;
-    if (!fileentry(&p2)) return READERR;
-    if (flag) io[entryoffset+2] |= 64;
-    else io[entryoffset+2] &= 191;
-    if (!rawopen(p2.dev)) return WRITEERR;
-    ok = blockio(p2.dev,entrytrack,entrysector,1);
-    channel_close(2);
-    return ok ? OK : WRITEERR;
+    ok = disk_entry(&p2,flag ? 1 : 2);
+    return ok == 1 ? OK : ok ? WRITEERR : READERR;
 }
 
 /* Open both through FOPEN, including its type, sharing and publication

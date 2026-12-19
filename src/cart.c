@@ -55,14 +55,10 @@ int cart_help(unsigned char topic, unsigned int offset, void *buffer, unsigned c
     return CART_MAILBOX[3];
 }
 
-/* Return a terminated statistic in the mailbox; the next cartridge call overwrites it.
- *
- * line: 0=capacity, 1=live bytes, 2=file count. */
-const char *cart_stats(unsigned char line)
+const CartStats *cart_stats(void)
 {
-    CART_MAILBOX[2] = line;
     call(CART_STATS, 0);
-    return CART_TEXT;
+    return CART_MAILBOX[4] ? (const CartStats *)0 : (const CartStats *)CART_TEXT;
 }
 
 /* -1: failure; 0: already compact; 1: compacted.

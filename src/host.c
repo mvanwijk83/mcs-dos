@@ -4,6 +4,7 @@
 #pragma code(host_code)
 #pragma data(host_data)
 static unsigned char softiec_files, softiec_drive_id;
+#define SOFTIEC_REPLY_OWNER
 #include "softiec-io.h"
 
 /* IDENTIFY is the original Software IEC Target command, not a 3.15 extension. */

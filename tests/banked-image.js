@@ -123,6 +123,23 @@ assert.equal(layout.freeRam, 8192);
 assert.equal(layout.hiddenState.end-layout.hiddenState.start, layout.hiddenStateBytes);
 assert(layout.hiddenState.end <= 0xc000);
 const ramMap = fs.readFileSync(base + 'shell.map', 'utf8');
+// Assembly callers depend on A as input and on an untouched Oscar64
+// accumulator, X and Y. Reject compiler prologues and register spills.
+{
+    const match = ramMap.match(/^([0-9a-f]{4}) - ([0-9a-f]{4}) : bank_map, NATIVE_CODE:bank_switch$/m);
+    assert(match);
+    const offset = 2 - prg.readUInt16LE();
+    const code = prg.subarray(offset+parseInt(match[1],16),offset+parseInt(match[2],16));
+    assert.deepEqual(code,Buffer.from([
+        0x08,0x78,0x8d,0xf5,0x07,0xc9,0xff,0xd0,0x04,0xa9,4,0xd0,5,
+        0x8d,0x00,0xde,0xa9,7,0x8d,0x02,0xde,0xa9,0x36,0x85,1,0x28,0x60
+    ]),'bank_map must preserve register and interrupt contracts');
+    for (const [name,bank] of [['parse_path','nav'],['softiec_reply','host'],['file_path','files']]) {
+        const entries = ramMap.split('\n').filter(l=>l.includes(' - ') && l.includes(' : '+name+', NATIVE_CODE:'));
+        assert.equal(entries.length,1,name+' must have a single linked implementation');
+        assert(entries[0].includes('NATIVE_CODE:'+bank+'_code'));
+    }
+}
 // The second path and MOUNT staging must occupy a single 149-byte slot.
 assert.match(ramMap,/^[0-7][0-9a-f]{3} \(0095\) : command_target, DATA:bss$/m);
 assert.doesNotMatch(ramMap,/ : (?:p2|navpath|next), DATA:bss$/m);
@@ -138,7 +155,17 @@ assert.match(ramMap,/^[ab][0-9a-f]{3} - [ab][0-9a-f]{3} : native_dispatch, NATIV
 {
     const entry = parseInt(ramMap.match(/^([a-f0-9]+) - .* : entry, BSS:search_next@stack$/m)[1],16);
     const gate = assembly.split('\nhost_next: ;')[1].split('JSR $')[1];
-    const args = parseInt(gate.match(/LDA \$([a-f0-9]+),x/)[1],16);
+    // Oscar64 can either copy the arguments at the gate or pass the
+    // same stack slots straight through to bank_host_next.
+    const copy = gate.match(/LDA \$([a-f0-9]+),x/);
+    const callee = assembly.split('\nbank_host_next: ;')[1].split('----')[0];
+    const slots = [...callee.matchAll(/LDA \$([a-f0-9]+) ; \(sstack /g)]
+        .slice(0,4).map(m=>parseInt(m[1],16));
+    if (!copy) {
+        assert.match(gate, /bank_map\.s/);
+        assert.deepEqual(slots,[0,1,2,3].map(i=>slots[0]+i),'host_next argument slots');
+    }
+    const args = copy ? parseInt(copy[1],16) : slots[0];
     const helper = assembly.split('\nsearch_next: ;')[1].split('(host_next.s')[0];
     const stores = new Map();
     for (const m of helper.matchAll(/LDA #\$([a-f0-9]{2})\r?\n[^\n]*STA \$([a-f0-9]{4})/g))

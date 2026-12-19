@@ -1197,6 +1197,71 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    and releases the allocation unless converted to a resident. IEC stdout flushes in closed 128-byte
    chunks under a staging name. The ordinary bank gate restores its caller.
 
+### Shared shell and API services
+
+The shell and the native dispatcher call shared routines directly through
+internal bank gates. The public $09FC gateway assumes a live application,
+its zero page and its memory bounds. A command may already be using the
+same scratch area for its own data. Keep argument validation, prompting
+and reporting in the caller and place common work with the data it uses.
+
+- GETENV uses shell expansion, SETENV uses SET's silent path, and both
+  shell and native clock reads use `clock_snapshot`. Directory creation
+  on a 1581 and directory renaming on SoftIEC also share implementations.
+- [Overwrite handling](src/overwrite.c) owns the spare-name search for
+  ordinary writes, COPY CON and native writers. One bank switch covers
+  the search, however many names collide. Shell writes share the same
+  gate for staging, committing and discarding a replacement. COPY CON
+  delays approval until input ends. Native writers retain their own
+  reservations, redirection checks and error handling.
+- [Disk entry access](src/transfer.c) handles the raw lock bit for
+  ATTRIB and FSETATTR. It distinguishes lookup and write failures and
+  invalidates the directory cache after a write attempt. Validation
+  uses the read-only mode. Cartridge attributes use the cartridge driver.
+- CHKDSK, EDIT and GETDISKFREE use one private [CART_STATS](src/cart-protocol.h)
+  reply per query. At CART_TEXT the driver returns capacity and live bytes
+  as two little-endian words followed by the file count as one byte.
+  Consume the reply before any further cartridge call, including redirected
+  output. CHKDSK reports a read fault if the statistics are unavailable.
+  The public API and the cartridge's on-disk format are unchanged.
+- The navigation bank owns the [path parser](src/path-parse.h).
+  RESOLVEPATH and TRUENAME pass normalized text in `io` and receive
+  the logical path in `p2`. This entry skips device discovery, drive
+  selection and media-specific canonicalization. Only TRUENAME then
+  applies SUBST. Ordinary file access keeps the full shell path checks.
+- The [file bank](src/native-files.c) validates exact filenames for
+  open, stat, copy and mutation calls. The internal EXACT_PATH request
+  takes the application pointer in X/Y and fills `p2`. It checks each
+  byte against the application limit before reading it. Wildcard search
+  and directory paths have different rules.
+- The host bank reads [SoftIEC replies](src/softiec-io.h). The sending
+  bank retains command strings and protocol state. Only RAM pointers
+  cross the gate. The host drains the data and status FIFOs and sends
+  the acknowledgement or abort in one visit per reply.
+
+COPY and FCOPY still coordinate transfers separately. COPY handles
+wildcards, REL files, cancellation and drive-specific copy commands.
+FCOPY uses native handles and must respect existing streams and return
+DOS errors. Likewise, DIR can sort a listing while READDIR must resume
+a filesystem-order page.
+
+### Bank switching
+
+[Typed gates](src/bank-gates.c) push the current bank from $07F5 on the
+6502 stack and call `bank_map` with the target bank in A. After the
+service returns, PLA and another call restore the previous mapping.
+The switch preserves X, Y, the interrupt state and Oscar64's zero-page
+return registers. This lets the compiler leave a live result in place.
+Each nested gate needs one saved bank byte. The public $09FC gateway
+still handles application register and zero-page exchange separately.
+
+The [banking test](tests/banking.js) exercises nested returns with both
+interrupt settings. The [linked image test](tests/banked-image.js)
+checks the register-preserving machine code and verifies one copy of
+the path parser, exact filename check and reply reader.
+
+### Command scratch
+
 Command scratch occupies $C300–$C6BF (960 bytes). Outside a native
 program, prompt completion, shell SET and SUBST validation each borrow
 the start of the buffer. SET copies the value into the environment before
@@ -1254,7 +1319,55 @@ In build 26352.4 the buffer change saved 294 bytes of BSS compared
 with 26352.3. Linked code grew by 7 bytes for a net gain of 287 bytes.
 Phase 11B subsequently used 88 bytes of that headroom. Build 26353.0 uses 22 more
 bytes for invocation support. BSS ends at $7F3D (exclusive) and the aligned
-heap starts at $7F40, leaving 192 aligned bytes.
+heap starts at $7F40, leaving 192 aligned bytes in builds 26353.0 and 26353.1.
+
+After sharing the write gate, disk entry update and cartridge statistics,
+BSS ends at $7F0C and the heap starts at $7F10. This leaves 244 bytes
+below $8000, of which 240 are usable after alignment. The 8 KB native
+application area is unchanged.
+
+| Linked measurement | 26353.1 | 26353.3 |
+|---|---:|---:|
+| Resident payload, bytes | 21,413 | 21,364 |
+| Aligned space below $8000, bytes | 192 | 240 |
+| Shell including command banks, bytes | 198,346 | 197,737 |
+| Cartridge filesystem driver, bytes | 10,231 | 10,186 |
+| Free in filemgmt bank | 159 | 455 |
+| Free in native files bank | 75 | 351 |
+| Free in transfer bank | 1,517 | 1,302 |
+| Free in disk bank | 38 | 58 |
+
+The shell total includes the resident payload. The separate driver saves
+another 45 bytes for a combined reduction of 654 bytes. Space in one
+bank cannot be used directly by another. In build 26353.3 the native directory bank
+had just 10 bytes free.
+
+### Shared service audit, build 26353.4
+
+| Linked measurement, bytes | 26353.3 | 26353.4 |
+|---|---:|---:|
+| Resident payload | 21,364 | 18,676 |
+| Aligned space below $8000 | 240 | 2,928 |
+| Dynamic C stack capacity | 406 | 436 |
+| Shell including command banks | 197,737 | 192,727 |
+| Free in navigation | 419 | 235 |
+| Free in native services | 1,625 | 2,427 |
+| Free in native files | 351 | 331 |
+| Free in native mutations | 5,378 | 5,548 |
+| Free in native directory display | 10 | 272 |
+
+BSS ends at $748C and the heap starts at $7490. The shell saves 5,010
+linked bytes overall, including 2,688 bytes of resident payload. The
+fixed $09C0 switch area uses 48 of its 60 reserved bytes, up from 44.
+The native program base, available 8 KiB and API 1.0 remain unchanged.
+
+Of 166 named resident gates compared across the two maps, 164 shrank.
+Their combined size fell from 6,395 to 3,875 bytes. For example, the
+native file gate shrank from 52 bytes to 23, and the disk entry gate
+from 74 to 23. Oscar64 can now reuse argument slots across a gate and
+avoid saving compiler temporaries around the return switch. The extra
+bank visits for exact mutation paths, logical path queries and UCI
+replies are per request or reply, never per character or FIFO byte.
 
 [CommandTarget](src/core.h) overlays the second path with a pending
 mount record. CD, MD and RD use the same second path as two-path commands.
@@ -1334,6 +1447,8 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Shared services and bank switching | Build 26353.4 passed 83 unit suites, linked checks including UCI FIFO handling, and VICE tests for foreground and staged loads, logical and backing paths, directory pages, mutations, native file readback, 1541 replacements, resident I/O, CLOCK and SNAP. Hardware verification pending. |
+| Shared storage routines | Build 26353.3 passed 83 unit suites and linked checks. VICE verified [CHKDSK and GETDISKFREE](tests/native-storage.js) before and after a 1,741-byte copy, [ATTRIB and FSETATTR through SUBST](tests/native-mutations.js), [1541 replacement](tests/replacement-session.js) and [wildcards and COPY CON](tests/copy-wildcards.js). Physical hardware verification pending. |
 | Phases 12B through 12E | Build 26353.1 passed 83 unit suites, linked checks and [staged loader tests](tests/native-preload.js) including a live batch, exact fit, invalid selector results, truncated and excess data, malformed bounds, output isolation and cleanup. VICE also passed ordinary native execution, HELP, and direct and redirected CLOCK help while SNAP and CLOCK were both resident. Hardware verification pending. |
 | Phase 12A | Build 26353.0 passed 83 unit suites, linked image checks and [CLOCK](tests/native-clock.js) and [SNAP](tests/native-snap.js) in VICE. CLOCK reconfigured and quit with SNAP loaded and insufficient space to reload CLOCK.COM. SNAP QUIT also worked from another drive. Hardware verification pending. |
 | Phase 11B | Build 26352.6 passed 82 unit suites, linked image checks and [VICE viewport tests](tests/native-viewport.js) for ownership, CLS, color scrolling, bottom-row input, EDIT and removal. VIEW occupies 184 bytes including metadata. [Page guard](tests/pageguard.c) verified all 17 error strings after replacing the switch with a table to fit bank 34. Viewport confirmed on hardware. |
@@ -1448,7 +1563,9 @@ relying on it.
 
 ## Roadmap and open decisions
 
-Keyboard input and line editing remain application responsibilities.
+The API is feature-frozen pending a concrete application need. Overlays
+belong to application or SDK tooling. CHAIN is deferred. Keyboard input
+and line editing remain application responsibilities.
 
 Defer conversion of built-in commands. The table
 below also includes longer-term ideas beyond this milestone.
@@ -1458,7 +1575,7 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 | Range | Proposed additions |
 |---|---|
 | $35–$3F | Further memory and resident program management |
-| $56–$5F | Additional file operations, CHAIN and possibly EXEC |
+| $56–$5F | Additional file operations (unassigned) |
 | $60–$6F | Device and hardware information |
 | $70–$7F | Cooperative events |
 
@@ -2751,9 +2868,10 @@ from 4,427 to 4,705 bytes. Installed size is unchanged.
 
 Build 26353.1 moved internal HELP into free space in bank 29 to make
 room in the loader bank. The selector reuses the native call frame and
-marks the inactive file table until FILE_BEGIN clears it. Shell BSS
-still ends at $7F3D. No new permanent buffer or handle is required.
-Overlay placement and CHAIN ownership transfer remain future work.
+marks the inactive file table until FILE_BEGIN clears it. In that build
+shell BSS ended at $7F3D. No new permanent buffer or handle is required.
+Preloading can also check runtime prerequisites before loading the body.
+Overlay placement belongs to application tooling. CHAIN is deferred.
 
 The [launch measurement](tests/preload-benchmark.js) used PAL VICE,
 a true 1541 with IEC traps disabled and cartridge copies of the same
@@ -2829,5 +2947,5 @@ returns a single key. FIND is a simpler candidate for a standalone
 utility, but its resident gate is only 20 bytes and the command body
 is already in bank 6. Measure dispatch and shared dependencies separately
 from ROM savings before moving a command. A utility such as TREE
-or XCOPY could exercise the file API. Relocatable EXE files, overlays
+or XCOPY could exercise the file API. Relocatable EXE files
 and expansion memory are possible later extensions.

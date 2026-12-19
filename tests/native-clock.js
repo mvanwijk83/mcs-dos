@@ -17,8 +17,7 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     const read=async p=>(await memory(p))[0];
     const saved=await memory(gate,end-1);
     async function rtc(data) {
-        const stub=data.flatMap((b,i)=>[0xa9,b,0x8d,(dt+i)&255,(dt+i)>>8]);
-        stub.push(0xa9,1,0x85,0x1b,0x60);
+        const stub=require('./rtc-stub')(gate,dt,data);
         assert(stub.length<=end-gate);
         await poke(gate,stub);
     }

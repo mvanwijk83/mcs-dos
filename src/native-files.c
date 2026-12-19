@@ -4,13 +4,29 @@
 #include "native.h"
 #pragma code(files_code)
 #pragma data(files_data)
-#include "overwrite-name.h"
 
 #include "native-state.h"
 
 static Byte valid(Word p, Word n)
 {
     return p >= NATIVE_BASE && p < NATIVE_LIMIT && n <= NATIVE_LIMIT-p;
+}
+
+/* One bounded path check for open, stat, copy and mutation requests.
+ * Check the limit before each read, including the terminating byte. */
+static __noinline Byte file_path(Word addr)
+{
+    Byte n;
+    if (!valid(addr,1)) return INVALID;
+    for (n=0; n<ABS_PATH_SIZE; ++n) {
+        if (addr+n >= NATIVE_LIMIT) return INVALID;
+        if (!*(char *)(addr+n)) break;
+    }
+    if (!n || n==ABS_PATH_SIZE || strpbrk((char *)addr,"*?=,\r")) return INVALID;
+    if (!path((char *)addr,&p2)) return BADPATH;
+    FS->diagnostic[1] = p2.dev;
+    if (!p2.name[0] || reserved_device(p2.name)) return INVALID;
+    return OK;
 }
 
 static const char *description(Byte code)
@@ -161,9 +177,9 @@ static int getbytes(Byte f, void *dst, Word n)
 }
 
 /* Use distinct names even for two writers in the same directory. */
-static Byte spare(Path *p, const char *target, const char *avoid)
+static Byte spare(Path *p, char *target, const char *avoid)
 {
-    if (!spare_name(p,target,avoid)) return BUSY;
+    if (!write_spare(p,target,avoid)) return BUSY;
     if (outputkind == OUTPUT_FILE && same(p,&outputpath) &&
         (!stricmp(p->name,FS->target) || !stricmp(p->name,FS->backup) ||
          !stricmp(p->name,outputpath.name))) return BUSY;
@@ -340,7 +356,7 @@ static Byte metadata(Word dst, int i)
 
 /* Internal calls use the two pointers and mode of the FCOPY request.
  * These selectors never pass through the public gateway. */
-enum { CHECK_TARGET=0xe0, COPY_SOURCE, COPY_TARGET, COPY_FINISH, MUTATION_STATUS };
+enum { CHECK_TARGET=0xe0, COPY_SOURCE, COPY_TARGET, COPY_FINISH, MUTATION_STATUS, EXACT_PATH };
 /* Use one inlined entry for FOPEN, FSTAT and both halves of FCOPY.
  * Oscar64 1.32 loses the error byte when restoring a separate frame
  * for open_file with two call sites (a rejected writer looked open). */
@@ -362,15 +378,9 @@ static __forceinline Byte open_file(Byte *request, Byte op)
         type = op == 0x40 ? request[3] : 0;
     }
     if (stat && !valid(dst,15)) return INVALID;
-    if (!valid(addr,1) || mode > APPEND) return INVALID;
-    for (i=0; i<ABS_PATH_SIZE; ++i) {
-        if (addr+i >= NATIVE_LIMIT) return INVALID;
-        if (!*(char *)(addr+i)) break;
-    }
-    if (!i || i == ABS_PATH_SIZE || strpbrk((char *)addr,"*?=,\r")) return INVALID;
-    if (!path((char *)addr,&p2)) return BADPATH;
-    FS->diagnostic[1] = p2.dev;
-    if (!p2.name[0] || reserved_device(p2.name)) return INVALID;
+    if (mode > APPEND) return INVALID;
+    err = file_path(addr);
+    if (err) return err;
     err = reserve(&p2,mode,stat);
     if (err) return err;
     if (!stat) {
@@ -606,10 +616,11 @@ static void finish(void)
     errorlevel = status ? status : failed;
 }
 
-static __noinline Byte files_dispatch(Byte op)
+__noinline Byte files_dispatch(Byte op)
 {
     Byte err;
     Word addr = NATIVE_XY;
+    if (op == EXACT_PATH) return file_path(addr);
     if (op == CHECK_TARGET) {
         err = reserve(&p2,1,0);
         if (err) return err;
@@ -675,12 +686,4 @@ __noinline void resident_delete(void)
     bank_leave(BANK_MUTATE);
     delete_dispatch();
     bank_leave(BANK_MEMORY);
-}
-
-__noinline Byte native_files(Byte op)
-{
-    Byte previous = bank_enter(BANK_FILES);
-    Byte err = files_dispatch(op);
-    bank_leave(previous);
-    return err;
 }

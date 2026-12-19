@@ -20,7 +20,7 @@ static char *volume_allocated(unsigned int blocks)
 __noinline int bank_editspace(const Path *p, unsigned int bytes)
 {
     struct DirectoryEntry ent;
-    unsigned int old = 0, required, capacity, used, available;
+    unsigned int old = 0, required, available;
     unsigned char r, quiet = optionalheader;
     int result = -1;
     optionalheader = 1;
@@ -47,11 +47,9 @@ __noinline int bank_editspace(const Path *p, unsigned int bytes)
         required = bytes ? (bytes + 253) / 254 : 1;
         result = required <= ent.size;
     } else {
-        capacity = (unsigned int)strtoul(cart_stats(0), 0, 10);
-        if (cart_status()) goto finished;
-        used = (unsigned int)strtoul(cart_stats(1), 0, 10);
-        if (cart_status() || used > capacity || old > used) goto finished;
-        available = capacity - used;
+        const CartStats *info = cart_stats();
+        if (!info || old > info->used) goto finished;
+        available = info->capacity - info->used;
         result = bytes <= available || bytes - available <= old;
     }
 finished:
@@ -228,7 +226,7 @@ __noinline unsigned char bank_partitionheader(unsigned char dev)
 static unsigned char formattedchild(Path *p)
 {
     unsigned char track, ok;
-    if (!fileentry(p))
+    if (!disk_entry(p, 0))
         return 2;
     track = io[entryoffset + 3];
     if (io[entryoffset + 4])

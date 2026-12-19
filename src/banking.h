@@ -35,6 +35,8 @@
 
 unsigned char bank_enter(unsigned char bank);
 void bank_leave(unsigned char bank);
+/* Assembly entry only. A holds the bank number. Preserves X, Y, ZP and IRQ state. */
+void bank_map(void);
 
 #define BANK_FILES 34
 #define BANK_MUTATE 35

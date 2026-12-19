@@ -1,4 +1,4 @@
-/* Compile the same parser into both banks. Native string queries use
+/* Both shell and native queries use the navigation bank. Native string queries use
  * the existing mappings without probing or changing any devices. */
 /* Append one normalized component. Dot and parent syntax never reaches DOS. */
 static unsigned char appendpart(char *dst, const char *part)
@@ -29,7 +29,7 @@ static unsigned char appendpart(char *dst, const char *part)
 
 /* Parse DOS paths without changing the working directory. The final component
  * is kept separately for wildcard matching and native 16-byte OPEN names. */
-static unsigned char parse_path(const char *s, Path *p, unsigned char probe)
+static __noinline unsigned char parse_path(const char *s, Path *p, unsigned char probe)
 {
     unsigned int device = 0, n;
     const char *q = s;

@@ -294,8 +294,11 @@ int approvewrite(const Path *p);
 /* Disk writers use a spare name until close succeeds. Both calls restore the
  * original path on failure; finishwrite must follow every successful stagewrite.
  * Only one replacement may be active: stagewrite reserves its publication names. */
-int stagewrite(Path *p, char *original);
-int finishwrite(Path *p, const char *original, unsigned char ok);
+enum { WRITE_DISCARD, WRITE_COMMIT, WRITE_STAGE, WRITE_SPARE };
+unsigned char write_action(Path *p, char *name, const char *avoid, unsigned char action);
+#define stagewrite(p,name) write_action(p,name,(const char *)0,WRITE_STAGE)
+#define finishwrite(p,name,ok) write_action(p,name,(const char *)0,(ok) ? WRITE_COMMIT : WRITE_DISCARD)
+#define write_spare(p,name,avoid) write_action(p,name,avoid,WRITE_SPARE)
 unsigned char openreadtype(const Path *p, unsigned char lfn, unsigned char type);
 unsigned char openread(const Path *p, unsigned char lfn);
 int openwrite(const Path *p, unsigned char type);

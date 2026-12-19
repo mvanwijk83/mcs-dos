@@ -8,9 +8,16 @@ static unsigned char softiec_wait(unsigned char mask, unsigned char value)
     return 1;
 }
 
+/* The host bank drains both FIFOs in one visit. All result buffers
+ * live in RAM. Command strings remain in the bank that sends them. */
+#ifndef SOFTIEC_REPLY_OWNER
+__noinline unsigned char uci_reply(unsigned char *data, unsigned int capacity,
+                                   unsigned int *length, unsigned char *more);
+#define softiec_reply uci_reply
+#else
 /* Every MMIO byte is stored: unused reads can be removed by Oscar64. A reply
  * is acknowledged only after both FIFOs have been consumed. */
-static unsigned char softiec_reply(unsigned char *data, unsigned int capacity,
+__noinline unsigned char softiec_reply(unsigned char *data, unsigned int capacity,
                                   unsigned int *length, unsigned char *more)
 {
     unsigned int n = 0;
@@ -40,6 +47,8 @@ failed:
     strcpy(statusbuf, SYSOUT_ULTIMATE_DOS_FAILED);
     return 0;
 }
+
+#endif
 
 /* DOS target 2 has a separate path from the Software IEC drive. Original
  * commands only: GET_PATH, CHANGE_DIR, OPEN_DIR, READ_DIR and RENAME_FILE. */

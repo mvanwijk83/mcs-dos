@@ -19,7 +19,7 @@ static Path p1;
 static struct Entry {char name[17];unsigned char type;} files[MAXFILES];
 static unsigned int count,available,lists,selects,rawfinds,opens,writes,closes,printed,locked;
 static unsigned char argc,aborted,cachevalid,host,device=9,entryoffset,entrytrack=18,entrysector=1;
-static unsigned char listok,selectok,pathok,rawok,writeok,initial,lastwritten,stopafter;
+static unsigned char listok,selectok,pathok,rawok,openok,writeok,initial,lastwritten,stopafter;
 static unsigned int stopcalls;
 static unsigned char io[256];
 static const char *args[5],*lastError;
@@ -41,7 +41,7 @@ static unsigned char directory(unsigned char d){
 }
 static unsigned char location_list(unsigned char d,const char *p){return directory(d);}
 static unsigned char fileentry(const Path *p){++rawfinds;io[2]=initial;return rawok;}
-static unsigned char rawopen(unsigned char d){++opens;return 1;}
+static unsigned char rawopen(unsigned char d){++opens;return openok;}
 static __noinline unsigned char blockio(unsigned char d,unsigned char t,unsigned char s,unsigned char w){++writes;lastwritten=io[2];return writeok&&w;}
 static void channel_close(unsigned char d){++closes;}
 static unsigned char cart_attribute(const char *s,unsigned char m){++cartcalls;return 1;}
@@ -56,12 +56,12 @@ static void print(const char *fmt,...){
     /* An output flush can invalidate selection without replacing the cache. */
     cachevalid=0;io[2]=0;
 }
-${functions('match','attribcmd')}
+${functions('match','disk_entry','attribcmd')}
 static void reset(void){
     argc=1;args[0]="attrib";args[1]="*";
     count=lists=selects=rawfinds=opens=writes=closes=printed=locked=errors=stopcalls=cartcalls=0;
     aborted=host=stopafter=cachevalid=0;device=9;available=MAXFILES;
-    listok=selectok=pathok=rawok=writeok=1;initial=0xa2;lastwritten=0;lastError=0;
+    listok=selectok=pathok=rawok=openok=writeok=1;initial=0xa2;lastwritten=0;lastError=0;
     memset(seen,0,sizeof(seen));
 }
 int main(void){
@@ -85,6 +85,9 @@ int main(void){
     reset();argc=3;args[1]="+L";args[2]="F000";available=1;rawok=0;attribcmd();
     if(rawfinds!=1||writes||opens)return 11;
     reset();device=0;available=4;attribcmd();if(errors||printed!=4||cartcalls!=4||rawfinds||writes)return 12;
+    reset();openok=0;if(disk_entry(&p1,1)!=2||opens!=1||writes||closes)return 13;
+    reset();cachevalid=1;writeok=0;if(disk_entry(&p1,2)!=2||writes!=1||closes!=1||cachevalid)return 14;
+    reset();if(disk_entry(&p1,0)!=1||rawfinds!=1||opens||writes||closes)return 15;
     return 0;
 }
 `);

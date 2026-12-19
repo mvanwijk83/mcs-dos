@@ -30,8 +30,7 @@ require('./shell')('native-rguard',async ({command,memory,disk,enter,until,scree
     const [gate,end]=map.match(/^(\w+) - (\w+) : clock_snapshot, NATIVE_CODE:code$/m)
         .slice(1).map(s=>parseInt(s,16));
     const dt=parseInt(map.match(/^(\w+) - \w+ : dt, BSS:system_query@stack$/m)[1],16);
-    const stub=[0xe8,7,2,29,23,59,58].flatMap((b,i)=>[0xa9,b,0x8d,(dt+i)&255,(dt+i)>>8]);
-    stub.push(0xa9,1,0x85,0x1b,0x60);
+    const stub=require('./rtc-stub')(gate,dt,[0xe8,7,2,29,23,59,58]);
     assert(stub.length<=end-gate);
     const poke=bytes=>command('> '+gate.toString(16)+' '+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(' '));
     const saved=await memory(gate,gate+stub.length-1);

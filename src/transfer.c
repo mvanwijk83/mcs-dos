@@ -333,6 +333,22 @@ __noinline unsigned char bank_fileentry(const Path *p)
     return scanentry(p->dev, track, sector, p->name);
 }
 
+/* Shared by ATTRIB, the native file API and read-only VALIDATE checks.
+ * Only change the lock bit in the sector just resolved by fileentry. */
+__noinline unsigned char bank_disk_entry(const Path *p, unsigned char mode)
+{
+    unsigned char ok;
+    if (!bank_fileentry(p)) return 0;
+    if (!mode) return 1;
+    if (mode == 1) io[entryoffset + 2] |= 64;
+    else io[entryoffset + 2] &= 191;
+    if (!rawopen(p->dev)) return 2;
+    ok = blockio(p->dev, entrytrack, entrysector, 1);
+    channel_close(2);
+    cachevalid = 0;
+    return ok ? 1 : 2;
+}
+
 /* One record per open/close makes REL writes independent of directory changes. */
 static unsigned char writerecord(unsigned char len, unsigned int record)
 {

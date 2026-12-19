@@ -100,24 +100,6 @@ static void flashread(unsigned char firstbank, unsigned char chip, unsigned int 
 
 #include "journal.h"
 
-/* Append an unsigned decimal value to mailbox text; return the next free offset.
- *
- * at: Starting text offset with room for five digits and a terminator.
- * value: Number to format. */
-static unsigned char number(unsigned char at, unsigned int value)
-{
-    char digits[5];
-    unsigned char n = 0;
-    do {
-        digits[n++] = '0' + value % 10;
-        value /= 10;
-    } while (value);
-    while (n)
-        CART_TEXT[at++] = digits[--n];
-    CART_TEXT[at] = 0;
-    return at;
-}
-
 /* Parse a native DOS request and create a read or write channel, preserving old data until
  * commit.
  *
@@ -573,13 +555,13 @@ void dispatch(void)
                 abortwrite();
             }
         } else if (op == CART_STATS) {
-            /* Raw values: the shell owns formatting and wording. */
-            if (CART_MAILBOX[2] == 0)
-                number(0, CAPACITY);
-            else if (CART_MAILBOX[2] == 1)
-                number(0, livebytes);
-            else
-                number(0, count);
+            CartStats *info = (CartStats *)CART_TEXT;
+            if (livebytes > CAPACITY) error = 74;
+            else {
+                info->capacity = CAPACITY;
+                info->used = livebytes;
+                info->files = count;
+            }
         } else if (f < CART_CHANNEL_COUNT) {
             c = channels + f;
             if (op == CART_SEEK) {

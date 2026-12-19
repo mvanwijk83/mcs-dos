@@ -253,12 +253,11 @@ __noinline void bank_dircmd(void)
 
 #pragma code(filemgmt_code)
 #pragma data(filemgmt_data)
-#include "overwrite-name.h"
 /* COPY CON defers approval until input ends; its existing original and staged
  * file are excluded by the directory lookup when choosing the recovery name. */
 static unsigned char console_temp(Path *p)
 {
-    return spare_name(p, p2.name, (const char *)0);
+    return write_spare(p, p2.name, (const char *)0);
 }
 
 /* Rename an exact file in the directory already selected by COPY CON. */
@@ -700,19 +699,8 @@ __noinline void bank_attribcmd(void)
                 uppername(p1.name, shown);
                 print(SYSOUT_ATTR_ENTRY, locked ? 'L' : ' ', shown);
             } else {
-                if (!fileentry(&p1))
+                if (disk_entry(&p1, mode) != 1)
                     return;
-                if (mode == 1)
-                    io[entryoffset + 2] |= 64;
-                else
-                    io[entryoffset + 2] &= 191;
-                if (!rawopen(p1.dev))
-                    return;
-                n = blockio(p1.dev, entrytrack, entrysector, 1);
-                channel_close(2);
-                if (!n)
-                    return;
-                cachevalid = 0;
             }
             if (stop())
                 break;

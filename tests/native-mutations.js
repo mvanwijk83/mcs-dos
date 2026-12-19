@@ -22,6 +22,20 @@ require('./shell')('native-mutations',async ({disk,command,enter})=>{
     assert(text.includes('Mutation guard OK'),text);
     await enter('cls');
     assert((await enter('optest del 10:live.bat >8:live.bat')).includes('busy'));
+    // Check both directions across a SUBST alias on a disposable disk.
+    await enter('attrib +l result');
+    await enter('cls');
+    assert.match(await enter('optest del 10:result',160), /DOS 7\n/);
+    await enter('cls');
+    assert.match(await enter('optest unlock 10:result',160), /OPTEST OK/);
+    await enter('cls');
+    const unlocked = await enter('attrib result');
+    assert.match(unlocked, /    RESULT/);
+    assert.doesNotMatch(unlocked, /L    RESULT/);
+    await enter('cls');
+    assert.match(await enter('optest lock 10:result',160), /OPTEST OK/);
+    assert.match(await enter('attrib result'), /L    RESULT/);
+    await enter('attrib -l result');
     await command('detach 8');
     disktool('-read','result,p',out+'/result','-read','live.bat,s',out+'/saved.bat');
     assert.deepEqual(fs.readFileSync(out+'/result'),bytes);

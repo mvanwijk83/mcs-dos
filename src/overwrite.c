@@ -15,7 +15,7 @@ static unsigned char rename_file(unsigned char dev, const char *from, const char
     return command(dev, diskcmd);
 }
 
-__noinline int bank_stagewrite(Path *p, char *original)
+static unsigned char bank_stagewrite(Path *p, char *original)
 {
     int approved;
     original[0] = 0;
@@ -48,7 +48,7 @@ __noinline int bank_stagewrite(Path *p, char *original)
 /* Keep the old file under a spare name until the new name is published. If
  * rollback also fails, retain BOTH spare files and print their recovery names.
  * A power loss can leave spare files; never delete them merely because they exist. */
-__noinline int bank_finishwrite(Path *p, const char *original, unsigned char ok)
+static unsigned char bank_finishwrite(Path *p, const char *original, unsigned char ok)
 {
     char staged[17];
     unsigned char result = 0;
@@ -87,4 +87,13 @@ restore_path:
     strcpy(p->name, original);
     cachevalid = 0;
     return result;
+}
+
+/* Native files and COPY CON borrow only the spare-name search. Their
+ * backup storage and approval/rollback rules belong to the caller. */
+__noinline unsigned char bank_write_action(Path *p, char *name, const char *avoid, unsigned char action)
+{
+    if (action == WRITE_SPARE) return spare_name(p, name, avoid);
+    if (action == WRITE_STAGE) return bank_stagewrite(p, name);
+    return bank_finishwrite(p, name, action == WRITE_COMMIT);
 }

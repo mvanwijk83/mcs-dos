@@ -30,7 +30,28 @@ typedef struct Path { unsigned char dev; } Path;
 typedef struct HostRecord { unsigned char type; } HostRecord;
 typedef struct ImageLabel { unsigned char marker; } ImageLabel;
 static unsigned char failed, errors;
-static unsigned char writeanswer;
+static volatile unsigned char writeanswer;
+__noinline unsigned char files_dispatch(unsigned char op);
+__noinline unsigned char softiec_reply(unsigned char *data,unsigned int capacity,
+                                      unsigned int *length,unsigned char *more);
+${gate('native_files')}
+${gate('uci_reply')}
+__noinline unsigned char softiec_reply(unsigned char *data,unsigned int capacity,
+                                      unsigned int *length,unsigned char *more) {
+    if (BANK_CURRENT!=BANK_HOST || capacity!=256) failed=49;
+    *length=capacity-1;
+    *more=1;
+    data[0]=writeanswer;
+    return writeanswer;
+}
+__noinline unsigned char files_dispatch(unsigned char op) {
+    unsigned char data,more,r;
+    unsigned int length;
+    if(BANK_CURRENT!=BANK_FILES || op!=0x44) failed=50;
+    r=uci_reply(&data,256,&length,&more);
+    if(BANK_CURRENT!=BANK_FILES || data!=writeanswer || length!=255 || more!=1) failed=51;
+    return r;
+}
 static char text[] = "banked result";
 static void error(const char *s) { ++errors; }
 static void filename(const char *s, char *d) { strcpy(d, s); }
@@ -160,6 +181,8 @@ int main(void) {
             bank_leave(j == 0 ? BANK_NONE : j == 1 ? BANK_BOOT : BANK_MOUNT);
             sp = cpu_sp();
             for (k = 0; k < 100; ++k) editcmd();
+            writeanswer=0xe7;
+            if(native_files(0x44)!=0xe7)return 52;
             p.dev = 29;
             if(memory_alloc(4096,text,MEMORY_TEMP)!=&allocation)return 48;
             memory_release(&allocation);

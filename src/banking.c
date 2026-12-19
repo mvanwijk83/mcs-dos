@@ -7,20 +7,32 @@
  * Restore a ROM bank mapping from resident RAM, preserving the interrupt state.
  *
  * bank: Bank number, or BANK_NONE to hide cartridge ROM. */
+/* Called from inline assembly with the bank in A, including when a
+ * gate has a live result in Oscar64's zero-page accumulator. */
+__noinline void bank_map(void)
+{
+    __asm {
+        php
+        sei
+        sta 0x07f5
+        cmp #0xff
+        bne select_bank
+        lda #4
+        bne set_mode
+    select_bank:
+        sta 0xde00
+        lda #7
+    set_mode:
+        sta 0xde02
+        lda #0x36
+        sta 1
+        plp
+    }
+}
+
 __noinline void bank_leave(unsigned char bank)
 {
-    __asm { php
-            sei }
-    BANK_CURRENT = bank;
-    if (bank == BANK_NONE) {
-        *(volatile unsigned char *)0xde02 = 4;
-        *(volatile unsigned char *)1 = 0x36;
-    } else {
-        *(volatile unsigned char *)0xde00 = bank;
-        *(volatile unsigned char *)0xde02 = 7;
-        *(volatile unsigned char *)1 = 0x36;
-    }
-    __asm { plp }
+    __asm { lda bank; jsr bank_map }
 }
 
 /* Select a command bank and return the previous bank for the caller to restore.

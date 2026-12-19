@@ -26,7 +26,18 @@ require('./shell')('native-storage',async ({disk,command,enter})=>{
     const busy = await enter('driveinfo 0 >nul');
     const status = await enter('echo STATUS=%ERRORLEVEL%');
     assert(busy.includes('File or device busy') && status.includes('STATUS=8'),status);
+    async function cartridgeFree() {
+        await enter('cls');
+        const report = await enter('chkdsk 0:');
+        const match = report.match(/([0-9.,]+) bytes available on disk/);
+        assert(match, report);
+        const free = Number(match[1].replace(/[.,]/g,''));
+        await check('driveinfo 0','Free: '+free+' bytes');
+        return free;
+    }
+    const before = await cartridgeFree();
     await enter('copy driveinfo.com 0:di.com');
+    assert.equal(before - await cartridgeFree(), fs.statSync(app.file).size);
     await command('detach 8');
     c1541(['-format','empty,mc','d64',disk]);
     await command('attach "'+disk+'" 8');

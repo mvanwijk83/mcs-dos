@@ -11,11 +11,13 @@ fs.writeFileSync(out+'/clock.c',[
     '#define CSIG '+c.signature+'UL',
     '#define SEED_OFFSET '+(seed-base),
     '#include "../../apps/clock/clock.h"',
-    'static unsigned char payload[]={'+c.image.join(',')+'};',
-    'static const unsigned char fixups[]={'+c.fixups.join(',')+'};',
+    '#define PAYLOAD_SIZE '+c.image.length,
+    '#define FIXUP_COUNT '+c.fixups.length/3,
     fs.readFileSync(path.join(__dirname,'install.c'),'utf8')
 ].join('\n'));
-const {file}=require('../../sdk/oscar64/build')(out+'/clock.c',{out,stack:128});
+const {file}=require('../../sdk/oscar64/build')(out+'/clock.c',{
+    out,stack:128,deferred:Buffer.concat([c.image,c.fixups])
+});
 const program=path.join(__dirname,'clock.com');
 fs.copyFileSync(file,program);
 module.exports=program;

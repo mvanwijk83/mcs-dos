@@ -15,6 +15,17 @@ unsigned int dosgetmem(void); /* exclusive limit */
 #define dosgetworkspacesize() dosgetextrasize()
 #endif
 
+#ifdef DOSPRELOAD
+#define DOSLOADSHORT 0
+#define DOSLOADFULL 1
+/* Read-only token vector during preload(), including the program name. */
+#define dospreargc (*(const unsigned char *)0xc39e)
+#define dospreargv (*(const char * const * const *)0xc39c)
+/* Only use deferred data from main() after testing dosloaded(). */
+#define dosloaded() (dosgetimagesize() > *(const unsigned int *)0x8010)
+#define dosdeferred() ((unsigned char *)(0x8000u + *(const unsigned int *)0x8010))
+#endif
+
 typedef struct DosCountry {
     char code[7];
     unsigned char order, thousands, decimal, datesep, timesep, hours;

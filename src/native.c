@@ -541,7 +541,15 @@ static __noinline void native_dispatch(void)
     unsigned char service = NATIVE_A;
     unsigned int address = NATIVE_XY;
     NATIVE_A = 0;
-    if (service!=0x54 && FS->paging) end_pages();
+    /* Channel 2 is still open while selecting an image. CONWRITE uses
+     * only the screen. Never touch the uninitialized file table here. */
+    if (FS->resident==2) {
+        if (service>6 && service!=0x14 && service!=0x31) {
+            NATIVE_A=BUSY;
+            NATIVE_XY=0;
+            return;
+        }
+    } else if (service!=0x54 && FS->paging) end_pages();
     switch (service) {
     case 1: /* GETVERSION */
         NATIVE_X = atoi(VERSION);

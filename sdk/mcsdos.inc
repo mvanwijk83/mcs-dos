@@ -86,6 +86,25 @@ base:   jmp entry
         .byte 0
 .endmacro
 
+; A staged COM defines prefix_end before deferred bytes, image_end after.
+; The selector runs with channel 2 open. Return a DOSLOAD value in A.
+DOSLOADSHORT = 0
+DOSLOADFULL  = 1
+DOSPREARGV   = $c39c
+DOSPREARGC   = $c39e
+.macro staged entry, selector, initial_bss, full_bss
+        .word $8000
+base:   jmp entry
+        .byte $4d,$43,$53,$44, 1,1,0,1
+        .word image_end-base, image_end-base+full_bss
+        .byte 0
+        .word prefix_end-base, prefix_end-base+initial_bss, selector
+        .assert entry >= base+22 .and entry < prefix_end, error, "entry outside prefix"
+        .assert selector >= base+22 .and selector < prefix_end, error, "selector outside prefix"
+        .assert prefix_end < image_end, error, "empty deferred section"
+        .assert prefix_end+initial_bss <= image_end+full_bss, error, "invalid staged sizes"
+.endmacro
+
 .macro callptr service, address
         ldx #<address
         ldy #>address

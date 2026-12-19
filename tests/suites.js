@@ -9,7 +9,7 @@ const groups = {
     ].map(id => entry(id)),
     image: [entry('banked-image')],
     shell: [
-        entry('native-session'), entry('native-viewport'), entry('native-clock'), entry('native-info'), entry('native-setenv'), entry('native-storage'), entry('native-pages'), entry('fileman-dirs'), entry('fileman-ops'), entry('native-mutations'), entry('native-directories'), entry('native-paths'), entry('native-files'), entry('native-io'), entry('native-guards'),
+        entry('native-session'), entry('native-viewport'), entry('native-clock'), entry('native-preload'), entry('native-info'), entry('native-setenv'), entry('native-storage'), entry('native-pages'), entry('fileman-dirs'), entry('fileman-ops'), entry('native-mutations'), entry('native-directories'), entry('native-paths'), entry('native-files'), entry('native-io'), entry('native-guards'),
         cartridge('commands', '--commands'), cartridge('find-files', '--find-redirection'),
         cartridge('delete-files', '--delete'), cartridge('initialize-disk', '--diskinit'),
         entry('device-settings'), entry('subst-session'), entry('datetime-session'), entry('cartridge-timestamps-session'), entry('cartridge-sizes-session'), entry('input-history'), entry('key-session'), entry('key-scanner'), entry('implicit-batch'), entry('filename-completion'), entry('petscii-completion'), entry('sample-startup'),

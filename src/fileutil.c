@@ -442,6 +442,7 @@ __noinline void bank_findcmd(void)
 }
 
 #include "native.h"
+#include "native-state.h"
 
 /* A stock 1541 can filter names before sending its BASIC listing.
  * A prefix includes the exact command and both suffixes in one pass.
@@ -490,8 +491,8 @@ static int command_match(int matches)
 static void native_run(char *command, unsigned char implicit, int n)
 {
     unsigned char color;
-    unsigned char header[18], *base = (unsigned char *)WORKSPACE_START;
-    unsigned int entry, image, minimum, limit, capacity;
+    unsigned char header[24], *base = (unsigned char *)WORKSPACE_START;
+    unsigned int entry, image, minimum, limit, capacity, first=16, initial;
     MemoryBlock *block;
     int extra;
     if (n < 0) n = command_match(command_scan(0));
@@ -504,7 +505,7 @@ static void native_run(char *command, unsigned char implicit, int n)
         return;
     }
     if (!openreadtype(&p1, 2, CBM_T_PRG)) return;
-    if (readio(2, header, sizeof(header)) != sizeof(header) ||
+    if (readio(2, header, 18) != 18 ||
         *(unsigned int *)header != WORKSPACE_START || header[2] != 0x4c ||
         header[5] != 0x4d || header[6] != 0x43 || header[7] != 0x53 || header[8] != 0x44) {
         channel_close(2);
@@ -512,7 +513,7 @@ static void native_run(char *command, unsigned char implicit, int n)
         return;
     }
     /* 0.0 is the original service-free format. 1.0 is the first API. */
-    if (header[9] != 1 || header[10] > 1 || header[11] > (header[10] ? NATIVE_MINOR : 0) || header[12] || header[17]) {
+    if (header[9] != 1 || header[10] > 1 || header[11] > (header[10] ? NATIVE_MINOR : 0) || header[12]>1 || header[17]) {
         channel_close(2);
         error(SYSOUT_COM_VERSION);
         return;
@@ -526,31 +527,27 @@ static void native_run(char *command, unsigned char implicit, int n)
         error(SYSOUT_BAD_COM);
         return;
     }
+    initial=minimum;
+    if (header[12]) {
+        unsigned int selector;
+        if (readio(2,header+18,6)!=6) goto bad_header;
+        first=*(unsigned int *)(header+18);
+        initial=*(unsigned int *)(header+20);
+        selector=*(unsigned int *)(header+22);
+        if (first<=22 || first>=image || initial<first || initial>minimum ||
+            minimum>WORKSPACE_SIZE-sizeof(MemoryBlock) ||
+            entry<WORKSPACE_START+22 || entry-WORKSPACE_START>=first ||
+            selector<WORKSPACE_START+22 || selector-WORKSPACE_START>=first) goto bad_header;
+    }
     /* Only the gap below the first owner is usable. Never evict or move it. */
     limit = memory_blocks ? memory_start(memory_blocks) : WORKSPACE_END;
     if (limit <= WORKSPACE_START + sizeof(MemoryBlock) ||
-        (capacity = limit - WORKSPACE_START - sizeof(MemoryBlock)) < minimum ||
+        (capacity = limit - WORKSPACE_START - sizeof(MemoryBlock)) < initial ||
         !(block = memory_alloc(capacity, p1.name, MEMORY_NATIVE))) {
         channel_close(2);
         error(SYSOUT_OUT_OF_MEMORY);
         return;
     }
-    memcpy(base, header + 2, 16);
-    n = readio(2, base + 16, image - 16);
-    extra = readio(2, io, 1);
-    channel_close(2);
-    if (n != image - 16 || extra) {
-        memory_release(block);
-        error(SYSOUT_BAD_COM);
-        return;
-    }
-    block->bytes = image;
-    NATIVE_BASE = WORKSPACE_START;
-    if (native_files(FILE_BEGIN)) {
-        memory_release(block);
-        return;
-    }
-    memset(base + image, 0, minimum - image);
     /* Skip RUN (if explicit) and the possibly quoted executable name.
      * The tokenizer strips quotes and splits switches in its separate copy. */
     n = implicit ? 1 : 2;
@@ -565,12 +562,61 @@ static void native_run(char *command, unsigned char implicit, int n)
     while (*command == ' ') ++command;
     NATIVE_TAIL = command;
     NATIVE_FIRST = implicit ? 0 : 1;
+    NATIVE_BASE = WORKSPACE_START;
+    memcpy(base, header + 2, 16);
+    if (header[12]) {
+        unsigned char rc, saved=errorlevel;
+        memcpy(base+16,header+18,6);
+        if (readio(2,base+22,first-22)!=first-22) goto bad_image;
+        /* Selector runs with only the prefix initialized. Keep the loader's
+         * bounds in its own frame, independent of application memory. */
+        *(unsigned int *)(base+1)=*(unsigned int *)(base+20);
+        block->bytes=first;
+        memset(base+first,0,initial-first);
+        *(char ***)(workspace+156)=args+NATIVE_FIRST;
+        workspace[158]=argc-NATIVE_FIRST;
+        FS->resident=2;
+        color=PEEK(646);
+        native_enter((unsigned int)block);
+        POKE(646,color);
+        rc=errorlevel;
+        errorlevel=saved;
+        if (rc>1) goto bad_image;
+        if (!rc) {
+            image=first;
+            minimum=initial;
+            *(unsigned int *)(header+13)=image;
+            *(unsigned int *)(header+15)=minimum;
+        } else if (minimum>capacity) {
+            channel_close(2);
+            memory_release(block);
+            error(SYSOUT_OUT_OF_MEMORY);
+            return;
+        }
+        memcpy(base,header+2,22);
+    }
+    if (image>first) {
+        if (readio(2,base+first,image-first)!=image-first || readio(2,io,1)) goto bad_image;
+    }
+    channel_close(2);
+    block->bytes = image;
+    if (native_files(FILE_BEGIN)) {
+        memory_release(block);
+        return;
+    }
+    memset(base + image, 0, minimum - image);
     color = PEEK(646);
     native_enter((unsigned int)block);
     POKE(646, color);
     viewport(VIEW_RESTORE);
     native_files(FILE_END);
     if (block->kind == MEMORY_NATIVE) memory_release(block);
+    return;
+bad_image:
+    memory_release(block);
+bad_header:
+    channel_close(2);
+    error(SYSOUT_BAD_COM);
 }
 
 /* The typed token stays intact for GETARG, GETCMDLINE and batch parameters.
@@ -692,6 +738,9 @@ __noinline void bank_runcmd(unsigned char implicit, char *command)
     launch();
 }
 
+#pragma optimize(pop)
+#pragma code(overwrite_code)
+#pragma data(overwrite_data)
 /* Indexed internal cartridge text; no filesystem channels or persistent buffer.
  *
  * Stream one indexed help topic, with wrapping and paging; return nonzero on success.
@@ -765,5 +814,3 @@ __noinline void bank_help(int id)
 
 #pragma code(code)
 #pragma data(data)
-
-#pragma optimize(pop)

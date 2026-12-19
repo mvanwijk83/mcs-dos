@@ -1,12 +1,20 @@
-/* The build prepends the payload and its relocation records. */
-static Byte options[OPTIONS]={UNCHANGED,UNCHANGED,UNCHANGED};
+/* Only a new installation needs the deferred payload and fixups. */
+int preload(void)
+{
+    Byte i,values[OPTIONS];
+    if (dosfindtsr(CSIG,0)) return DOSLOADSHORT;
+    for (i=0;i<OPTIONS;++i) values[i]=UNCHANGED;
+    for (i=1;i<dospreargc;++i)
+        if (option(dospreargv[i],values)) return DOSLOADSHORT;
+    return DOSLOADFULL;
+}
 
 static Byte help(void)
 {
     return doswrite("CLOCK.COM - Clock widget for MCS-DOS\n"
                     "(C)2026 MCS Labs\n\nUsage:\n"
-                    " CLOCK [/TEXT:n] [/ACCENT:n] [/BLINK:n]\n"
-                    " CLOCK /Q or /QUIT\n\nOptions:\n"
+                    "  CLOCK [/TEXT:n] [/ACCENT:n] [/BLINK:n]\n"
+                    "  CLOCK /Q or /QUIT\n\nOptions:\n"
                     "  /TEXT    Standard text color (0-15)\n"
                     "  /ACCENT  Accent color (0-15)\n"
                     "  /BLINK   0 off, 1 on\n"
@@ -16,9 +24,11 @@ static Byte help(void)
 int main(void)
 {
     DosKeepViewport k;
-    ClockSeed *s=(ClockSeed *)(payload+SEED_OFFSET);
+    ClockSeed *s;
+    Byte options[OPTIONS];
     Byte id=dosfindtsr(CSIG,0),argc=dosgetargc(),i,reply,err;
     char arg[16];
+    for (i=0;i<OPTIONS;++i) options[i]=UNCHANGED;
     for (i=1;i<argc;++i) {
         if (dosgetarg(i,arg,sizeof(arg))) goto invalid;
         err=option(arg,options);
@@ -34,6 +44,8 @@ int main(void)
         doswrite("Cannot update CLOCK\n");
         return 1;
     }
+    if (!dosloaded()) goto invalid;
+    s=(ClockSeed *)(dosdeferred()+SEED_OFFSET);
     err=dosgetdatetime(&s->time);
     if (err || dosgetcountry(&s->country)) {
         doswrite(err==DOSBUSY ? "Clock busy\n" : "No clock available\n");
@@ -43,11 +55,11 @@ int main(void)
         s->option[i]=options[i]!=UNCHANGED ? options[i] :
             (i==BLINK ? 0 : *(volatile Byte *)646);
     k.keep.signature=CSIG;
-    k.keep.image=payload;
-    k.keep.length=sizeof(payload);
+    k.keep.image=dosdeferred();
+    k.keep.length=PAYLOAD_SIZE;
     k.keep.entry=0;
-    k.keep.fixups=fixups;
-    k.keep.count=sizeof(fixups)/3;
+    k.keep.fixups=dosdeferred()+PAYLOAD_SIZE;
+    k.keep.count=FIXUP_COUNT;
     k.keep.events=DOSINIT|DOSPROMPT|DOSTIMER|DOSFILEIO|DOSMESSAGE|DOSINVOKE;
     k.keep.interval=60;
     k.view.top=0;

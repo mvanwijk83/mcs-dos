@@ -13,6 +13,31 @@ local name, then local COM and BAT files, then cartridge COM and BAT files.
 Use `8:HELLO` to stay on drive 8. See the [lookup rules](../NATIVE.md#finding-programs-and-batch-files)
 for collisions, quoted names and the spelling of argument zero.
 
+## Staged programs
+
+[STAGE.COM](stage.s) prints "Selecting image" through DOSCONWRITE while
+the executable is open. STAGE runs the short image. STAGE ALL loads the
+remainder. Try `STAGE ALL > RESULT` followed by `TYPE RESULT`. Only
+the second line is redirected. The ca65 macro `staged` takes the normal
+entry, selector, initial BSS size and full BSS size. Define prefix_end
+and image_end. Both entries must be inside the initial portion.
+
+In Oscar64, pass a nonempty `deferred` Buffer to the JavaScript builder
+as in [CLOCK](../apps/clock/build.js). Use the standard stack layout.
+Implement `int preload(void)` returning DOSLOADSHORT or DOSLOADFULL.
+Use dospreargc and dospreargv only during selection. Index zero is the
+program name. Stick to local variables, leave globals untouched and
+avoid heap allocation. No C runtime state transfer is promised. The
+selector may use GETVERSION, GETAPI, GETCMDLINE, GETARGC, GETARG,
+GETMEM, FINDTSR and CONWRITE. Normal writes return DOSBUSY. Do not
+change KERNAL channels or access devices directly.
+
+Both paths start main() after closing the program file. Check
+`dosloaded()` before using `dosdeferred()`. The builder pads the
+initial image through Oscar64's fixed frames and appends the bytes.
+The dynamic stack sits above the selected image. No overlay or
+replacement of a running program is involved.
+
 ## C with Oscar64
 
 Set OSCAR64_HOME to the installation containing bin or put Oscar64 on
@@ -226,7 +251,7 @@ DosKeep.length.
 
 ## Example disk
 
-To build all 34 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all 35 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

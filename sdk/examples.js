@@ -15,13 +15,14 @@ function run(cmd, params) {
 function cc65(name) {
     return process.env.CC65_HOME ? path.join(process.env.CC65_HOME,'bin',name) : name;
 }
-for (const name of ['status','hello','versions','tail','limit','leave','probe','argprobe']) {
+function assemble(name) {
     const file = out + '/' + name;
     run(cc65('ca65'), ['sdk/' + name + '.s','-o',file + '.o']);
     run(cc65('ld65'), ['-t','none','--start-addr','32766','-D','__STACKSTART__=40960',
         '-D','__STACKSIZE__=25',file + '.o','-o',file + '.com']);
     args.push('-write',file + '.com',name + '.com,p');
 }
+for (const name of ['status','hello','versions','tail','limit','leave','probe','argprobe']) assemble(name);
 for (const name of ['chello','crc16','ctest','sysstat','outtest','info','hash','filetest','iotest','xdir','pathinfo','driveinfo','optest','dirpage']) {
     const {file} = buildC('sdk/' + name + '.c',{out});
     args.push('-write',file,name + '.com,p');
@@ -43,5 +44,6 @@ fs.writeFileSync(out + '/demo.bat',petscii([
     'argprobe.com TEST','sysstat.com','echo DEMO-DONE',''
 ].join('\r')));
 args.push('-write',out + '/demo.bat','demo.bat,s');
+assemble('stage');
 run(tool('vice','c1541'),args);
 module.exports = disk;

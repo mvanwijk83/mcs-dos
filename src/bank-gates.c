@@ -633,7 +633,7 @@ __noinline void bank_help(int id);
  * id: Command index; a negative value selects the overview. */
 __noinline void help(int id)
 {
-    BANK_PUSH(BANK_FILEUTIL);
+    BANK_PUSH(BANK_OVERWRITE);
     bank_help(id);
     BANK_POP();
 }

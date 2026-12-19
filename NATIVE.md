@@ -507,11 +507,30 @@ little-endian. The loader removes the two-byte CBM prefix. The following
 | $09 | $8007 | 1 | Format version 1 |
 | $0A | $8008 | 1 | Minimum API major |
 | $0B | $8009 | 1 | Minimum API minor |
-| $0C | $800A | 1 | Flags, currently zero |
+| $0C | $800A | 1 | Flags, zero for ordinary images or $01 for staged loading |
 | $0D | $800B | 2 | Exact image length including header and excluding CBM prefix |
 | $0F | $800D | 2 | Minimum allocation, at least the image length |
 | $11 | $800F | 1 | Reserved, zero |
-| $12 | $8010 | variable | Code and initialized data |
+| $12 | $8010 | variable | Code and initialized data, or the [staged extension](#staged-executable-extension) followed by code and data |
+
+#### Staged executable extension
+
+Flag $01 adds three little-endian words. Both image lengths include the
+22-byte extended header and exclude the two-byte CBM prefix.
+
+| File | RAM | Field |
+|---|---|---|
+| $12 | $8010 | Initial image length |
+| $14 | $8012 | Initial minimum allocation |
+| $16 | $8014 | Selector entry address |
+
+The initial image must be longer than 22 bytes and shorter than the full
+image. Both entry addresses lie from $8016 through the last initial byte.
+Each minimum covers its image. The initial minimum cannot exceed the full
+minimum, and the full minimum cannot exceed 8,167 bytes. All other flag
+bits and the reserved byte remain zero. Older loaders reject the flag.
+See [STAGE.COM](sdk/stage.s) for a complete ca65 example.
+
 
 The only accepted API requirements today are 0.0 (service-free Phase 1
 programs such as STATUS) and 1.0. All services under development for the
@@ -1152,12 +1171,13 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    another search candidate would have accepted it.
    The tail comes from the original text so tokenization cannot lose quotes
    or split a URL into switches. The pointer is valid only for this launch.
-2. The loader checks the directory type and reads 18 bytes into a local
-   header before allocating. It validates the JMP using an offset comparison,
+2. The loader checks the directory type and reads the 18-byte header
+   plus six more bytes for a staged image before allocating. It validates the JMP using an offset comparison,
    computes capacity from the first block in the [sorted list](src/memory.c),
-   then reserves the entire prefix as MEMORY_NATIVE. It reads only the
-   declared body and probes for one excess byte. Both short and long images
-   release the reservation. The input channel closes before execution.
+   then reserves the entire free prefix as MEMORY_NATIVE. On a full load,
+   it reads the declared body and probes for one excess byte. A staged
+   selector may request a short load without checking the unread tail.
+   The executable channel closes before the normal entry point runs.
    The loader checks active batch images and the executable against the
    pending destination, then initializes the file table and stages redirection.
 3. [native_enter](src/native.c) runs in resident RAM. It hides the
@@ -1314,6 +1334,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 
 | Stage | Checks |
 |---|---|
+| Phases 12B through 12E | Build 26353.1 passed 83 unit suites, linked checks and [staged loader tests](tests/native-preload.js) including a live batch, exact fit, invalid selector results, truncated and excess data, malformed bounds, output isolation and cleanup. VICE also passed ordinary native execution, HELP, and direct and redirected CLOCK help while SNAP and CLOCK were both resident. Hardware verification pending. |
 | Phase 12A | Build 26353.0 passed 83 unit suites, linked image checks and [CLOCK](tests/native-clock.js) and [SNAP](tests/native-snap.js) in VICE. CLOCK reconfigured and quit with SNAP loaded and insufficient space to reload CLOCK.COM. SNAP QUIT also worked from another drive. Hardware verification pending. |
 | Phase 11B | Build 26352.6 passed 82 unit suites, linked image checks and [VICE viewport tests](tests/native-viewport.js) for ownership, CLS, color scrolling, bottom-row input, EDIT and removal. VIEW occupies 184 bytes including metadata. [Page guard](tests/pageguard.c) verified all 17 error strings after replacing the switch with a table to fit bank 34. Viewport confirmed on hardware. |
 | Phases 11C and 11D | [Calendar and layout tests](tests/clock.js) and [CLOCK in VICE](tests/native-clock.js) use the same cartridge with controlled RTC samples. Hardware verification pending. |
@@ -2631,10 +2652,11 @@ years. COUNTRY selects field order, separators and 12-hour (a/p) or
 24-hour time. Uptime expands leftwards to 999h59m, then wraps to 0h00m.
 
 Run `node apps/clock/build.js` to produce [CLOCK.COM](apps/clock/clock.com).
-The current build needs 4,616 bytes plus the user block descriptor.
+Starting with build 26353.1, CLOCK needs 1,744 bytes for a short launch
+or 4,833 for installation, plus the 25-byte user block descriptor.
 The 2,111-byte payload has 326 relocation records and occupies 2,147 bytes
 including timer state and metadata. MEM /C shows 6,045 bytes free with
-CLOCK alone, or 3,455 with SNAP. Use cartridge 26353.0 or later.
+CLOCK alone, or 3,455 with SNAP. The staged binary requires 26353.1 or later.
 
 ### Phase 12A - Invocation messages
 
@@ -2666,8 +2688,7 @@ available. Keep existing CALLTSR messages independent of these events.
 | DOSPASSTHROUGH ($FF) | Try the next listener, then ordinary executable lookup. |
 
 CLOCK validates all options before changing any setting. /? passes
-through to the executable so the help text stays transient. That still
-requires room to load the executable. /Q, /QUIT and setting changes
+through to the initial image so the help text stays transient. /Q, /QUIT and setting changes
 work without it. SNAP only handles Q and QUIT. An explicit path can
 still use the previous installer logic, including CLOCK's CALLTSR.
 
@@ -2683,11 +2704,76 @@ Check MEM /C for unchanged IDs. CLOCK /TEXT:3 /BLINK:2 should report
 an error without applying the color. SNAP QUIT and CLOCK /Q should
 release both residents and restore all 25 rows.
 
-Preloaders, overlays and CHAIN remain design topics. A prefix loader
-would need to preserve the input stream across the first stage or pay
-for reopening and skipping data. Overlay placement and linking belong
-in the SDK. CHAIN additionally needs a defined transfer of foreground
-ownership and a failure path once the old image has been overwritten.
+### Phases 12B through 12E - Staged loading
+
+[The loader](src/fileutil.c) opens the program once. After validating
+the [extension](#staged-executable-extension) and initial capacity it
+reads the prefix, clears memory through the initial minimum and temporarily
+points the JMP at the selector. The usual $8000 call supplies X/Y as the
+exclusive limit. $C39C points to the read-only token vector, with count
+at $C39E. Argument zero is the program, including for explicit RUN.
+
+The executable still owns channel 2. Only GETVERSION, GETAPI, GETCMDLINE,
+GETARGC, GETARG, GETMEM, CONWRITE and FINDTSR are available. Other
+dispatched services return DOSBUSY without touching the file table.
+CONWRITE goes directly to the screen, even during redirection. Direct
+screen RAM writes are also possible. Leave KERNAL channels and devices
+alone. Keep ordinary output for main(). The special EXIT bridge returns
+to the loader just like RTS. A must be DOSLOADSHORT (0) or DOSLOADFULL
+(1). Any other result rejects the executable.
+
+On a short load, DOS closes the stream without validating any remaining
+bytes and sets the in-memory image and minimum words to the initial
+values. On a full load it checks the remaining capacity before reading
+the tail and verifying EOF. In both cases DOS restores the main JMP,
+closes the executable before setting up redirection, initializes the
+selected runtime area and re-enters at $8000. Only normal execution
+supplies the application exit status. File and allocation errors unwind
+without disturbing other owners. An invalid selector cannot leave an
+output file through ordinary DOS writes.
+
+The [Oscar64 builder](sdk/oscar64/build.js) accepts a nonempty deferred
+Buffer and emits two stack setup stubs. The prefix includes zero padding
+through the fixed frames. Both launch modes use the same addresses for
+code, initialized data and frames. Selector and main use separate calls
+with fresh stack pointers. Prefix bytes are not reread. Use locals during
+selection and never rely on changes to globals or heap state. The SDK
+does not combine staged builds with --workspace or custom codeStart.
+Use dosloaded() before accessing dosdeferred() from main.
+
+CLOCK's prefix is 1,616 bytes. The 3,089 deferred bytes include the
+resident template and fixups. Help, invalid switches, quitting and calls
+to an existing instance via explicit path need only the prefix. INVOKE
+still avoids opening the program at all for unqualified settings and
+removal. With CLOCK and SNAP installed contiguously, 3,430 bytes of
+foreground capacity remain. Help now fits. The full CLOCK image grew
+from 4,427 to 4,705 bytes. Installed size is unchanged.
+
+Build 26353.1 moved internal HELP into free space in bank 29 to make
+room in the loader bank. The selector reuses the native call frame and
+marks the inactive file table until FILE_BEGIN clears it. Shell BSS
+still ends at $7F3D. No new permanent buffer or handle is required.
+Overlay placement and CHAIN ownership transfer remain future work.
+
+The [launch measurement](tests/preload-benchmark.js) used PAL VICE,
+a true 1541 with IEC traps disabled and cartridge copies of the same
+two programs. The prior 4,429-byte CLOCK.COM was renamed PRIOR.COM.
+Each row is one sample from runcmd to normal program entry, including
+the selector when present. No RTC access or display time is included.
+
+| Command | Cartridge | 1541 |
+|---|---:|---:|
+| PRIOR /? | 0.862 s | 12.434 s |
+| CLOCK /? | 0.495 s | 6.496 s |
+| CLOCK (full) | 0.921 s | 13.132 s |
+
+For a hardware check, use STAGE, then STAGE ALL. Both print the
+selection message. Only the latter loads the final message from the
+tail. With STAGE ALL > RESULT the selection message should appear on
+screen and TYPE RESULT should show only Full image. Install SNAP and
+CLOCK together and try CLOCK /? > MANUAL. TYPE MANUAL should show
+the clock help. Avoid RUN CLOCK /? because RUN claims its own help
+switch.
 
 ### Sharing rules for future TSR file services
 

@@ -84,6 +84,12 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     assert(together);
     // Too little room for a second CLOCK.COM here. Successful dispatch
     // must operate on the original instance without reloading the image.
+    await run('cls');
+    await run('clock /?','Clock widget for MCS-DOS');
+    await run('cls');
+    await run('clock /? > 0:manual');
+    await run('type 0:manual','Clock widget for MCS-DOS');
+    assert.equal(await read(owner),together);
     await run('clock.com /text:15/ACCENT:2');
     assert.equal(await read(owner),together);
     assert.equal(await ink(1),15);assert.equal(await ink(20),2);

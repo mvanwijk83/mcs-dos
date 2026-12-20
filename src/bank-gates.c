@@ -5,6 +5,7 @@
  * Oscar64 allocates a shared call stack and registers for these direct calls.
  * Each returning gate restores the caller's mapping, including nested calls. */
 #include "core.h"
+#include "ultimate.h"
 
 /* Keep the saved mapping on the CPU stack: a C local held across the banked
  * call otherwise makes Oscar64 spill registers to its software stack in many
@@ -14,6 +15,23 @@
  * compiler's return registers in zero page intact across the pop. */
 #define BANK_PUSH(bank) __asm { lda 0x07f5; pha; lda #0+bank; jsr bank_map }
 #define BANK_POP() __asm { pla; jsr bank_map }
+
+__noinline int bank_ultimate_service(UByte op);
+__noinline int ultimate_service(UByte op)
+{
+    BANK_PUSH(BANK_ULTIMATE);
+    int result = bank_ultimate_service(op);
+    BANK_POP();
+    return result;
+}
+
+__noinline void bank_uctrlcmd(void);
+__noinline void uctrlcmd(void)
+{
+    BANK_PUSH(BANK_UCTRL);
+    bank_uctrlcmd();
+    BANK_POP();
+}
 
 __noinline unsigned char files_dispatch(unsigned char op);
 __noinline unsigned char native_files(unsigned char op)

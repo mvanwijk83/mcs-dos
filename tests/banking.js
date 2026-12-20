@@ -31,6 +31,16 @@ typedef struct HostRecord { unsigned char type; } HostRecord;
 typedef struct ImageLabel { unsigned char marker; } ImageLabel;
 static unsigned char failed, errors;
 static volatile unsigned char writeanswer;
+typedef unsigned char UByte;
+__noinline int bank_ultimate_service(UByte op) {
+    if (BANK_CURRENT!=BANK_ULTIMATE || op!=8) failed=53;
+    return writeanswer;
+}
+${gate('ultimate_service')}
+__noinline void bank_uctrlcmd(void) {
+    if (BANK_CURRENT!=BANK_UCTRL || ultimate_service(8)!=0xe7 || BANK_CURRENT!=BANK_UCTRL) failed=54;
+}
+${gate('uctrlcmd')}
 __noinline unsigned char files_dispatch(unsigned char op);
 __noinline unsigned char softiec_reply(unsigned char *data,unsigned int capacity,
                                       unsigned int *length,unsigned char *more);
@@ -182,6 +192,7 @@ int main(void) {
             sp = cpu_sp();
             for (k = 0; k < 100; ++k) editcmd();
             writeanswer=0xe7;
+            uctrlcmd();
             if(native_files(0x44)!=0xe7)return 52;
             p.dev = 29;
             if(memory_alloc(4096,text,MEMORY_TEMP)!=&allocation)return 48;

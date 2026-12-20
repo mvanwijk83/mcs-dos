@@ -1398,6 +1398,115 @@ path, FAT name and error text. It leaves the native frame, file handles
 and keyboard queue alone. Recheck scratch and zero-page ownership
 before enabling nested commands or additional callback capabilities.
 
+### UCTRL and the internal Ultimate service
+
+[UCTRL](UCTRL.md) is a shell command. Bank 37 implements the command
+and calls the internal Ultimate service in bank 36 via a resident gate.
+The native API remains at 1.0. No new public service or resident listener
+is installed. The two banks exchange scalar fields and copies of strings
+through the command scratch area at $C300. The native program arena,
+TSR allocations and the native gateway are unchanged. This scratch area
+belongs to the native frame while a program is running, so any future
+SDK exposure needs a separate caller-owned buffer.
+
+[The service](src/ultimate.c) reuses the device base identified at boot.
+A command discovers its IP address at most once. Control target $04
+provides drive information, power switching and reboot. The HTTP target
+performs local GET and PUT operations. The service bounds both FIFOs,
+checks the HTTP status and JSON errors, and frees its own header handles.
+Only known configuration items and scalar values are supported. No
+request to save configuration to flash is made. Firmware or a later menu
+save can still persist changes. Do not expect multiple PUTs to be atomic.
+
+[The command](src/uctrl.c) checks IEC assignments before changing drives,
+protects active batch images, redirected files, mounted drives and SUBST
+targets, and invalidates affected DOS device state. The development CRT
+continues mounting NATIVE.D64 on drive 8 via AUTOEXEC.BAT.
+
+Run node tests/uctrl.js for scripted UCI transactions,
+node tests/uctrl-linked.js against the assembled cartridge and
+node tests/uctrl-session.js for a linked VICE session without UCI.
+The earlier read-only experiment below was verified on hardware.
+Real configuration writes and machine actions require separate testing.
+
+Build 26354.1 uses 2,637 bytes in bank 36 and 4,322 bytes in bank 37.
+Resident headroom is 2,795 bytes, down 137 bytes from build 26353.4.
+The dynamic C stack remains 436 bytes. Both the source simulator and
+the linked-code harness passed 39 commands with 265 simulated UCI
+transactions. The latter runs the real cartridge code against scripted
+registers to catch optimizations that could skip destructive FIFO reads.
+
+Drive verification uses two forms of UCI Control GET_DRVINFO ($04 $29).
+Queries and preflight checks pass 1 for the effective IEC address. After
+configuration or power changes, pass 0 for the assigned address while
+still checking live model and power. The [firmware drive implementation](https://github.com/GideonZ/1541ultimate/blob/v3.15a/software/drive/c1541.cc)
+resets the emulated CPU at power-on and reads the effective address from
+drive RAM at $78 when powered. Reading that byte during initialization
+could cause a spurious failure in 26354.1. No fixed delay is needed.
+Build 26354.2 passed 42 commands and 274 simulated transactions in both
+the source and linked tests. The change costs 46 bytes in bank 36 and
+no additional resident RAM.
+
+UCTRL omits System Mode entirely, including the overview. On C64
+Ultimate firmware 1.2.1 with build 26354.2, a live PAL to NTSC change
+left bank 36 active with a UCI reply pending. The VIC switched from
+$E000 to $0400 ($D018 changed from $8B to $15 and $DD00 from $C4 to
+$97). DOS still had $E0 in $0288, so the screen showed EasyFlash code.
+Restoring PAL externally did not restart the shell. A reset in PAL
+restored normal operation. The reverse transition succeeded in a
+separate session. The cause of the difference remains unknown.
+
+Drive switches classify comma-separated values by type in any order.
+`/B:ON,9,1571` sets all three, `/B:ON,1571` keeps the configured ID
+and `/B:1571` changes the model alone. The parser rejects empty fields
+and duplicate types before any UCI operation. Omitted power is taken
+from the initial drive status. The command checks the effective
+address for active DOS users and the configured destination for
+collisions before power-on. Model changes may wake a drive, so power
+is checked again after configuration. SoftIEC accepts `/S:ON,11`,
+`/S:UCI` or `/S:OFF`. With just an ID, only the bus number is written,
+preserving disabled or UCI-only mode. Turbo and joystick controls use `/T` and
+`/J`. See [UCTRL](UCTRL.md) for all options and hardware checks.
+
+Build 26354.5 passed 111 commands and 563 simulated UCI transactions
+in both harnesses. Banks 36 and 37 use 2,669 and 4,210 bytes
+respectively. Resident headroom is 2,806 bytes.
+
+#### RESTTEST feasibility probe
+
+[RESTTEST.COM](apps/uctrl/resttest.c) is a standalone read-only experiment.
+Build it with `node apps/uctrl/build.js`. This produces the application in
+`apps/uctrl` and a separate `dev/resttest.d64`. With that disk mounted
+on drive 8, run `8:RESTTEST.COM` followed by `ECHO %ERRORLEVEL%`.
+No new shell build or SDK service is needed.
+
+RESTTEST checks for an idle interface at $DF1C or $DE1C, identifies
+HTTP target $06 and uses Network target $03 to find the first configured
+IPv4 address. It makes two HTTP GET requests to that address on port 80.
+The first asks for `/v1/version` (the REST API version). The second
+asks for `/v1/configs/Drive%20A%20Settings/Drive%20Type` to see which
+values the firmware advertises. It uses RAW exchange, prints the HTTP
+status line and JSON, and frees its own header after each exchange.
+It never uses FREE_ALL, changes a setting or sends a machine command.
+
+The probe expects one UCI reply per GET and a web server that can be
+queried without credentials. It accepts a 200 response with a JSON
+object containing the expected quoted field name. This is a transport
+test, not a general JSON parser. `Local REST OK` and ERRORLEVEL 0
+require both checks. The minimum allocation is 3,472 bytes including
+a 256-byte stack. `node tests/resttest.js` checks the emitted requests,
+FIFO reads and cleanup on a simulated 503. VICE without UCI reports
+`No UCI` and returns 1.
+
+On a C64 Ultimate running firmware 1.2.1, the standalone program ran
+from an emulated 1541 on drive 8. With **C64 and Cartridge Settings →
+Command Interface** disabled, the probe found no UCI. Enabling it
+exposed UCI at $DF1C without a reset. Both GETs to the machine's own
+LAN address passed and ERRORLEVEL was 0. The 157-byte configuration
+reply gave current and default type 1541 and choices 1541, 1571 and
+1581. The test did not exercise configuration writes through UCI,
+authentication, larger replies or operation without a LAN address.
+
 ## Building and verifying
 
 Use the [project toolchain](build.md), plus ca65 and ld65 from cc65 for

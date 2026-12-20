@@ -31,6 +31,8 @@
 #pragma compile("ultdir.c")
 #pragma compile("mount.c")
 #pragma compile("boot.c")
+#pragma compile("ultimate.c")
+#pragma compile("uctrl.c")
 #pragma compile("session.c")
 #pragma compile("tape.c")
 #pragma compile("locale.c")

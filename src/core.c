@@ -4,6 +4,7 @@
 /* Resident shell state and services. Command banks share these buffers and
  * call back here for output, parsing and I/O while their ROM bank is visible. */
 #include "core.h"
+#include "ultimate.h"
 #include "memory.h"
 #include "../build/easyflash/build-number.h"
 Entry directory_entries[MAXFILES];
@@ -120,7 +121,7 @@ const char *const commands[] = {
     "PRINT", "REM",    "REN",    "RUN",    "TYPE",  "VOL",      "VER",      "SET",
     "REBOOT", "ATTRIB", "FIND", "DISKINIT", "TAPECOPY", "SYSINFO", "KEY", "CD",
     "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK", "DATE", "TIME", "NLSFUNC",
-    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL", "UNLOAD"};
+    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL", "UNLOAD", "UCTRL"};
 
 /* A foreground viewport is temporary. Only a successful KEEPVIEWPORT
  * commits the bounds restored on return to the shell. Rows are inclusive
@@ -1198,6 +1199,9 @@ __noinline void bank_executecommand(char *s)
         break;
     case 12:
         labelcmd();
+        break;
+    case 51:
+        uctrlcmd();
         break;
     case 50:
     case 13:

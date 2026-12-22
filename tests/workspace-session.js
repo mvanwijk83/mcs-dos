@@ -38,7 +38,7 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     await command(`attach "${disk}" 8`);
     await enter('nlsfunc US');
     let text=await enter('mem');
-    assert(text.includes(layout.freeRam.toLocaleString('en-US').padStart(8)+' bytes free'),text);
+    assert(text.includes(require('./mem-report')(layout)),text);
     await keys('large.bat\\x0d');
     await until(s=>s.includes('WORKSPACE-PAUSED'));
     const active=await blocks();
@@ -50,11 +50,13 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     await keys('\\x20');
     await until(s=>s.endsWith('8:\\>'));
     assert.deepEqual(await blocks(),[],'EOF releases source');
-    text=await enter('type 0:alloc.txt');
+    text=await enter('type 0:alloc.txt /h:6');
     assert(text.includes('LARGE.BAT') && text.includes('run'),text);
     const first='$'+active[0].start.toString(16).toUpperCase();
     const last='$'+(layout.workspace.end-1).toString(16).toUpperCase();
     assert(text.includes(first+' '+last),text);
+    text=await enter('type 0:alloc.txt /t:17');
+    assert(text.includes(require('./mem-report')(layout,active[0].size,active[0].start)),text);
     for(const name of ['exit','error','full','oom']) {
         await enter('cls');text=await enter(name+'.bat');
         assert.deepEqual(await blocks(),[],name+' releases source');
@@ -66,6 +68,6 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     assert.deepEqual(await blocks(),[],'STOP releases source');
     text=await enter('mem /c');
     assert(text.includes('Modules using memory:\n\nStart End') && text.includes('None\n\nMemory summary:\n\n'),text);
-    assert(!text.includes('LARGE.BAT') && text.includes(layout.freeRam.toLocaleString('en-US').padStart(8)+' bytes free'),text);
+    assert(!text.includes('LARGE.BAT') && text.includes(require('./mem-report')(layout)),text);
     console.log('PASS contiguous workspace, large/exact-fit/OOM batches, MEM /C, flash output and allocation cleanup');
 }).catch(error=>{console.error(error);process.exitCode=1;});

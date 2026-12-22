@@ -116,6 +116,8 @@ DOSFINDTSR      = $31
 DOSREMOVETSR    = $32
 DOSCALLTSR      = $33
 DOSKEEPVIEWPORT = $34 ; KEEP including interval, followed by top and height
+DOSKEEPMOVE     = $35 ; KEEP incl. interval, top/height (0,0 for none),
+                     ; .word pointer offsets table, .byte count, required
 DOSINIT         = $01
 DOSPROMPT       = $02
 DOSTIMER        = $04

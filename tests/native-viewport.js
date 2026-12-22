@@ -33,7 +33,11 @@ require('./shell')('viewport-session',async ({command,disk,keys,until,memory,ent
     assert((await run('view')).includes('Viewport already owned'));
     await run('cls');
     await run('ver');
-    assert((await run('mem /c')).join('\n').toLowerCase().includes('view.com'));
+    await keys('mem /c\\x0d');
+    const listing=await until(s=>s.includes('Press any key to continue'));
+    assert(listing.toLowerCase().includes('view.com'),listing);
+    await keys('\\x20');
+    assert((await until(prompt)).includes('Largest program size'));
     const image=require('path').resolve('build/view-test/viewport.png').replaceAll('\\','/');
     await command('screenshot "'+image+'" 2');
     await run('cls');

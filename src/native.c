@@ -645,7 +645,7 @@ static __noinline void native_dispatch(void)
         FS->diagnostic[0] = NATIVE_A = storage_info(service,address);
         optionalheader = 0;
         break;
-    case 0x30: case 0x31: case 0x32: case 0x33: case 0x34:
+    case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35:
         resident_service(service);
         break;
     case 0x54: /* READDIR */

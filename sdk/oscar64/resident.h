@@ -1,5 +1,8 @@
 #ifndef DOS_RESIDENT_H
 #define DOS_RESIDENT_H
+/* A writable pointer slot. List its symbol in the TSR builder's pointers
+ * option and pass the generated offsets to doskeepmove. */
+#define DOSPERSIST(type) __export type *
 /* Only DOSFILEIO may call dosgetenv, dosgetcountry, dosgetdatetime
  * and the DOS file subset in mcsdos.h.
  * For DOSKEY return a key or zero. */

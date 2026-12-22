@@ -16,6 +16,15 @@
 #define BANK_PUSH(bank) __asm { lda 0x07f5; pha; lda #0+bank; jsr bank_map }
 #define BANK_POP() __asm { pla; jsr bank_map }
 
+__noinline unsigned char bank_resident_move(unsigned int address, unsigned char id);
+__noinline unsigned char resident_move(unsigned int address, unsigned char id)
+{
+    BANK_PUSH(BANK_RELOCATE);
+    unsigned char result = bank_resident_move(address,id);
+    BANK_POP();
+    return result;
+}
+
 __noinline int bank_ultimate_service(UByte op);
 __noinline int ultimate_service(UByte op)
 {

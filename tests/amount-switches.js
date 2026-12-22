@@ -3,7 +3,7 @@ require('./setup');
 const fs = require('fs');
 const {functions} = require('./source');
 let code = 'static unsigned char noseparators,validate,ox;\n' +
-           functions('decimal', 'allocated', 'reportoptions', 'memory_amount', 'memory_address', 'memory_listing', 'memcmd', 'deletable',
+           functions('decimal', 'allocated', 'reportoptions', 'memory_row', 'memory_text', 'memory_amount', 'memory_address', 'memory_listing', 'memcmd', 'deletable',
                'delcmd', 'mounted_image_info', 'driveinfo', 'volcmd');
 code = code.replace(/static (?:unsigned char|int) deletable\(const Path \*p\)\s*\{[\s\S]*?\n\}/,
     'static unsigned char deletable(void *p) { return 1; }');
@@ -30,24 +30,15 @@ static unsigned char envready;
 static char *envget(const char *name) { return 0; }
 static unsigned int count = 2;
 static unsigned int freeblocks = 660;
-static char BSSEnd;
-#define SHELL_STACK_SIZE 2048U
-#define WORKSPACE_START 32768U
-#define WORKSPACE_END 40960U
-#define WORKSPACE_SIZE (WORKSPACE_END-WORKSPACE_START)
-#define HIDDEN_STATE_SIZE 4415U
-#define COMMAND_SCRATCH_SIZE ${require('./source').constant('COMMAND_SCRATCH_SIZE')}
+#define BSSEnd (*(char *)0x750a)
 typedef struct {char data[1440];} History;
-#define MEMORY_RUN 1
-#define MEMORY_BATCH 1
-#define MEMORY_NATIVE 2
-#define MEMORY_RESIDENT 5
-#define MEMORY_CONTEXT 4
-typedef struct MemoryBlock {struct MemoryBlock *next;unsigned int size,bytes;char name[17];unsigned char kind,state;} MemoryBlock;
-static MemoryBlock records[3], *memory_blocks, *batch_image;
-static unsigned int memory_start(const MemoryBlock *b) {return b==records?0x8000:b==records+1?0x9800:0x9c00;}
+static MemoryBlock records[3];
+MemoryBlock *memory_blocks, *batch_image;
+unsigned int memory_start(const MemoryBlock *b) {return b==records?0x8000:b==records+1?0x9800:0x9c00;}
 static unsigned int freebytes=2000;
-static unsigned int freememory(void) { return freebytes; }
+unsigned int memory_free(void) { return freebytes; }
+static unsigned char view_top, view_bottom=24, pagelines, pauses, cancel;
+static unsigned char page(void) { ++pauses; return !cancel; }
 
 static struct {
     unsigned char dev; char name[17]; char dir[128];
@@ -291,7 +282,7 @@ int main(void)
     }
     reset(0, 0);
     memcmd();
-    if (errors || !strstr(out, "65,536 bytes total") || !strstr(out, "bytes reserved for C64") ||
+    if (errors || !strstr(out, "Total memory         65,536 bytes") || !strstr(out, "Reserved for C64      6,432") ||
         strstr(out, "REU"))
         return 3;
     reset("/s", 0);
@@ -467,12 +458,26 @@ int main(void)
         driveinfo(9);
         if (!strstr(out, "Disk image:  11:\\\\@1\\\\GAME.D64\\n")) return 37;
     }
-    freebytes=WORKSPACE_SIZE;
+    redirected=0;freebytes=WORKSPACE_SIZE;
     reset(0,0);memcmd();
-    if(!strstr(out,"       0 bytes allocated in user space") || strstr(out,"Memory summary:")) return 41;
+    if(strcmp(out,"Memory summary:\\n\\n  Resident shell       27,402\\n  DOS workspace        12,512\\n"
+        "  ROM window (shared)   8,192\\n  Reserved for C64      6,432\\n  User space            8,192\\n"
+        "  Unused                2,806\\n  -------------------- ------\\n  Total memory         65,536 bytes\\n"
+        "\\nUser space:\\n\\n  Total user space      8,192\\n  Allocated                 0\\n"
+        "  Free                  8,192\\n  Largest program size  8,167 bytes\\n")) return 41;
+    pauses=0;
     reset("/C",0);memcmd();
     if(!strstr(out,"Modules using memory:\\n\\nStart End") ||
-       !strstr(out,"----\\nNone\\n\\nMemory summary:\\n\\n")) return 42;
+       !strstr(out,"----\\nNone\\n\\nMemory summary:\\n\\n") || pauses) return 42;
+    view_bottom=23;reset("/C",0);memcmd();
+    if(pauses!=1 || !strstr(out,"Largest program size"))return 51;
+    cancel=1;reset("/C",0);memcmd();
+    if(pauses!=2 || strstr(out,"Memory summary:"))return 52;
+    cancel=0;view_top=16;pauses=0;reset(0,0);memcmd();
+    if(pauses!=2 || !strstr(out,"Largest program size"))return 53;
+    redirected=1;pauses=0;reset("/C",0);memcmd();
+    if(pauses || !strstr(out,"Largest program size"))return 54;
+    redirected=view_top=0;view_bottom=24;
     freebytes=WORKSPACE_SIZE-1792;
     reset("/C",0);
     memory_blocks=records;records[0].next=records+1;records[1].size=1024;records[1].bytes=1023;
@@ -484,15 +489,15 @@ int main(void)
        !strstr(out,"$9800 $9BFF  1,024 BUILD.BAT        wait")) return 39;
     if(strstr(out,"TOOL.EXE")>strstr(out,"BUILD.BAT")) return 40;
     if(strstr(out,"\\nNone\\n") || !strstr(out,"\\n\\nMemory summary:\\n\\n")) return 43;
-    { char *row=out;while(*row){char *end=strchr(row,10),*bytes=strstr(row," bytes ");
-      if(bytes && (!end||bytes<end) && (row[0]!=' '||row[1]!=' '||bytes-row!=8)) return 44;
-      if(!end)break;row=end+1;} }
-
+    if(!strstr(out,"Largest program size      0 bytes"))return 44;
     reset(0,0);memcmd();
-    if(!strstr(out,"   1,792 bytes allocated in user space") || strstr(out,"Modules using memory:")) return 45;
-    if(!strstr(out,"   8,192 bytes ROM window (shared)")) return 47;
+    if(!strstr(out,"Allocated             1,792") || strstr(out,"Modules using memory:")) return 45;
+    if(!strstr(out,"ROM window (shared)   8,192")) return 47;
     locale.thousands=0;reset(0,0);memcmd();
-    if(!strstr(out,"  65536 bytes total memory") || !strstr(out,"   1792 bytes allocated in user space")) return 46;
+    if(!strstr(out,"Total memory          65536 bytes") || !strstr(out,"Allocated              1792")) return 46;
+    memory_blocks=records+1;freebytes=WORKSPACE_SIZE-1024;reset(0,0);memcmd();
+    if(!strstr(out,"Largest program size   6119 bytes") || !strstr(out,"Free                   7168"))return 50;
+    memory_blocks=records;
     records[0].kind=records[1].kind=MEMORY_BATCH;
     records[0].state=records[1].state=2;strcpy(records[0].name,"parent.bat");strcpy(records[1].name,"build.bat");
     records[1].next=records+2;records[2].size=54;records[2].kind=MEMORY_CONTEXT;records[2].state=2;strcpy(records[2].name,SYSOUT_CALL_STATE);
@@ -504,7 +509,7 @@ int main(void)
 }
 `;
 fs.writeFileSync('build/test-amount-switches.c', harness);
-require('./simulator')('build/test-amount-switches.c');
+require('./simulator')('build/test-amount-switches.c', {memory:true});
 
 console.log(
     'PASS full MEM/CHKDSK reports, removed switch rejection, drive arguments and DEL confirmation');

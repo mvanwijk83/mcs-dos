@@ -1,13 +1,19 @@
 // Use a disposable cartridge and the freshly built example disk. Run after sdk/examples.js.
 const assert=require('assert/strict'),path=require('path');
-require('./shell')('native-tsr',async ({command,enter})=>{
+require('./shell')('native-tsr',async ({command,enter,keys,until})=>{
     const disk=path.resolve('build/native-examples/native.d64').replaceAll('\\','/');
     await command('detach 8');
     await command('attach "'+disk+'" 8');
     async function check(line,...expected) {
         // CLS sets ERRORLEVEL. Preserve the immediately preceding INIT result.
         if (!line.startsWith('echo ')) await enter('cls');
-        const text=await enter(line,100);
+        let text;
+        if (line==='mem /c' && expected.length===3) {
+            await keys('mem /c\\x0d');
+            text=await until(s=>s.includes('Press any key to continue'));
+            await keys('\\x20');
+            assert((await until(s=>s.endsWith('8:\\>'))).includes('Largest program size'));
+        } else text=await enter(line,100);
         console.log(text);
         for (const part of expected) assert(text.includes(part),text);
         return text;

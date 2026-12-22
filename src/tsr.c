@@ -10,16 +10,7 @@ __noinline void bank_memcmd(void);
 __noinline MemoryBlock *bank_memory_alloc(Word size, const char *name, Byte kind);
 __noinline void bank_memory_release(MemoryBlock *block);
 
-typedef struct Resident {
-    Byte signature[4];
-    Word entry;
-    Byte events;
-} Resident;
-typedef struct Keep {
-    Byte signature[4];
-    Word image, length, entry, table, count;
-    Byte events;
-} Keep;
+#include "resident-layout.h"
 
 static Resident *metadata(MemoryBlock *block)
 {
@@ -353,7 +344,7 @@ static void periodic(void)
 
 /* Validate everything before consuming the installer. Relocate its source
  * image in place, then memmove it up. No second payload buffer is needed. */
-static Byte keep(Word address)
+static Byte keep(Word address, Byte movable)
 {
     Keep k;
     Word i, off, prev=0, size, base, span;
@@ -385,6 +376,13 @@ static Byte keep(Word address)
     }
     id=resident_id;
     do { if (!++id) ++id; } while (instance(id));
+    if (movable) {
+        result=resident_move(address,id);
+        if (result) {
+            if (b!=app) bank_memory_release(b);
+            return result;
+        }
+    }
     base=(Word)b-size;
     image=(Byte *)k.image;
     NATIVE_KEEP=1; /* No return into the installer past this point. */
@@ -408,6 +406,7 @@ static Byte keep(Word address)
         result=invoke(b,1,0);
         if (result) {
             /* The loader still owns app and releases it after FILE_END. */
+            if (movable) resident_move(0,id);
             if (b==app) b->kind=MEMORY_NATIVE;
             else bank_memory_release(b);
             return result;
@@ -422,21 +421,30 @@ static Byte keep(Word address)
     return OK;
 }
 
+/* Retire the map before its instance ID can be reused. Actual moves wait
+ * until the main loop, including removal from a foreground API call. */
+static void release_resident(MemoryBlock *b)
+{
+    if (move_floor!=MOVE_END) resident_move(0,b->state);
+    bank_memory_release(b);
+}
+
 static Byte service(Byte op, Word address)
 {
     Byte *p=(Byte *)address, id;
     MemoryBlock *b;
-    if (op==0x30) return keep(address);
-    if (op==0x34) {
+    if (op==0x30) return keep(address,0);
+    if (op==0x34 || op==0x35) {
         /* KEEPVIEWPORT appends top and height after the fixed interval
          * byte. Copy both before relocation can overwrite the request. */
         Byte top, height, result;
-        if (!inside(address,sizeof(Keep)+3)) return INVALID;
+        if (!inside(address,op==0x35?sizeof(MoveRequest):sizeof(Keep)+3)) return INVALID;
         top=p[sizeof(Keep)+1];
         height=p[sizeof(Keep)+2];
+        if (op==0x35 && !height) return top ? INVALID : keep(address,1);
         if (!VALID_VIEW(top,height)) return INVALID;
         if (view_owner) return BUSY;
-        result=keep(address);
+        result=keep(address,op==0x35);
         if (!result) {
             home_top=top;
             home_bottom=top+height-1;
@@ -463,7 +471,7 @@ static Byte service(Byte op, Word address)
         if (address>255) return INVALID;
         b=instance((Byte)address);
         if (!b) return MISSING;
-        bank_memory_release(b);
+        release_resident(b);
         refresh_events();
         return OK;
     }
@@ -495,7 +503,7 @@ static Byte deliver_command(void)
         reply=invoke(b,TSR_INVOKE,0);
         if (reply==255) continue;
         if (reply==254) {
-            bank_memory_release(b);
+            release_resident(b);
             refresh_events();
             reply=0;
         }
@@ -518,6 +526,8 @@ static void unload(void)
             next=b->next;
             if (b->kind==MEMORY_RESIDENT) bank_memory_release(b);
         }
+        move_floor=MOVE_END;
+        compact_pending=0;
         return;
     }
     if (*s=='/') {
@@ -540,7 +550,7 @@ static void unload(void)
                 found=b;
             }
     }
-    if (found) bank_memory_release(found);
+    if (found) release_resident(found);
     else error("Resident not found");
     return;
 invalid:

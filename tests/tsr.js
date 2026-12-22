@@ -6,7 +6,9 @@ const probe=relocate(base=>Buffer.from([base+0xfa,0x55,(base+0xfa)>>8,0xff]));
 assert.deepEqual([...probe.fixups],[0,0,0,2,128,250]);
 const c=require('../sdk/tsr').build('sdk/ctsr.c','MCSLABS.CTSR',{out:'build/tsr-test'});
 const memory=fs.readFileSync('src/memory.c','utf8').split('MemoryBlock *memory_blocks,')[1];
-const tsr=fs.readFileSync('src/tsr.c','utf8').split('#pragma data(memory_data)')[1];
+const tsr=fs.readFileSync('src/tsr.c','utf8').split('#pragma data(memory_data)')[1]
+    .replace('"resident-layout.h"','"../src/resident-layout.h"');
+const moving=fs.readFileSync('src/relocate.c','utf8').split('#pragma data(relocate_data)')[1];
 const types=fs.readFileSync('src/native-state.h','utf8').split('enum { READING')[0];
 fs.writeFileSync('build/test-tsr.c',`
 #pragma heapsize(0)
@@ -24,6 +26,7 @@ unsigned char workspace[960];
 #undef working_set
 #undef working_get
 #undef working_clear
+#include <stddef.h>
 #include "../src/memory.h"
 #include "../src/native.h"
 ${types}
@@ -54,6 +57,9 @@ static void bank_viewport(Byte op) {
     if (op==VIEW_RELEASE) { view_owner=home_top=0; home_bottom=24; }
 }
 ${tsr}
+void ram_read(void *dst,const void *src,Word n){memcpy(dst,src,n);}
+${moving}
+__noinline Byte resident_move(Word address,Byte id){return bank_resident_move(address,id);}
 static const Byte payload[]={${c.image.join(',')}};
 static const Byte fixes[]={${c.fixups.join(',')}};
 #define K ((Keep *)0x8010)
@@ -256,6 +262,57 @@ int main(void){
     if(b->kind==MEMORY_NATIVE) bank_memory_release(b);
     bank_resident_service(1);
     if(memory_blocks || view_owner)return 61;
+    memory_reset();
+    /* A pinned batch above two residents. Move the lower resident twice,
+     * first over a small overlapping gap, then to the very top. */
+    batchblock=bank_memory_alloc(127,"batch",MEMORY_BATCH);
+    a=start();
+    MoveRequest *q=(MoveRequest *)K;
+    memset(q,0,sizeof(MoveRequest));
+    K->image=0x8100;K->length=8;K->events=1;
+    P[1]=77;
+    if(service(0x35,0x8010)!=77 || move_floor!=MOVE_END)return 62;
+    bank_memory_release(a);
+    a=start();q->required=1;
+    K->length=8;
+    if(service(0x35,0x8010) || a->size!=40)return 63;
+    b=start();
+    q->pointers=0x8080;q->count=4;
+    Word *slots=(Word *)0x8080;
+    slots[0]=10;slots[1]=12;slots[2]=14;slots[3]=16;
+    K->count=4;
+    *(Word *)R=4;*(Word *)(R+3)=0x8005;R[5]=241;
+    *(Word *)(R+6)=6;*(Word *)(R+9)=0x80e0;R[11]=211;
+    *(Word *)(P+4)=0x80f1;P[6]=211;P[224]=128;
+    slots[0]=5;if(service(0x35,0x8010)!=INVALID)return 64;
+    slots[0]=11;if(service(0x35,0x8010)!=INVALID)return 65;
+    slots[0]=10;
+    if(service(0x35,0x8010))return 66;
+    addr=memory_start(b);
+    Word *fields=(Word *)(addr+10);
+    fields[0]=addr+247;fields[1]=0;fields[2]=0xe000;fields[3]=addr+256;
+    if(service(0x32,1) || !compact_pending)return 67;
+    for(Byte turn=0;turn<2;++turn) {
+        if(turn)bank_batch_release();
+        if(!compact_pending || resident_move(0,0) || compact_pending)return 68;
+        b=instance(2);
+        addr=memory_start(b);
+        if(addr!=0xa000-288-(turn?0:152) || metadata(b)->entry!=addr)return 69;
+        fields=(Word *)(addr+10);
+        if(fields[0]!=addr+247 || fields[1] || fields[2]!=0xe000 || fields[3]!=addr+256)return 70;
+        if(*(Word *)(addr+4)!=addr+241 || *(Byte *)(addr+6)!=(Byte)(addr+211) ||
+            *(Byte *)(addr+224)!=(Byte)((addr+211)>>8))return 71;
+    }
+    if(service(0x32,2) || move_floor!=MOVE_END || memory_blocks)return 72;
+    /* No room beneath ROM. Required mobility rejects without consuming
+     * the installer, optional mobility installs a fixed resident. */
+    a=start();q->count=0;q->required=1;
+    move_floor=0xa000+HIDDEN_STATE_SIZE;
+    if(service(0x35,0x8010)!=FULL || NATIVE_KEEP)return 73;
+    q->required=0;
+    if(service(0x35,0x8010) || a->kind!=MEMORY_RESIDENT)return 74;
+    bank_resident_service(1);
+    if(move_floor!=MOVE_END || memory_blocks)return 75;
     return 0;
 }
 `);

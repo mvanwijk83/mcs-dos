@@ -3,7 +3,7 @@
 
 int main(void)
 {
-    DosKeep k;
+    DosKeepMove k;
     char arg[6];
     unsigned char id=dosfindtsr(CSIG,0);
     if (dosgetargc()!=1) {
@@ -14,13 +14,16 @@ int main(void)
         return id ? dosremovetsr(id) : 0;
     }
     if (id) return doswrite("SNAP.COM: Already installed\n");
-    k.signature=CSIG;
-    k.image=payload;
-    k.length=sizeof(payload);
-    k.entry=0;
-    k.fixups=fixups;
-    k.count=sizeof(fixups)/3;
-    k.events=DOSKEY|DOSPROMPT|DOSFILEIO|DOSINVOKE;
+    k.keep.signature=CSIG;
+    k.keep.image=payload;
+    k.keep.length=sizeof(payload);
+    k.keep.entry=0;
+    k.keep.fixups=fixups;
+    k.keep.count=sizeof(fixups)/3;
+    k.keep.events=DOSKEY|DOSPROMPT|DOSFILEIO|DOSINVOKE;
+    k.view.top=k.view.height=0;
+    k.pointers=0;
+    k.count=k.required=0;
     dosconwrite("SNAP.COM: Installed\n");
-    return doskeep(&k);
+    return doskeepmove(&k);
 }

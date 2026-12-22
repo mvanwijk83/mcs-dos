@@ -175,7 +175,30 @@ the relocated output with independent links. This works for ordinary
 absolute addresses and split low/high operands. Avoid addresses transformed
 by arithmetic other than a constant offset, layout-dependent assembly,
 uninitialized assembly sections, heap calls and zero-page globals.
-Test every new runtime or compiler version on the target. All events are synchronous. Ordinary callbacks return DOSBUSY on DOS
+Test every new runtime or compiler version on the target.
+
+**Movable residents (build 26355.1)**
+Use DosKeepMove and doskeepmove for a resident that can move between
+commands. Fill k.keep as for KEEP, set k.view.top and k.view.height
+to zero for no viewport, and set k.required to 1 to require a map or
+0 to allow fixed fallback. With no persistent pointers, set k.pointers
+to NULL and k.count to zero. Ordinary static fixups are automatic.
+
+For a pointer that survives callback return, declare a writable global
+such as `DOSPERSIST(unsigned char) cursor;` and pass
+`pointers: ['cursor']` in the builder options. Both steps are needed.
+Embed the returned pointers array as unsigned int offsets in the
+installer and supply its address and element count in k.pointers and
+k.count. Assign cursor in INIT or later. DOS adjusts values pointing
+inside the payload or one past its end. See the [complete C test](../tests/movable.js).
+
+Assembly installers use DOSKEEPMOVE with the same sorted table of word
+offsets, e.g. `.word cursor-payload_base`. Do not overlap another slot
+or a static fixup. Keep inter-resident references as IDs. Use KEEP or
+KEEPVIEWPORT if external code requires a stable address. See the
+[request layout](../NATIVE.md#phase-13--movable-residents).
+
+All events are synchronous. Ordinary callbacks return DOSBUSY on DOS
 calls. The deferred file I/O exception is described below. See [events.c](events.c) and [events-install.c](events-install.c)
 for PROMPT, TIMER, IDLE and KEY. For DOSTIMER, initialize DosKeep.interval
 to 1–255 ticks. Without it, the old 15-byte request remains valid.

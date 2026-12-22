@@ -13,7 +13,7 @@
   "HELP": "Displays help on MCS-DOS commands.\n\n  HELP [command]\n\n[command]\n  Displays help on that command.\n\nCOMMAND /? also displays help. If no\ncommand is specified, a list of valid\ncommands is displayed.",
   "LABEL": "Creates, changes, or deletes the volume\nlabel or ID of a disk.\n\nLABEL [drive:] [/I] [label]\n\n  /I  Changes the disk's two-character\nID.",
   "UNLOAD": "Removes resident programs from memory.\n\nUNLOAD filename\nUNLOAD /I:id\nUNLOAD /A\n\n  filename  Program name.\n  /I:id     Resident program ID.\n  /A        Terminates all resident\nprograms.\n\nResident program IDs identify individual\ninstances and are listed by MEM /C.",
-  "MEM": "Displays the amount of used and free\nmemory in your system.\n\nMEM [/C]\n\n  /C  Classifies programs by memory\n      address and usage.",
+  "MEM": "Displays memory usage and the largest\npossible native program size.\n\nMEM [/C]\n\n  /C  Classifies programs by memory\n      address and usage.",
   "MOVE": "Moves a file to another location, or\nrenames a directory within its parent.\n\nMOVE source destination [/P]\n\n  /P   Suppresses confirmation prompt to\n       prompt to overwrite an existing\n       file.\n  /-P  Causes confirmation prompt to\n       overwrite an existing file, even\n       when suppressed with COPYCMD.",
   "PAUSE": "Suspends processing of a batch program\nand waits for a key to resume.\n\nPAUSE [message]",
   "PRINT": "Sends the contents of a file to a\nprinter.\n\nPRINT filename [PRN|LPT1|LPT2|4:|5:]\n\nOmit the printer to use PRN. Set PRN in\nCONFIG.SYS. LPT1 and LPT2 select IEC\ndevices 4 and 5.",

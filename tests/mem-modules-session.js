@@ -16,14 +16,16 @@ require('./shell')('mem-modules', async ({disk, command, enter, keys, until}) =>
     await command(`attach "${disk}" 8`);
     await enter('cls');
     await keys('parent.bat\\x0d');
-    let text = await until(s => s.includes('PARENT-HOLD'));
+    let text = await until(s => s.includes('Press any key to continue'));
     assert(/PARENT\.BAT +run/.test(text), text);
     assert(/CHILD\.BAT +wait/.test(text), text);
     assert(!text.includes('Call state'), text);
     await keys('\\x20');
+    await until(s => s.includes('PARENT-HOLD'));
+    await keys('\\x20');
     await until(s => s.endsWith('8:\\>'));
     await enter('cls');
-    text = await enter('type 0:child.txt');
+    text = await enter('type 0:child.txt /h:8');
     assert(/PARENT\.BAT +wait/.test(text), text);
     assert(/CHILD\.BAT +run/.test(text), text);
     assert(/Call state[ \t]*(?:\r?\n|$)/.test(text), text);

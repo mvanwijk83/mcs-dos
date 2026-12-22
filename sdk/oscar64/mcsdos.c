@@ -488,6 +488,11 @@ __noinline unsigned char doskeepviewport(const DosKeepViewport *request)
     return change(0x34,request);
 }
 
+__noinline unsigned char doskeepmove(const DosKeepMove *request)
+{
+    return change(0x35,request);
+}
+
 __noinline unsigned char dosfindtsr(unsigned long signature, unsigned char previous)
 {
     unsigned char request[5];

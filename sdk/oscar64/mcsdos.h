@@ -213,6 +213,15 @@ typedef struct DosKeepViewport {
     DosViewport view;
 } DosKeepViewport;
 unsigned char doskeepviewport(const DosKeepViewport *request);
+/* Opt in to movement between callbacks. Set both view fields to zero
+ * for no viewport. Offsets identify writable words in the payload. */
+typedef struct DosKeepMove {
+    DosKeep keep;
+    DosViewport view;
+    const unsigned int *pointers;
+    unsigned char count, required;
+} DosKeepMove;
+unsigned char doskeepmove(const DosKeepMove *request);
 #define DOSINIT 1
 #define DOSPROMPT 2
 #define DOSTIMER 4

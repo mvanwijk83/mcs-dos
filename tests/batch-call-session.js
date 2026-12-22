@@ -25,7 +25,8 @@ require('./shell')('batch-call',async({disk,command,enter,keys,until,memory})=>{
   'fatal.bat':'@echo off\rcall syntax.bat\recho WRONG\r',
   'job.bat':'@echo off\rfor %%a in (A B) do (call jobchild.bat %1\rif not errorlevel 31 echo WRONG\recho JOB-RETURNED\rexit /b 32)\recho WRONG\r',
   'jobchild.bat':'@echo off\rif %1==LOCAL exit /b 31\rcall jobdeep.bat %1\recho WRONG\r',
-  'jobdeep.bat':'@echo off\rfor %%b in (1 2) do (if %1==GLOBAL exit 47\rmissing\rexit)\recho WRONG\r',
+  // An extensionless "missing" now runs the missing.bat fixture above.
+  'jobdeep.bat':'@echo off\rfor %%b in (1 2) do (if %1==GLOBAL exit 47\rnosuchcmd\rexit)\recho WRONG\r',
   'chain.bat':'@echo off\rfor %%a in (A B) do (call chainchild.bat %%a %2\rif not errorlevel 37 echo WRONG\recho CHAIN-PARENT=%%a,%1)\rexit /b 53\r',
   'chainchild.bat':'@echo off\rfor %%f in (1 2) do (chainend.bat %1 %2\recho WRONG)\recho WRONG\r',
   'chainend.bat':'@echo off\rfor %%a in (X Y) do echo CHAIN-END=%%a,%1\rif %2==GLOBAL exit 37\rexit /b 37\r',
@@ -67,7 +68,7 @@ require('./shell')('batch-call',async({disk,command,enter,keys,until,memory})=>{
  await keys('\\x20');await until(s=>s.includes('PARENT-PAUSED'));
  a=await allocations();assert.equal(a.filter(b=>b.kind===4).length,0);assert.equal(a.filter(b=>b.kind===1).length,2);
  await keys('\\x20');await until(s=>s.endsWith('8:\\>'));assert.deepEqual(await allocations(),[]);
- text=await enter('type 0:callmem.txt');assert(/Call state[ \t]*(?:\r?\n|$)/.test(text)&&/CHILD\.BAT +run/.test(text)&&/PARENT\.BAT +wait/.test(text)&&!text.includes('CALL STATE'),text);
+ text=await enter('type 0:callmem.txt /h:8');assert(/Call state[ \t]*(?:\r?\n|$)/.test(text)&&/CHILD\.BAT +run/.test(text)&&/PARENT\.BAT +wait/.test(text)&&!text.includes('CALL STATE'),text);
  await enter('cls');text=await enter('blocks.bat ORIGINAL');
  for(const expected of ['FROZEN=BEFORE','LIVE=AFTER','CHILD-LOOP=X','CHILD-LOOP=Y','CHILD-ARG=A','CHILD-ARG=B','PARENT-LOOP=A','PARENT-LOOP=B','PARENT-ARG=ORIGINAL','QUOTED="quoted arg"','BLOCK-DONE'])assert(text.toUpperCase().includes(expected.toUpperCase()),expected+'\n'+text);
  assert.deepEqual(await allocations(),[]);
@@ -100,6 +101,6 @@ require('./shell')('batch-call',async({disk,command,enter,keys,until,memory})=>{
  assert.equal((await allocations()).filter(b=>b.kind===4).length,1);
  await keys('\\x03');await until(s=>s.includes('Terminate batch job'));await keys('y');await until(s=>s.endsWith('8:\\>'));
  assert.deepEqual(await allocations(),[]);
- text=await enter('mem');assert(text.includes(layout.freeRam.toLocaleString('en-US')+' bytes free'),text);
+ text=await enter('mem');assert(text.includes(require('./mem-report')(layout)),text);
  console.log('PASS CALL help, arguments, EOF/EXIT return, frozen blocks, parent/child FOR, source reuse/aliases, errors/OOM and STOP cleanup');
 }).catch(error=>{console.error(error);process.exitCode=1;});

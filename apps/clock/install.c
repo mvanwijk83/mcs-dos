@@ -23,7 +23,7 @@ static Byte help(void)
 
 int main(void)
 {
-    DosKeepViewport k;
+    DosKeepMove k;
     ClockSeed *s;
     Byte options[OPTIONS];
     Byte id=dosfindtsr(CSIG,0),argc=dosgetargc(),i,reply,err;
@@ -64,7 +64,9 @@ int main(void)
     k.keep.interval=60;
     k.view.top=0;
     k.view.height=24;
-    err=doskeepviewport(&k);
+    k.pointers=0;
+    k.count=k.required=0;
+    err=doskeepmove(&k);
     doswrite(err==DOSBUSY ? "Viewport already owned\n" : "Cannot install CLOCK\n");
     return 1;
 invalid:

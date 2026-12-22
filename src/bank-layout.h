@@ -107,3 +107,6 @@
 #pragma section(uctrl_code, 0)
 #pragma section(uctrl_data, 0)
 #pragma region(uctrl_bank, 0xa000, 0xc000, , 37, {uctrl_code, uctrl_data})
+#pragma section(relocate_code, 0)
+#pragma section(relocate_data, 0)
+#pragma region(relocate_bank, 0xa000, 0xc000, , 38, {relocate_code, relocate_data})

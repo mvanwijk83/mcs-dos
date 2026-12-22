@@ -25,22 +25,9 @@ module.exports = async ({command, keys, enter, check, disk}) => {
         s);
     assert(s.includes(layout.available.toLocaleString('en-US') + ' bytes available on disk'), s);
     assert(!s.includes('memory') && !s.includes('blocks') && !s.includes('reserve'), s);
-    const total = 65536, stack = 2048;
-    const rom = layout.romWindow.end - layout.romWindow.start;
-    const report = [
-        [total, messages.SYSOUT_MEM_TOTAL],
-        [layout.residentBytes, messages.SYSOUT_MEM_SHELL],
-        [stack, messages.SYSOUT_MEM_STACK],
-        [rom, messages.SYSOUT_MEM_ROM_WINDOW],
-        [total - layout.residentBytes - stack - (rom - layout.hiddenStateBytes) - layout.freeRam, messages.SYSOUT_MEM_SYSTEM],
-        [0, messages.SYSOUT_MEM_ALLOCATED],
-        [layout.freeRam, messages.SYSOUT_MEM_FREE]
-    ].map(([value, format]) => {
-        const amount = value.toLocaleString('en-US').padStart(total.toLocaleString('en-US').length+2);
-        return format.replace('%s', amount).trimEnd();
-    }).join('\n');
+    const report = require('../mem-report')(layout);
     await check('mem', report);
-    await check('mem /?', 'Displays the amount of used and free');
+    await check('mem /?', 'Displays memory usage and the largest');
     await check('mem /s', messages.SYSOUT_INVALID_PARAM.trim());
     await enter('mem >mem.txt', 2000);
     await check('type mem.txt', report);

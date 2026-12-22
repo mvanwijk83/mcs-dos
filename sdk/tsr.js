@@ -48,12 +48,14 @@ function relocate(link) {
     }
     return {image,fixups:Buffer.from(records)};
 }
-function build(source,identifier,{out='build/native-examples',stack=64}={}) {
+function build(source,identifier,{out='build/native-examples',stack=64,pointers=[]}={}) {
     setup();
     fs.mkdirSync(out,{recursive:true});
     const prefix=path.join(out,path.parse(source).name+'-resident');
-    let link;
+    let link, offsets;
+    if (pointers.length>255) throw Error('Too many persistent pointers');
     if (source.endsWith('.s')) {
+        if (pointers.length) throw Error('Supply assembly pointer offsets in the installer');
         run(ca('ca65'),[source,'-o',prefix+'.o']);
         link=base=>{
             run(ca('ld65'),['-t','none','--start-addr',''+base,'-D','__STACKSTART__=40960',
@@ -81,6 +83,16 @@ function build(source,identifier,{out='build/native-examples',stack=64}={}) {
         if (!Number.isInteger(stack)||stack<16||end+stack>8167) throw Error('Invalid resident size');
         link=base=>{
             const map=compile(base,base+end,frames,base+end+stack-2);
+            const slots=pointers.map(name=>{
+                if (!/^[a-zA-Z_]\w*$/.test(name)) throw Error('Invalid pointer name: '+name);
+                const match=map.match(new RegExp('^([0-9a-f]+) - ([0-9a-f]+) : '+name+', DATA:bss$','m'));
+                if (!match || parseInt(match[2],16)-parseInt(match[1],16)!==2)
+                    throw Error('Expected a two-byte BSS pointer: '+name);
+                return parseInt(match[1],16)-base;
+            }).sort((a,b)=>a-b);
+            if (slots.some((n,i)=>n<0 || n+2>end || (i && n<slots[i-1]+2)) ||
+                (offsets && offsets.join()!==slots.join())) throw Error('Invalid or unstable pointer offsets');
+            offsets=slots;
             const bin=fs.readFileSync(prefix+'.bin');
             if (bin.length>end || first(map,'STACK')<base+bin.length ||
                 / : (?:crt_malloc|crt_free|exit|abort),/.test(map)) throw Error('Unsupported runtime layout');
@@ -89,6 +101,6 @@ function build(source,identifier,{out='build/native-examples',stack=64}={}) {
     }
     const result=relocate(link);
     console.log(source+': '+result.image.length+' bytes, '+result.fixups.length/3+' fixups');
-    return {...result,signature:signature(identifier)};
+    return {...result,signature:signature(identifier),pointers:offsets||[]};
 }
 module.exports={build,signature,relocate};

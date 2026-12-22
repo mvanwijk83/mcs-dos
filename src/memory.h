@@ -27,6 +27,10 @@
 extern unsigned char resident_id, resident_last_io, resident_events, resident_tick, resident_delay;
 void resident_service(unsigned char operation);
 #define HIDDEN_STATE_SIZE 4415U
+#define MOVE_END 0xc000U
+extern unsigned int move_floor;
+extern unsigned char compact_pending;
+__noinline unsigned char resident_move(unsigned int address, unsigned char id);
 typedef struct MemoryBlock {
     struct MemoryBlock *next;
     unsigned int size, bytes;
@@ -39,6 +43,14 @@ void memory_reset(void);
 MemoryBlock *memory_alloc(unsigned int size, const char *name, unsigned char kind);
 void memory_release(MemoryBlock *block);
 unsigned int memory_start(const MemoryBlock *block);
+/* A native image must start at $8000 and leave room for its descriptor.
+ * Higher gaps are available to general allocations only. */
+static __forceinline unsigned int memory_program_capacity(void)
+{
+    unsigned int limit = memory_blocks ? memory_start(memory_blocks) : WORKSPACE_END;
+    return limit > WORKSPACE_START + sizeof(MemoryBlock) ?
+        limit - WORKSPACE_START - sizeof(MemoryBlock) : 0;
+}
 unsigned int memory_free(void);
 unsigned int memory_largest(void);
 void memory_shrink(MemoryBlock *block, unsigned int size);

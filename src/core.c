@@ -893,20 +893,39 @@ __noinline void bank_shell_beep(unsigned int ms)
 
 #pragma code(memory_code)
 #pragma data(memory_data)
-/* MEM accounts for the complete fixed layout, including state beneath ROM.
- * Unused resident-region space is reserved for shell growth, not allocatable. */
-static unsigned int freememory(void)
+/* Count logical rows, including blank lines and auto-wrapped 40-column
+ * module rows. Reserve a line for the command and one for the prompt.
+ * Start the summary on a fresh page if it fits there as a unit. */
+static unsigned char memory_row(unsigned char group)
 {
-    return memory_free();
+    unsigned char height = view_bottom - view_top;
+    if (redirected) return 1;
+    if (group >= height) group = 1;
+    if (pagelines && pagelines + group >= height) {
+        pagelines = height;
+        if (!page()) return 0;
+        pagelines = 0;
+    }
+    ++pagelines;
+    return 1;
 }
 
-/* Right-align RAM counts with two spaces before the widest formatted value. */
-static char *memory_amount(unsigned long bytes, unsigned char width)
+static unsigned char memory_text(const char *s)
 {
-    char *value = decimal(bytes);
-    unsigned char length = strlen(value);
-    while (length++ < width) outc(' ');
-    return value;
+    while (*s) {
+        if (!memory_row(1)) return 0;
+        do {
+            outc(*s);
+        } while (*s++ != '\n' && *s);
+    }
+    return 1;
+}
+
+static unsigned char memory_amount(const char *label, unsigned int bytes)
+{
+    if (!memory_row(1)) return 0;
+    print(SYSOUT_MEM_ROW, label, decimal(bytes));
+    return 1;
 }
 
 static void memory_address(unsigned int value, char *text)
@@ -920,17 +939,20 @@ static void memory_address(unsigned int value, char *text)
     text[0] = '$';
 }
 
-static void memory_listing(void)
+static unsigned char memory_listing(void)
 {
     MemoryBlock *block;
     unsigned int address;
     unsigned char listed = 0;
     char name[17], first[6], last[6], state[5];
+    if (!memory_text(SYSOUT_MEM_MODULES) || !memory_row(1)) return 0;
     outs(SYSOUT_MEM_COLUMNS);
     if (redirected || ox) newline();
+    if (!memory_row(1)) return 0;
     outs(SYSOUT_MEM_RULE);
     if (redirected || ox) newline();
     for (block = memory_blocks; block; block = block->next) {
+        if (!memory_row(1)) return 0;
         listed = 1;
         address = memory_start(block);
         if (block->kind == MEMORY_BATCH || block->kind == MEMORY_NATIVE || block->kind == MEMORY_RESIDENT)
@@ -952,37 +974,44 @@ static void memory_listing(void)
             block == batch_image || block->state == MEMORY_RUN ? SYSOUT_MEM_RUN : SYSOUT_MEM_WAIT);
         if (redirected || ox) newline();
     }
-    if (!listed) outs(SYSOUT_MEM_NONE);
+    if (!listed && !memory_text(SYSOUT_MEM_NONE)) return 0;
+    return memory_text("\n");
 }
 
 __noinline void bank_memcmd(void)
 {
-    unsigned long reserved;
-    unsigned char width;
-    unsigned int shell = WORKSPACE_START - 0x0801U + 0xa000U - WORKSPACE_END +
-        COMMAND_SCRATCH_SIZE + HIDDEN_STATE_SIZE + sizeof(History) + 256U + CART_CACHE_SIZE;
-    unsigned int used = WORKSPACE_SIZE - freememory();
+    unsigned int end = (unsigned int)&BSSEnd, available;
+    /* Fixed DOS reservations: driver/loader, scratch and stacks, screen,
+     * caret and raw scratch, then font buffers and history under KERNAL. */
+    unsigned int dos = (0x0a00U - 0x0400U) + (0xd000U - 0xc000U) +
+        (0xe540U - 0xe000U) + (0xf800U - 0xe800U) + sizeof(History);
+    /* Low system RAM, I/O and remaining RAM under KERNAL. */
+    unsigned int system = 0x0400U + 0x1000U + (0xe800U - 0xe540U) +
+        (0x0800U - sizeof(History));
     if (argc > 2 || (argc == 2 && stricmp(args[1], "/C"))) {
         error(SYSOUT_INVALID_PARAM);
         return;
     }
-    if (argc == 2) {
-        outs(SYSOUT_MEM_MODULES);
-        memory_listing();
-        newline();
-        outs(SYSOUT_MEM_SUMMARY);
-    }
-    reserved = 65536UL - shell - SHELL_STACK_SIZE - WORKSPACE_SIZE -
-        (8192U - HIDDEN_STATE_SIZE);
-    width = strlen(decimal(65536UL)) + 2;
-    print(SYSOUT_MEM_TOTAL, memory_amount(65536UL, width));
-    print(SYSOUT_MEM_SHELL, memory_amount(shell, width));
-    print(SYSOUT_MEM_STACK, memory_amount(SHELL_STACK_SIZE, width));
-    /* This shared address window also covers RAM already counted in shell. */
-    print(SYSOUT_MEM_ROM_WINDOW, memory_amount(8192U, width));
-    print(SYSOUT_MEM_SYSTEM, memory_amount(reserved, width));
-    print(SYSOUT_MEM_ALLOCATED, memory_amount(used, width));
-    print(SYSOUT_MEM_FREE, memory_amount(freememory(), width));
+    pagelines = 0;
+    if (argc == 2 && !memory_listing()) return;
+    if (!memory_row(17)) return;
+    outs(SYSOUT_MEM_SUMMARY);
+    if (!memory_text("\n")) return;
+    /* Hidden DOS state is already covered by this entire address window. */
+    if (!memory_amount(SYSOUT_MEM_SHELL, end - 0x0a00U) ||
+        !memory_amount(SYSOUT_MEM_DOS, dos) ||
+        !memory_amount(SYSOUT_MEM_ROM_WINDOW, 0x2000U) ||
+        !memory_amount(SYSOUT_MEM_SYSTEM, system) ||
+        !memory_amount(SYSOUT_MEM_SPACE, WORKSPACE_SIZE) ||
+        !memory_amount(SYSOUT_MEM_UNUSED, WORKSPACE_START - end) ||
+        !memory_text(SYSOUT_MEM_SEPARATOR) || !memory_row(1)) return;
+    print(SYSOUT_MEM_LAST, SYSOUT_MEM_TOTAL, decimal(65536UL));
+    available = memory_free();
+    if (!memory_text(SYSOUT_MEM_USER) ||
+        !memory_amount(SYSOUT_MEM_USER_TOTAL, WORKSPACE_SIZE) ||
+        !memory_amount(SYSOUT_MEM_ALLOCATED, WORKSPACE_SIZE - available) ||
+        !memory_amount(SYSOUT_MEM_FREE, available) || !memory_row(1)) return;
+    print(SYSOUT_MEM_LAST, SYSOUT_MEM_PROGRAM, decimal(memory_program_capacity()));
 }
 
 #pragma code(hostdir_code)

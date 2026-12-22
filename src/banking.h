@@ -42,4 +42,5 @@ void bank_map(void);
 #define BANK_MUTATE 35
 #define BANK_ULTIMATE 36
 #define BANK_UCTRL 37
+#define BANK_RELOCATE 38
 #endif

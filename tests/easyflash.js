@@ -389,9 +389,9 @@ function diskFile(file, name) {
             await command('f 8000 9fff ab');
         await command('bank cpu');
         await bankChecks();
-        await check('mem', messages.SYSOUT_MEM_ROM_WINDOW.split('%s')[1].trim());
+        await check('mem', messages.SYSOUT_MEM_ROM_WINDOW);
         const free = JSON.parse(fs.readFileSync('build/easyflash/layout.json')).freeRam;
-        assert((await screen()).includes(free + ' bytes free'));
+        assert((await screen()).replace(/[, .]/g,'').includes('Largestprogramsize'+(free-25)+'bytes'));
     }
     if (process.argv.includes('--find-redirection')) {
         await require('./scenarios/find-redirection')(
@@ -434,7 +434,7 @@ function diskFile(file, name) {
     assert(s.includes(messages.SYSOUT_CRT_VOL.split('\n')[0].slice('Volume '.length)) &&
                s.includes('MC'),
         s);
-    s = await check('mem', 'bytes free');
+    s = await check('mem', messages.SYSOUT_MEM_PROGRAM);
     assert(!s.includes('REU'), s);
     await check('help cls', 'Clears', 1500);
     await check('type autoexec.sample', 'chcp cga.cpi', 1500);

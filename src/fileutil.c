@@ -492,7 +492,7 @@ static void native_run(char *command, unsigned char implicit, int n)
 {
     unsigned char color;
     unsigned char header[24], *base = (unsigned char *)WORKSPACE_START;
-    unsigned int entry, image, minimum, limit, capacity, first=16, initial;
+    unsigned int entry, image, minimum, capacity, first=16, initial;
     MemoryBlock *block;
     int extra;
     if (n < 0) n = command_match(command_scan(0));
@@ -540,9 +540,8 @@ static void native_run(char *command, unsigned char implicit, int n)
             selector<WORKSPACE_START+22 || selector-WORKSPACE_START>=first) goto bad_header;
     }
     /* Only the gap below the first owner is usable. Never evict or move it. */
-    limit = memory_blocks ? memory_start(memory_blocks) : WORKSPACE_END;
-    if (limit <= WORKSPACE_START + sizeof(MemoryBlock) ||
-        (capacity = limit - WORKSPACE_START - sizeof(MemoryBlock)) < initial ||
+    capacity = memory_program_capacity();
+    if (capacity < initial ||
         !(block = memory_alloc(capacity, p1.name, MEMORY_NATIVE))) {
         channel_close(2);
         error(SYSOUT_OUT_OF_MEMORY);

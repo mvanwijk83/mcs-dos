@@ -9,7 +9,7 @@ const floppy=process.argv.includes('--1541'), configured=process.argv.includes('
 assert(!(configured && floppy));
 require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command,memory,screen,enter,until,disk})=>{
     await command('detach 8');
-    fs.copyFileSync('build/native-examples/native.d64',disk);
+    fs.copyFileSync(process.env.NATIVE_TEST_DISK || 'build/native-examples/native.d64',disk);
     await command('attach "'+disk+'" 8');
     async function stop(addr) {
         const id=(await command('break exec '+hex(addr))).match(/BREAK:\s*(\d+)/i)[1];
@@ -44,7 +44,12 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
         await command('> c6 01');
         await stop(io+3);
     }
+    // Release a fixed neighbour first. SNAP must still handle keys and
+    // deferred file operations after moving to the top of the arena.
+    await run('atsr');
     await run('snap','SNAP.COM: Installed');
+    await run('unload atsr');
+    await run('limit','Exclusive limit $95C9');
     await run('snap','Already installed');
     if(configured) {
         await run('set snappath=7:');

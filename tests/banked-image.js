@@ -84,7 +84,7 @@ for (const generation of [2, 3, 4]) {
     }
 }
 assert.deepEqual(
-    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'clock', 'locale', 'timestamp', 'batch', 'expand', 'call', 'overwrite', 'editor', 'session', 'memory', 'services', 'files', 'mutate','ultimate','uctrl']);
+    layout.commandBanks.map(b => b.name), ['edit', 'fileutil', 'filemgmt', 'disk', 'boot', 'storage', 'nav', 'transfer', 'volume', 'host', 'hostdir', 'mount', 'ultdir', 'softiec', 'nativedir', 'fatdir', 'clock', 'locale', 'timestamp', 'batch', 'expand', 'call', 'overwrite', 'editor', 'session', 'memory', 'services', 'files', 'mutate','ultimate','uctrl','relocate']);
 for (const b of layout.commandBanks) {
     assert(b.used > 0 && b.used <= 8192);
     assert.equal(b.used + b.free, 8192);
@@ -119,6 +119,12 @@ assert(layout.freeRam >= 4096, 'contiguous workspace must retain at least 4 KiB'
 assert.equal(layout.freeRanges.length, 1);
 assert(layout.bssEnd <= layout.workspace.start);
 assert.equal(layout.workspace.end, 0xa000);
+// Check the MEM reservations against the linked layout, including the
+// exclusive BSS boundary used to separate resident code/data from headroom.
+assert.equal(parseInt(shellMap.match(/^([0-9a-f]+) - \w+ : BSSEnd,/m)[1],16), layout.bssEnd);
+assert.match(shellMap, /^f800 - fda0 : BSS, history_ram$/m);
+assert.deepEqual(layout.rawScratch, {start:0xe440,end:0xe540});
+require('./mem-report')(layout);
 assert.equal(layout.freeRam, 8192);
 assert.equal(layout.hiddenState.end-layout.hiddenState.start, layout.hiddenStateBytes);
 assert(layout.hiddenState.end <= 0xc000);

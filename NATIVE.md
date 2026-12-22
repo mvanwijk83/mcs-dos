@@ -576,6 +576,42 @@ device state, and close only channels you own. The shell maintains open
 channels of its own. Avoid CLALL. Applications can use KERNAL services
 directly but must respect the shell's memory and channel ownership.
 
+### Reading MEM and MEM /C
+
+`MEM` accounts for 65,536 bytes once, by address range. The summary
+describes the shell at the prompt, including fixed reservations even
+when their buffers are empty.
+
+| Category | RAM covered |
+|---|---|
+| Resident shell | $0A00 through the last byte before the linker's BSSEnd |
+| DOS workspace | $0400–$09FF, $C000–$CFFF, $E000–$E53F and $E800–$FD9F. Includes cartridge support, stacks, scratch, display and history. |
+| ROM window (shared) | $A000–$BFFF, including DOS state held in the RAM beneath the selected command bank |
+| Reserved for C64 | $0000–$03FF, $D000–$DFFF and the remaining reservations beneath KERNAL ROM |
+| User space | $8000–$9FFF, including both free and allocated bytes |
+| Unused | BSSEnd through $7FFF. This space is available for shell growth only. |
+
+The second section details the same user space. Allocated includes the
+descriptor of each existing block. Free is total user space minus
+Allocated, including every gap. Largest program size uses the same
+[capacity calculation](src/memory.h) as the native loader, allowing for
+one new descriptor. Free gaps above the first block can still hold other
+allocations. They cannot extend a program starting at $8000.
+
+`MEM /C` lists individual blocks before the same summary. The block
+sizes add up to Allocated. MEM counts rows within the active viewport,
+including blank lines and full-width module rows. It pauses between
+the list and the 17-row summary when the summary fits on a new page
+but would overflow the current one. Shorter viewports also paginate
+within the summary. RUN/STOP cancels at the pause. `SET PAGE=OFF` and
+output redirection suppress paging.
+
+For example, install CLOCK first, then SNAP. With the movable versions
+in build 26355.1, removing CLOCK lets DOS move SNAP up by 2,147 bytes.
+MEM reports 5,602 bytes free and a largest program size of 5,577 bytes.
+CLOCK can now reinstall in either order. An older, fixed SNAP in the
+same position would leave only 3,430 bytes for a foreground program.
+
 ## API 1.0
 
 The public SDK prefix is `dos` without a separator, so service names
@@ -627,6 +663,7 @@ other flags and unspecified registers as volatile.
 | $32 | REMOVETSR | X = instance ID, Y = 0 | Force removal |
 | $33 | CALLTSR | X/Y = message request | X = resident reply |
 | $34 | KEEPVIEWPORT | X/Y = 18-byte installation request | Install a resident with a persistent [viewport](#phase-11b--full-width-console-viewport) |
+| $35 | KEEPMOVE | X/Y = 22-byte installation request | Install a [movable resident](#phase-13--movable-residents) with an optional viewport |
 | $40–$55 | File services | See [requests and results](#native-file-services) | Streams, metadata, diagnostics, reader positioning, directory search and changes |
 
 ### Storage queries
@@ -1683,7 +1720,7 @@ Consider cc65 and LLVM-MOS C wrappers after experience with Oscar64 applications
 
 | Range | Proposed additions |
 |---|---|
-| $35–$3F | Further memory and resident program management |
+| $36–$3F | Further memory and resident program management |
 | $56–$5F | Additional file operations (unassigned) |
 | $60–$6F | Device and hardware information |
 | $70–$7F | Cooperative events |
@@ -2328,7 +2365,7 @@ the top of the installer's own block into the new resident, reusing its
 descriptor. It patches the validated source in place and moves it with
 memmove. The loader releases the installer on normal exit, failed INIT
 or placement in a separate hole. It keeps a converted descriptor on
-success. No earlier owner moves. A hole above another owner contributes
+success. No earlier owner moves during installation. A hole above another owner contributes
 to total free space but cannot extend the contiguous foreground prefix.
 
 Existing residents survive shell commands, batches and native COM launches.
@@ -2361,7 +2398,8 @@ the offset marks a high byte. Low bytes add the low relocation delta.
 High bytes add the high part of (delta + original low byte), supporting
 split immediate operands. Offsets must strictly increase after masking
 bit 15. The table must be disjoint from the payload. The installer and
-fixup records are discarded. See [SDK tooling](sdk/tsr.js) and
+original fixup records are discarded. KEEPMOVE retains a compressed map.
+See [SDK tooling](sdk/tsr.js) and
 [example packaging](sdk/tsr-examples.js).
 
 FINDTSR reads a four-byte signature and a previous ID byte. Start with
@@ -2878,11 +2916,11 @@ years. COUNTRY selects field order, separators and 12-hour (a/p) or
 24-hour time. Uptime expands leftwards to 999h59m, then wraps to 0h00m.
 
 Run `node apps/clock/build.js` to produce [CLOCK.COM](apps/clock/clock.com).
-Starting with build 26353.1, CLOCK needs 1,744 bytes for a short launch
-or 4,833 for installation, plus the 25-byte user block descriptor.
+In build 26355.1, CLOCK needs 1,760 bytes for a short launch
+or 4,849 for installation, plus the 25-byte user block descriptor.
 The 2,111-byte payload has 326 relocation records and occupies 2,147 bytes
 including timer state and metadata. MEM /C shows 6,045 bytes free with
-CLOCK alone, or 3,455 with SNAP. The staged binary requires 26353.1 or later.
+CLOCK alone, or 3,455 with SNAP. The movable binaries require build 26355.1 or later.
 
 ### Phase 12A - Invocation messages
 
@@ -3001,6 +3039,57 @@ screen and TYPE RESULT should show only Full image. Install SNAP and
 CLOCK together and try CLOCK /? > MANUAL. TYPE MANUAL should show
 the clock help. Avoid RUN CLOCK /? because RUN claims its own help
 switch.
+
+### Phase 13 — Movable residents
+
+Build 26355.1 adds KEEPMOVE to API 1.0. KEEP and KEEPVIEWPORT still
+install fixed residents. After a release, DOS packs movable blocks
+towards $A000 between commands. Each fixed resident, live batch or
+CALL frame forms a boundary. Gaps above them can still limit foreground
+launches. No callback runs during a move. The instance keeps its ID,
+subscriptions, timer state, pending work, viewport and private data.
+DOS repairs its entry address without calling INIT again.
+
+KEEPMOVE ($35) takes a 22-byte request in X/Y, low byte first.
+
+| Offset | Meaning |
+|---|---|
+| 0–15 | KEEP including the timer interval |
+| 16–17 | Viewport top and height as for KEEPVIEWPORT, both zero for none |
+| 18–19 | Address of a table of 16-bit offsets from the payload start |
+| 20 | Number of persistent pointer slots, 0–255. Zero ignores the table |
+| 21 | 0 permits fixed installation if the map will not fit, 1 requires movement support or returns DOSFULL |
+
+Slot offsets must be sorted, disjoint, wholly inside the payload and
+clear of static fixups. Invalid registrations return DOSINVALID.
+Initialize these writable words in INIT or later. When moving a block,
+DOS adjusts registered values from the old payload start through the
+first address past its end, inclusive. NULL and external addresses such
+as screen RAM stay unchanged. Never retain another resident's address,
+publish a movable address outside its owner or repurpose static fixups
+as mutable data. Use a fixed installation if these rules cannot be met.
+See the [SDK example](tests/movable.js).
+
+[Bank 38](src/relocate.c) retains maps in 3,777 bytes at $B13F–$BFFF
+under ROM. Each has a four-byte header (size, ID, slot count), two
+bytes per pointer slot and a backwards-readable stream of fixups.
+Distances of 1–63 bytes use the low six bits, measured initially from
+offset -1. Zero extends a distance by 63. $40 marks a high byte followed
+by its carry operand. $80 combines a matching adjacent low/high pair.
+DOS reads at most 64 bytes at a time through the RAM gate, moves blocks
+highest first with memmove and releases maps before reusing IDs.
+
+CLOCK and SNAP allow fixed fallback and need no persistent slots. In
+VICE their maps used 174 and 180 bytes respectively. Their user space
+allocations remain 2,147 and 2,590 bytes. The shell uses 70 additional
+resident bytes, leaving 2,731 bytes unused in this build.
+
+For a hardware check, use the matching cartridge and disk. Start with
+no residents, run CLOCK, SNAP, CLOCK /Q and MEM. Expect 5,602 free and
+5,577 for the largest program. Try saving and viewing a snap, then run
+CLOCK again and SNAP QUIT. The clock should keep ticking and respond
+to CLOCK /ACCENT:3. CLOCK /Q should restore 8,192 free and 8,167 for
+the largest program.
 
 ### Sharing rules for future TSR file services
 

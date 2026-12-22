@@ -5,6 +5,7 @@
 #pragma compile("core.c")
 #pragma compile("memory.c")
 #pragma compile("tsr.c")
+#pragma compile("relocate.c")
 #pragma compile("call.c")
 #pragma compile("banking.c")
 #pragma compile("bank-gates.c")
@@ -80,6 +81,8 @@ restart:
 again:
     while (!quit) {
         if (!batching) batch_release();
+        /* No callback, command or foreground allocation is live here. */
+        if (compact_pending) resident_move(0,0);
         if (batching || batchdepth) {
             memset(rawline, 0, sizeof(rawline));
             stop();

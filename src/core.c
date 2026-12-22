@@ -930,13 +930,14 @@ static unsigned char memory_amount(const char *label, unsigned int bytes)
 
 static void memory_address(unsigned int value, char *text)
 {
+    /* Keep the decrement in the test. Oscar64 can branch on the digit
+     * instead of the index when pre-decrementing inside the subscript. */
     unsigned char i = 5;
-    text[i] = 0;
+    text[4] = 0;
     while (--i) {
-        text[i] = "0123456789ABCDEF"[value & 15];
+        text[i - 1] = "0123456789ABCDEF"[value & 15];
         value >>= 4;
     }
-    text[0] = '$';
 }
 
 static unsigned char memory_listing(void)
@@ -944,7 +945,7 @@ static unsigned char memory_listing(void)
     MemoryBlock *block;
     unsigned int address;
     unsigned char listed = 0;
-    char name[17], first[6], last[6], state[5];
+    char name[17], area[10], id[4];
     if (!memory_text(SYSOUT_MEM_MODULES) || !memory_row(1)) return 0;
     outs(SYSOUT_MEM_COLUMNS);
     if (redirected || ox) newline();
@@ -959,18 +960,14 @@ static unsigned char memory_listing(void)
             uppername(block->name, name);
         else
             strcpy(name, block->name);
-        memory_address(address, first);
-        memory_address(address + block->size - 1, last);
-        if (block->kind == MEMORY_RESIDENT) {
-            unsigned char id = block->state;
-            state[0]='R';
-            state[1]='0'+id/100;
-            state[2]='0'+id/10%10;
-            state[3]='0'+id%10;
-            state[4]=0;
-        }
-        print(SYSOUT_MEM_MODULE, first, last, decimal(block->size), name,
-            block->kind == MEMORY_RESIDENT ? state : block->kind == MEMORY_CONTEXT ? "" :
+        memory_address(address, area);
+        area[4] = '-';
+        memory_address(address + block->size - 1, area + 5);
+        id[0] = 0;
+        if (block->kind == MEMORY_RESIDENT)
+            strcpy(id, decimal(block->state));
+        print(SYSOUT_MEM_MODULE, id, name, area, decimal(block->size),
+            block->kind == MEMORY_RESIDENT ? SYSOUT_MEM_RES : block->kind == MEMORY_CONTEXT ? "" :
             block == batch_image || block->state == MEMORY_RUN ? SYSOUT_MEM_RUN : SYSOUT_MEM_WAIT);
         if (redirected || ox) newline();
     }

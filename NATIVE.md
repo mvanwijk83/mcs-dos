@@ -606,6 +606,21 @@ but would overflow the current one. Shorter viewports also paginate
 within the summary. RUN/STOP cancels at the pause. `SET PAGE=OFF` and
 output redirection suppress paging.
 
+The module list uses the full 40 columns. With US number formatting,
+CLOCK installed first and SNAP second, the rows look like this.
+
+```
+ID  Name             Area       Size St
+--- ---------------- --------- ----- ---
+  2 SNAP.COM         8D7F-979C 2,590 RES
+  1 CLOCK.COM        979D-9FFF 2,147 RES
+```
+
+Only residents have an ID. Area gives the inclusive hexadecimal address
+range, including the block descriptor. Size is in bytes and uses the
+current country's thousands separator. RES means resident, RUN means
+running and W means waiting. Saved CALL state has no execution status.
+
 For example, install CLOCK first, then SNAP. With the movable versions
 in build 26355.1, removing CLOCK lets DOS move SNAP up by 2,147 bytes.
 MEM reports 5,602 bytes free and a largest program size of 5,577 bytes.
@@ -2332,7 +2347,7 @@ system. CTSR DROP removes the first matching C instance through the API.
 CTSR FAIL exercises INIT rollback (ERRORLEVEL 77). CTSR BAD submits an
 invalid entry offset and should print "Install refused".
 
-MEM /C lists residents as R001 through R255. UNLOAD accepts a filename
+MEM /C shows resident IDs from 1 through 255. UNLOAD accepts a filename
 with an optional .COM suffix, irrespective of the original path. If names
 collide, specify the decimal ID with /I. UNLOAD /A removes all residents
 even when the list is already empty. Removal needs no executable file,

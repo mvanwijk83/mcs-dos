@@ -68,7 +68,7 @@ require('./shell')('batch-call',async({disk,command,enter,keys,until,memory})=>{
  await keys('\\x20');await until(s=>s.includes('PARENT-PAUSED'));
  a=await allocations();assert.equal(a.filter(b=>b.kind===4).length,0);assert.equal(a.filter(b=>b.kind===1).length,2);
  await keys('\\x20');await until(s=>s.endsWith('8:\\>'));assert.deepEqual(await allocations(),[]);
- text=await enter('type 0:callmem.txt /h:8');assert(/Call state[ \t]*(?:\r?\n|$)/.test(text)&&/CHILD\.BAT +run/.test(text)&&/PARENT\.BAT +wait/.test(text)&&!text.includes('CALL STATE'),text);
+ text=await enter('type 0:callmem.txt /h:8');assert(/Call state +[0-9A-F]{4}-[0-9A-F]{4} +[0-9,]+[ \t]*(?:\r?\n|$)/.test(text)&&/CHILD\.BAT +[0-9A-F]{4}-[0-9A-F]{4} +[0-9,]+ RUN/.test(text)&&/PARENT\.BAT +[0-9A-F]{4}-[0-9A-F]{4} +[0-9,]+ W/.test(text)&&!text.includes('CALL STATE'),text);
  await enter('cls');text=await enter('blocks.bat ORIGINAL');
  for(const expected of ['FROZEN=BEFORE','LIVE=AFTER','CHILD-LOOP=X','CHILD-LOOP=Y','CHILD-ARG=A','CHILD-ARG=B','PARENT-LOOP=A','PARENT-LOOP=B','PARENT-ARG=ORIGINAL','QUOTED="quoted arg"','BLOCK-DONE'])assert(text.toUpperCase().includes(expected.toUpperCase()),expected+'\n'+text);
  assert.deepEqual(await allocations(),[]);

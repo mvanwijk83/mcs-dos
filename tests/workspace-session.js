@@ -51,10 +51,10 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     await until(s=>s.endsWith('8:\\>'));
     assert.deepEqual(await blocks(),[],'EOF releases source');
     text=await enter('type 0:alloc.txt /h:6');
-    assert(text.includes('LARGE.BAT') && text.includes('run'),text);
-    const first='$'+active[0].start.toString(16).toUpperCase();
-    const last='$'+(layout.workspace.end-1).toString(16).toUpperCase();
-    assert(text.includes(first+' '+last),text);
+    assert(text.includes('LARGE.BAT') && text.includes('RUN'),text);
+    const first=active[0].start.toString(16).toUpperCase();
+    const last=(layout.workspace.end-1).toString(16).toUpperCase();
+    assert(text.includes(first+'-'+last),text);
     text=await enter('type 0:alloc.txt /t:17');
     assert(text.includes(require('./mem-report')(layout,active[0].size,active[0].start)),text);
     for(const name of ['exit','error','full','oom']) {
@@ -67,7 +67,7 @@ require('./shell')('workspace', async ({disk,command,enter,keys,until,memory}) =
     await keys('y');await until(s=>s.endsWith('8:\\>'));
     assert.deepEqual(await blocks(),[],'STOP releases source');
     text=await enter('mem /c');
-    assert(text.includes('Modules using memory:\n\nStart End') && text.includes('None\n\nMemory summary:\n\n'),text);
+    assert(text.includes('Modules using memory:\n\nID  Name             Area       Size St') && text.includes('None\n\nMemory summary:\n\n'),text);
     assert(!text.includes('LARGE.BAT') && text.includes(require('./mem-report')(layout)),text);
     console.log('PASS contiguous workspace, large/exact-fit/OOM batches, MEM /C, flash output and allocation cleanup');
 }).catch(error=>{console.error(error);process.exitCode=1;});

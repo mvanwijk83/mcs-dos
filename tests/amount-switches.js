@@ -467,8 +467,8 @@ int main(void)
         "  Free                  8,192\\n  Largest program size  8,167 bytes\\n")) return 41;
     pauses=0;
     reset("/C",0);memcmd();
-    if(!strstr(out,"Modules using memory:\\n\\nStart End") ||
-       !strstr(out,"----\\nNone\\n\\nMemory summary:\\n\\n") || pauses) return 42;
+    if(!strstr(out,"Modules using memory:\\n\\nID  Name             Area       Size St") ||
+       !strstr(out,"--- ---------------- --------- ----- ---\\nNone\\n\\nMemory summary:\\n\\n") || pauses) return 42;
     view_bottom=23;reset("/C",0);memcmd();
     if(pauses!=1 || !strstr(out,"Largest program size"))return 51;
     cancel=1;reset("/C",0);memcmd();
@@ -485,8 +485,8 @@ int main(void)
     records[0].size=768;records[0].bytes=768;
     strcpy(records[0].name,"TOOL.EXE");records[0].state=1;
     memcmd();
-    if(errors || !strstr(out,"$8000 $82FF    768 TOOL.EXE         run") ||
-       !strstr(out,"$9800 $9BFF  1,024 BUILD.BAT        wait")) return 39;
+    if(errors || !strstr(out,"    TOOL.EXE         8000-82FF   768 RUN") ||
+       !strstr(out,"    BUILD.BAT        9800-9BFF 1,024 W")) return 39;
     if(strstr(out,"TOOL.EXE")>strstr(out,"BUILD.BAT")) return 40;
     if(strstr(out,"\\nNone\\n") || !strstr(out,"\\n\\nMemory summary:\\n\\n")) return 43;
     if(!strstr(out,"Largest program size      0 bytes"))return 44;
@@ -502,9 +502,14 @@ int main(void)
     records[0].state=records[1].state=2;strcpy(records[0].name,"parent.bat");strcpy(records[1].name,"build.bat");
     records[1].next=records+2;records[2].size=54;records[2].kind=MEMORY_CONTEXT;records[2].state=2;strcpy(records[2].name,SYSOUT_CALL_STATE);
     batch_image=records+1;reset("/C",0);memcmd();
-    if(!strstr(out,"PARENT.BAT       wait")||!strstr(out,"BUILD.BAT        run")||!strstr(out,"Call state       \\n")||strstr(out,"CALL STATE"))return 48;
+    if(!strstr(out,"    PARENT.BAT       8000-82FF   768 W")||!strstr(out,"    BUILD.BAT        9800-9BFF  1024 RUN")||!strstr(out,"    Call state       9C00-9C35    54 \\n")||strstr(out,"CALL STATE"))return 48;
     batch_image=records;reset("/C",0);memcmd();
-    if(!strstr(out,"PARENT.BAT       run")||!strstr(out,"BUILD.BAT        wait")||!strstr(out,"Call state       \\n"))return 49;
+    if(!strstr(out,"    PARENT.BAT       8000-82FF   768 RUN")||!strstr(out,"    BUILD.BAT        9800-9BFF  1024 W")||!strstr(out,"    Call state       9C00-9C35    54 \\n"))return 49;
+    records[1].kind=MEMORY_RESIDENT;records[1].state=255;
+    strcpy(records[1].name,"LONGFILENAME.COM");locale.thousands='.';reset("/C",0);memcmd();
+    if(!strstr(out,"255 LONGFILENAME.COM 9800-9BFF 1.024 RES"))return 55;
+    records[1].state=1;reset("/C",0);memcmd();
+    if(!strstr(out,"  1 LONGFILENAME.COM 9800-9BFF 1.024 RES"))return 56;
     return 0;
 }
 `;

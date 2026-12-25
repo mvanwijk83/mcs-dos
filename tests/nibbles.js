@@ -148,7 +148,7 @@ async function play({command,keys,until,memory,enter},extended) {
     const status = await enter('echo GAME=%ERRORLEVEL%');
     assert(status.includes('GAME=0'),status);
     if (extended) {
-        await keys('nibbles.com\\x0d');
+        await keys('nibbles.exe\\x0d');
         await until(t => t.includes('Press any key'));
         await keys('\\x20');
         await until(t => t.includes('Skill level'));
@@ -166,7 +166,7 @@ async function play({command,keys,until,memory,enter},extended) {
         assert.deepEqual(await registers(),before);
         console.log('PASS second launch, expert speed, acceleration and monochrome palette');
     }
-    console.log('PASS NIBBLES.COM return, charset, screen mode and colors');
+    console.log('PASS NIBBLES.EXE return, charset, screen mode and colors');
 }
 module.exports = play;
 if (require.main === module) {

@@ -9,10 +9,15 @@ design directions separately from the features a program can use today.
 
 ## Running a program
 
-Native MCS-DOS programs are CBM PRG files with a `.COM` suffix. They run
+Native MCS-DOS programs are CBM PRG files with a `.EXE` suffix. They run
 in the shell's user memory and return directly to the prompt or calling
 batch file. MCS-DOS stays in memory. An ordinary C64 PRG still uses the
 existing session save, launch and return mechanism.
+
+Starting with build 26359.3, the only native executable suffix is `.EXE`.
+Rename earlier development `.COM` files and update any explicit references
+in batch files. The MCSD header, API 1.0, fixed $8000 origin and resident
+relocation rules are unchanged. The files are for MCS-DOS on the C64.
 
 The hardware development build (`node scripts/build-easyflash.js --native-dev`)
 includes a one-line AUTOEXEC.BAT on drive 0. Put the current `dev/native.d64`
@@ -32,10 +37,10 @@ STATUS
 ECHO %ERRORLEVEL%
 SYSSTAT /V "two words" /X
 SET SAMPLE=Hello
-SYSSTAT.COM /E SAMPLE
-ARGPROBE.COM TEST
-INFO STATUS.COM
-HASH STATUS.COM
+SYSSTAT.EXE /E SAMPLE
+ARGPROBE.EXE TEST
+INFO STATUS.EXE
+HASH STATUS.EXE
 FILETEST FRESH.BIN
 HASH FRESH.BIN
 DEMO
@@ -46,43 +51,43 @@ NIBBLES
 
 | File | What to look for |
 |---|---|
-| [EVENTS.COM](sdk/events.c) | [Interactive callback demo](#phase-10c--interactive-events). EVENTS CHECK prints one set of counters per instance. |
-| [SNAP.COM](apps/snap/resident.c) | [Text screenshots](#phase-10f--snapcom) from an empty shell prompt. |
-| [CLOCK.COM](apps/clock/resident.c) | [Clock widget](#phases-11c11d--clockcom) with local date, time and uptime on row 25. |
-| [RWRITE.COM](sdk/rwrite.c) | [Deferred writes and seeks](#phase-10e3--resident-writes-and-seeking) on a disposable SEQ file. |
-| [RREAD.COM](sdk/rread.c) | [Read a sample or request file information](#phase-10e2--read-only-resident-file-services) from a deferred C callback. |
-| [ATSR.COM](sdk/atsr.s) | Installs a ca65 counter. See [resident programs](#resident-programs). |
-| [CTSR.COM](sdk/ctsr.c) | Installs an Oscar64 counter. [CTSR CHECK](sdk/ctsr-install.c) messages all instances of both examples. |
-| [STATUS.COM](sdk/status.s) | Returns 42 without printing. Check the exit code immediately. |
-| [HELLO.COM](sdk/hello.s) | Prints a greeting through standard output. |
-| [VERSIONS.COM](sdk/versions.s) | Queries and displays shell 2.3 and API 1.0 independently. |
-| [TAIL.COM](sdk/tail.s) | Shows the command tail in brackets, including quotes and interior spaces. |
-| [LIMIT.COM](sdk/limit.s) | Checks the entry registers against GETMEM and displays the first byte outside the allocation. |
-| [PROBE.COM](sdk/probe.s) | Run `PROBE.COM TEST` to check bounds, unknown calls and zero-page preservation. With no argument it prints usage. |
-| [LEAVE.COM](sdk/leave.s) | Calls EXIT inside a subroutine. The caller receives 37. |
-| [CHELLO.COM](sdk/chello.c) | Prints a greeting from C and returns 23 from main. |
-| [CRC16.COM](sdk/crc16.c) | Computes CRC-16/CCITT-FALSE over the PETSCII tail. Try `CRC16.COM 123456789` for `CRC16=29B1`. |
-| [CTEST.COM](sdk/ctest.c) | Exercises the C runtime. Returns zero on success, or 73 via nested EXIT with the lowercase argument `exit`. |
-| [SYSSTAT.COM](sdk/sysstat.c) | Shows versions, logical drive, current directory and total allocation. /V lists arguments. `/E name` reads a stored or system information variable. `/S name value` updates a stored variable. Use `""` to remove it. |
-| [OPTEST.COM](sdk/optest.c) | Exercises [single-file and directory changes](#file-and-directory-changes). Use disposable files. |
-| [DIRPAGE.COM](sdk/dirpage.c) | `DIRPAGE [directory [offset]]` prints up to 19 entries in filesystem order. `DIRPAGE /D [upper]` lists drive numbers. |
-| [DRIVEINFO.COM](sdk/driveinfo.c) | Reports one logical drive, its backing device, filesystem, capabilities and available space. Try `DRIVEINFO`, `DRIVEINFO 0` or `DRIVEINFO 11`. |
-| [PATHINFO.COM](sdk/pathinfo.c) | Shows the launched program, working directory and logical and backing paths for an optional argument (default dot). |
-| [ENVTEST.COM](sdk/envtest.c) | Displays system information, country, clock and workspace. Supply a nonempty file such as STATUS.COM to test stream protection. |
-| [ARGPROBE.COM](sdk/argprobe.s) | With TEST, checks exact fit, short buffers, invalid addresses and missing argument handling from ca65. |
-| [OUTTEST.COM](sdk/outtest.c) | Demonstrates colour and separate console and standard output. LONG crosses buffer boundaries. EXIT returns 37. |
+| [EVENTS.EXE](sdk/events.c) | [Interactive callback demo](#phase-10c--interactive-events). EVENTS CHECK prints one set of counters per instance. |
+| [SNAP.EXE](apps/snap/resident.c) | [Text screenshots](#phase-10f--snapcom) from an empty shell prompt. |
+| [CLOCK.EXE](apps/clock/resident.c) | [Clock widget](#phases-11c11d--clockcom) with local date, time and uptime on row 25. |
+| [RWRITE.EXE](sdk/rwrite.c) | [Deferred writes and seeks](#phase-10e3--resident-writes-and-seeking) on a disposable SEQ file. |
+| [RREAD.EXE](sdk/rread.c) | [Read a sample or request file information](#phase-10e2--read-only-resident-file-services) from a deferred C callback. |
+| [ATSR.EXE](sdk/atsr.s) | Installs a ca65 counter. See [resident programs](#resident-programs). |
+| [CTSR.EXE](sdk/ctsr.c) | Installs an Oscar64 counter. [CTSR CHECK](sdk/ctsr-install.c) messages all instances of both examples. |
+| [STATUS.EXE](sdk/status.s) | Returns 42 without printing. Check the exit code immediately. |
+| [HELLO.EXE](sdk/hello.s) | Prints a greeting through standard output. |
+| [VERSIONS.EXE](sdk/versions.s) | Queries and displays shell 2.3 and API 1.0 independently. |
+| [TAIL.EXE](sdk/tail.s) | Shows the command tail in brackets, including quotes and interior spaces. |
+| [LIMIT.EXE](sdk/limit.s) | Checks the entry registers against GETMEM and displays the first byte outside the allocation. |
+| [PROBE.EXE](sdk/probe.s) | Run `PROBE.EXE TEST` to check bounds, unknown calls and zero-page preservation. With no argument it prints usage. |
+| [LEAVE.EXE](sdk/leave.s) | Calls EXIT inside a subroutine. The caller receives 37. |
+| [CHELLO.EXE](sdk/chello.c) | Prints a greeting from C and returns 23 from main. |
+| [CRC16.EXE](sdk/crc16.c) | Computes CRC-16/CCITT-FALSE over the PETSCII tail. Try `CRC16.EXE 123456789` for `CRC16=29B1`. |
+| [CTEST.EXE](sdk/ctest.c) | Exercises the C runtime. Returns zero on success, or 73 via nested EXIT with the lowercase argument `exit`. |
+| [SYSSTAT.EXE](sdk/sysstat.c) | Shows versions, logical drive, current directory and total allocation. /V lists arguments. `/E name` reads a stored or system information variable. `/S name value` updates a stored variable. Use `""` to remove it. |
+| [OPTEST.EXE](sdk/optest.c) | Exercises [single-file and directory changes](#file-and-directory-changes). Use disposable files. |
+| [DIRPAGE.EXE](sdk/dirpage.c) | `DIRPAGE [directory [offset]]` prints up to 19 entries in filesystem order. `DIRPAGE /D [upper]` lists drive numbers. |
+| [DRIVEINFO.EXE](sdk/driveinfo.c) | Reports one logical drive, its backing device, filesystem, capabilities and available space. Try `DRIVEINFO`, `DRIVEINFO 0` or `DRIVEINFO 11`. |
+| [PATHINFO.EXE](sdk/pathinfo.c) | Shows the launched program, working directory and logical and backing paths for an optional argument (default dot). |
+| [ENVTEST.EXE](sdk/envtest.c) | Displays system information, country, clock and workspace. Supply a nonempty file such as STATUS.EXE to test stream protection. |
+| [ARGPROBE.EXE](sdk/argprobe.s) | With TEST, checks exact fit, short buffers, invalid addresses and missing argument handling from ca65. |
+| [OUTTEST.EXE](sdk/outtest.c) | Demonstrates colour and separate console and standard output. LONG crosses buffer boundaries. EXIT returns 37. |
 | DEMO.BAT | Runs twelve examples, displays exit codes and resumes after EXIT. |
-| [INFO.COM](sdk/info.c) | Show type, blocks, exact bytes when available and lock state. |
-| [HASH.COM](sdk/hash.c) | Compute CRC-16/CCITT-FALSE of a file. The FILETEST pattern gives D433. |
-| [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
-| [IOTEST.COM](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
-| [XDIR.COM](sdk/xdir.c) | Cross-directory transfers and two-pass processing with the public API. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
-| [BATEDIT.COM](apps/batedit/README.md) | Full-screen batch editor. Try `BATEDIT DEMO`, then RUN/STOP and N to leave the example unchanged. |
-| [FILEMAN.COM](apps/fileman/README.md) | Two-pane browser. Cursor keys navigate, F1 chooses a drive, RETURN enters a directory, SPACE selects and RUN/STOP exits. |
-| [MARC.COM](apps/marc/README.md) | Create, extract, list and test flat LHA archives. See [Phase 7](#phase-7-marc). |
-| [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
+| [INFO.EXE](sdk/info.c) | Show type, blocks, exact bytes when available and lock state. |
+| [HASH.EXE](sdk/hash.c) | Compute CRC-16/CCITT-FALSE of a file. The FILETEST pattern gives D433. |
+| [FILETEST.EXE](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
+| [IOTEST.EXE](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
+| [XDIR.EXE](sdk/xdir.c) | Cross-directory transfers and two-pass processing with the public API. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
+| [BATEDIT.EXE](apps/batedit/README.md) | Full-screen batch editor. Try `BATEDIT DEMO`, then RUN/STOP and N to leave the example unchanged. |
+| [FILEMAN.EXE](apps/fileman/README.md) | Two-pane browser. Cursor keys navigate, F1 chooses a drive, RETURN enters a directory, SPACE selects and RUN/STOP exits. |
+| [MARC.EXE](apps/marc/README.md) | Create, extract, list and test flat LHA archives. See [Phase 7](#phase-7-marc). |
+| [NIBBLES.EXE](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
 
-### BATEDIT.COM
+### BATEDIT.EXE
 
 [Source](apps/batedit/batedit.c) and [build script](apps/batedit/build.js).
 This standalone editor adapts EDIT's packed CR document to the Oscar64
@@ -115,30 +120,30 @@ sample costs and vary with the text, cursor position and interrupt timing.
 
 ### Finding programs and batch files
 
-You can omit `.COM` or `.BAT` at the prompt, in a batch file and after
+You can omit `.EXE` or `.BAT` at the prompt, in a batch file and after
 `RUN`. For example, `SYSSTAT /V`, `8:SYSSTAT /V` and `RUN "SYSSTAT" /V`
-can all run SYSSTAT.COM. A built-in command always wins at the prompt.
-Use `RUN VER` or `VER.COM` to invoke a file that shares the name VER.
+can all run SYSSTAT.EXE. A built-in command always wins at the prompt.
+Use `RUN VER` or `VER.EXE` to invoke a file that shares the name VER.
 
 For `NAME` on drive 8 the shell tries the following candidates in order.
 
 | Order | Candidate |
 |---|---|
 | 1 | Exact NAME in the current directory, preserving ordinary C64 program names |
-| 2 | NAME.COM in that directory |
+| 2 | NAME.EXE in that directory |
 | 3 | NAME.BAT in that directory |
-| 4 | 0:NAME.COM on the cartridge |
+| 4 | 0:NAME.EXE on the cartridge |
 | 5 | 0:NAME.BAT on the cartridge |
 
 An explicit drive or directory, including `8:`, `A:` and `.\`, confines
 lookup to the specified location. A dot in the final component selects an
-exact filename. For example, `SYSSTAT.COM` never falls back to the
+exact filename. For example, `SYSSTAT.EXE` never falls back to the
 cartridge. Use `0:SYSSTAT` to request the cartridge copy directly. There
 is no automatic search of other disk drives or PATH. Cartridge fallback
 leaves the caller's current drive and directory in effect.
 
 The first existing name ends the search. A data file can therefore shadow
-an application, and a damaged local COM never silently runs a BAT or a
+an application, and a damaged local EXE never silently runs a BAT or a
 cartridge copy. Directory errors stop lookup. The 16-byte filename limit
 leaves up to 12 bytes for a stem when appending a suffix. Longer names
 remain available as exact names. Wildcards never receive a suffix.
@@ -149,22 +154,22 @@ parameter %0 either. CALL keeps its existing batch-only lookup rules.
 
 The existing shell handles expansion, quoting, redirection syntax and the
 33-token limit before launch. With explicit RUN, an unquoted `/?` requests
-shell help and the C64 `/A address` form is rejected for COM programs.
+shell help and the C64 `/A address` form is rejected for EXE programs.
 
 ### Lookup timing
 
 The [lookup benchmark](tests/native-lookup-benchmark.js) measures the
 linked shell in PAL VICE with true 1541 emulation and IEC traps disabled.
 Build 26347.1 ran the same 21-byte program three times per spelling on
-each medium. STATUS.COM was ninth in both ten-entry directories. Each
+each medium. STATUS.EXE was ninth in both ten-entry directories. Each
 sample starts at runcmd and ends before openreadtype, excluding typing,
 program loading and execution. All 18 launches returned 42.
 
 | Medium and command | Median lookup | Median after directory read | Median excluding directory read |
 |---|---:|---:|---:|
-| Cartridge, STATUS.COM | 159.32 ms | 2.31 ms | 10.82 ms |
+| Cartridge, STATUS.EXE | 159.32 ms | 2.31 ms | 10.82 ms |
 | Cartridge, STATUS | 161.15 ms | 6.14 ms | 12.60 ms |
-| 1541, STATUS.COM | 4,228.82 ms | 2.32 ms | 356.46 ms |
+| 1541, STATUS.EXE | 4,228.82 ms | 2.32 ms | 356.46 ms |
 | 1541, STATUS | 4,497.82 ms | 5.97 ms | 357.63 ms |
 
 After the directory is available, searching the extra name costs about
@@ -175,14 +180,14 @@ sample gives a net difference of 1.8 ms and 1.2 ms respectively. The
 timings depend on drive state and command order. These figures apply to
 this directory size and the emulated devices.
 
-From drive 8, REMOTE took 4.65 s to find a cartridge-only REMOTE.COM.
-An explicit 0:REMOTE.COM took 160 ms. Use a drive prefix in batch jobs
+From drive 8, REMOTE took 4.65 s to find a cartridge-only REMOTE.EXE.
+An explicit 0:REMOTE.EXE took 160 ms. Use a drive prefix in batch jobs
 when the intended location is known.
 
 [findfile](src/filemgmt.c) reuses the directory for subsequent suffixes
 on the same device and path. Moving drive identification into the cache
 miss path reduced the 1541 interval from the first failed probe to opening
-STATUS.COM from about 177 ms to 3.9 ms. [nav_finish](src/navigation.c)
+STATUS.EXE from about 177 ms to 3.9 ms. [nav_finish](src/navigation.c)
 invalidates the cache between commands to allow disk swaps. Streaming
 host backends do not populate this cache.
 
@@ -198,13 +203,13 @@ the 18-byte header. Totals include open, header, EOF, close and setup.
 | Command from 8: | Directory | Lookup | Open | Body | Total |
 |---|---:|---:|---:|---:|---:|
 | MARC | 7.49 | 7.85 | 1.06 | 18.11 | 27.11 |
-| MARC.COM | 7.49 | 7.85 | 1.06 | 18.07 | 27.06 |
+| MARC.EXE | 7.49 | 7.85 | 1.06 | 18.07 | 27.06 |
 | STATUS | 7.33 | 7.69 | 0.65 | 0.01 | 8.41 |
 | 0:MARC (cartridge copy) | 0.14 | 0.15 | 0.06 | 0.99 | 1.23 |
 | MARC (experimental filter) | 1.95 | 2.31 | 1.06 | 18.11 | 21.57 |
 
-MARC.COM occupied 7,240 bytes on disk, STATUS.COM 21. The candidate
-disk contained 20 COM files and DEMO.BAT. The loader reads the header
+MARC.EXE occupied 7,240 bytes on disk, STATUS.EXE 21. The candidate
+disk contained 20 EXE files and DEMO.BAT. The loader reads the header
 and body sequentially from one open file. It checks the header and
 available space before reading the body. The observed body rate was
 about 399 bytes/s for MARC on this emulated drive.
@@ -217,8 +222,8 @@ predates the buffered implementation below.
 
 Build 26347.14 uses the physical model established by path resolution.
 For 1541 and 1541-II root directories, [command_scan](src/fileutil.c)
-requests `$0:NAME*` for an extensionless command or `$0:NAME.COM` for
-a literal COM name. A valid cache, an unsupported model, a subdirectory
+requests `$0:NAME*` for an extensionless command or `$0:NAME.EXE` for
+a literal EXE name. A valid cache, an unsupported model, a subdirectory
 or a DOS filter metacharacter selects the general resolver.
 
 The scan uses logical file 6, secondary address 0 and the existing
@@ -228,7 +233,7 @@ channel. Only names and file types go into the directory workspace.
 The local match count expires with the lookup. The full-directory
 cache remains invalid. A failed scan stops resolution, including
 cartridge fallback. A successful scan still checks the exact PETSCII
-name, COM and BAT in that order, independent of directory order.
+name, EXE and BAT in that order, independent of directory order.
 A cartridge fallback uses its own ordinary lookup. The batch loader
 accepts the resolved file type to avoid another directory read.
 Startup and CALL retain their own lookup paths.
@@ -241,12 +246,12 @@ start of channel_close. Totals use the same endpoints as 26347.12.
 | Command | Lookup (s) | Body (s) | Total 26347.12 (s) | Total 26347.14 (s) |
 |---|---:|---:|---:|---:|
 | MARC | 1.305 | 18.115 | 27.109 | 20.546 |
-| MARC.COM | 1.406 | 18.118 | 27.056 | 20.657 |
+| MARC.EXE | 1.406 | 18.118 | 27.056 | 20.657 |
 | STATUS | 1.290 | 0.015 | 8.414 | 2.013 |
 | 0:MARC | 0.148 | 0.987 | 1.231 | 1.232 |
 
 A second run using the stock VICE 1541-II ROM (`--1541ii`) gave
-20.553 seconds for MARC, 20.645 for MARC.COM and 2.012 for STATUS.
+20.553 seconds for MARC, 20.645 for MARC.EXE and 2.012 for STATUS.
 These VICE measurements used stock ROMs.
 
 On a C64 Ultimate running firmware 1.1.0, the developer hand-timed
@@ -255,7 +260,7 @@ one launch per program and KERNAL after the lookup optimization.
 | Program | Standard KERNAL | DolphinDOS |
 |---|---:|---:|
 | MARC | About 22 s | About 5 s |
-| STATUS.COM | About 3 s | Under 2 s |
+| STATUS.EXE | About 3 s | Under 2 s |
 
 These approximate end-to-end times compare KERNALs on the same machine.
 They do not isolate lookup time or measure the change from an earlier
@@ -265,14 +270,14 @@ is deferred.
 
 Savings depend on the directory size, number of matching names and
 drive state. On the separate ten-entry STATUS disk, lookup took
-0.987 seconds for STATUS and 0.903 seconds for STATUS.COM. Cartridge
+0.987 seconds for STATUS and 0.903 seconds for STATUS.EXE. Cartridge
 fallback from drive 8 took 1.057 seconds for REMOTE and 0.160 seconds
-for an explicit 0:REMOTE.COM. The 18 launches all returned 42.
+for an explicit 0:REMOTE.EXE. The 18 launches all returned 42.
 
 A [72-byte assembly experiment](tests/native-transfer.s) replaced
 Oscar64's body reader only in disposable VICE memory. It retained
 KERNAL CHKIN, CHRIN, READST and CLRCHN and checked all 7,222 loaded
-bytes against MARC.COM. On build 26347.13 the median body time changed
+bytes against MARC.EXE. On build 26347.13 the median body time changed
 from 18.1125 to 18.0519 seconds. On 26347.14 the corresponding times
 were 18.1145 and 18.1017 seconds. This small gain did not justify
 maintaining a separate reader. The cartridge uses the existing
@@ -285,8 +290,8 @@ OUTTEST
 OUTTEST > REPORT.TXT
 RUN OUTTEST LONG >> REPORT.TXT
 TYPE REPORT.TXT
-SYSSTAT.COM /V > 0:INFO.TXT
-OUTTEST.COM EXIT > NUL
+SYSSTAT.EXE /V > 0:INFO.TXT
+OUTTEST.EXE EXIT > NUL
 ECHO %ERRORLEVEL%
 ```
 
@@ -299,7 +304,7 @@ printer. Devices accept only `>`. Input remains the application's responsibility
 The shell resolves the target during parsing but waits until the program
 has loaded and passed all checks before preparing it for output. A missing,
 malformed or oversized program leaves an existing target alone. After a
-valid launch, `STATUS.COM > EMPTY.TXT` has the same file effect as
+valid launch, `STATUS.EXE > EMPTY.TXT` has the same file effect as
 `REM > EMPTY.TXT`, even though STATUS returns 42. A program that only
 writes directly to the screen also produces an empty text file. On the
 VICE 1541 a newly closed empty SEQ file contains one CR ($0D).
@@ -331,11 +336,11 @@ This restored legacy drive 11 and access to `\USB1\UTILS` without a reset.
 | Message | Meaning and remedy |
 |---|---|
 | File not found | Check the drive, path and complete filename. |
-| Invalid COM executable | Check the CBM type, load address, signature, entry, sizes and file length. A short or failed read can also produce this message. |
-| Unsupported COM version | Check the format, required API, flags and reserved byte. |
+| Invalid EXE executable | Check the CBM type, load address, signature, entry, sizes and file length. A short or failed read can also produce this message. |
+| Unsupported EXE version | Check the format, required API, flags and reserved byte. |
 | Out of memory | The contiguous space at $8000 is too small. Inspect MEM /C or try running outside the batch. |
 
-A failed launch sets ERRORLEVEL to 1. A bad COM file never falls through
+A failed launch sets ERRORLEVEL to 1. A bad EXE file never falls through
 to the C64 launcher. A live batch retains its allocation and can handle
 the failure with `IF ERRORLEVEL 1`. As usual this comparison means
 greater than or equal to 1. A successful application chooses its own
@@ -389,7 +394,7 @@ Oscar64 suffice for the C build.
 node sdk/oscar64/build.js repeat.c
 ```
 
-Store `build/native-c/repeat.com` as a PRG. Run `REPEAT.COM Hello` to print
+Store `build/native-c/repeat.exe` as a PRG. Run `REPEAT.EXE Hello` to print
 the tail. The builder accepts one source file and its Oscar64
 `#pragma compile` dependencies. Use a basename of 1–12 letters, digits,
 hyphens or underscores to leave room for the suffix. The output directory
@@ -406,7 +411,7 @@ also contains the binary, map and assembly listing for inspection.
 | `dosgetcountry(&country)` | Fill a DosCountry record. |
 | `dosgetdatetime(&dt)` | Read one DosDateTime snapshot. |
 | `dosgetbootdatetime(&dt)` | Read the DosDateTime captured at startup without accessing a device. |
-| `dosgetprogram(buffer, capacity)` | Full logical executable path including .COM |
+| `dosgetprogram(buffer, capacity)` | Full logical executable path including .EXE |
 | `dosresolvepath(path, buffer, capacity)` | Make an absolute logical path |
 | `dostruename(path, buffer, capacity)` | Expand an absolute or relative path through SUBST |
 | `dosgetdrive()` | Numeric logical drive, including a SUBST alias |
@@ -563,7 +568,7 @@ image. Both entry addresses lie from $8016 through the last initial byte.
 Each minimum covers its image. The initial minimum cannot exceed the full
 minimum, and the full minimum cannot exceed 8,167 bytes. All other flag
 bits and the reserved byte remain zero. Older loaders reject the flag.
-See [STAGE.COM](sdk/stage.s) for a complete ca65 example.
+See [STAGE.EXE](sdk/stage.s) for a complete ca65 example.
 
 
 The only accepted API requirements today are 0.0 (service-free Phase 1
@@ -646,8 +651,8 @@ CLOCK installed first and SNAP second, the rows look like this.
 ```
 ID  Name             Area       Size St
 --- ---------------- --------- ----- ---
-  2 SNAP.COM         8D67-979C 2,614 RES
-  1 CLOCK.COM        979D-9FFF 2,147 RES
+  2 SNAP.EXE         8D67-979C 2,614 RES
+  1 CLOCK.EXE        979D-9FFF 2,147 RES
 ```
 
 Only residents have an ID. Area gives the inclusive hexadecimal address
@@ -876,18 +881,18 @@ and device details where available.
   the existing data. FSTAT returns the new timestamp. Other backends
   return DOSUNSUPPORTED.
 
-[OPTEST.COM](sdk/optest.c) exercises one service per invocation. Use a
+[OPTEST.EXE](sdk/optest.c) exercises one service per invocation. Use a
 disposable volume with unused names. COPY uses DOSCREATE. STAMP sets
 29 February 2024 at 12:34:56. DEL and RD act immediately.
 
 ```text
-OPTEST COPY STATUS.COM 0:TRIAL
-OPTEST REN 0:TRIAL SAVED.COM
-OPTEST STAMP 0:SAVED.COM
-OPTEST LOCK 0:SAVED.COM
-OPTEST DEL 0:SAVED.COM
-OPTEST UNLOCK 0:SAVED.COM
-OPTEST DEL 0:SAVED.COM
+OPTEST COPY STATUS.EXE 0:TRIAL
+OPTEST REN 0:TRIAL SAVED.EXE
+OPTEST STAMP 0:SAVED.EXE
+OPTEST LOCK 0:SAVED.EXE
+OPTEST DEL 0:SAVED.EXE
+OPTEST UNLOCK 0:SAVED.EXE
+OPTEST DEL 0:SAVED.EXE
 ```
 
 The first DEL must fail with DOS 7. The second removes the copy.
@@ -1191,11 +1196,11 @@ canonical @number form to avoid disk access during a query.
 
 **Program and path queries.** Pass DOSPATHSIZE (131) bytes to cover a
 two-digit drive, colon, root backslash, 126 bytes of path and the NUL.
-Drive names follow MODE DRV. GETPROGRAM includes the drive and .COM
+Drive names follow MODE DRV. GETPROGRAM includes the drive and .EXE
 suffix chosen by the loader. It preserves a SUBST drive. Pass that result
 to TRUENAME to obtain its backing location. For example, from a disk
 directory, a command typed as VIEWER may have GETARG(0) equal to VIEWER
-and GETPROGRAM equal to `0:\viewer.com` after cartridge fallback.
+and GETPROGRAM equal to `0:\viewer.exe` after cartridge fallback.
 
 RESOLVEPATH and TRUENAME accept drive-relative and rooted paths. A drive
 alone uses its remembered directory. Use a dot for the current directory.
@@ -1297,7 +1302,7 @@ Both paths restore the shell, release the allocation and set ERRORLEVEL.
    command_lookup searches using the resolved path in p1. It converts
    suffixes to native filename bytes and reuses the successful directory
    index. Only a definite miss (-1) permits the next candidate. The
-   COM branch runs before conventional PRG validation and session saving.
+   EXE branch runs before conventional PRG validation and session saving.
    The [parser](src/edit.c) defers output setup until the loader knows
    which type won. A BAT or conventional PRG refuses redirection even if
    another search candidate would have accepted it.
@@ -1606,10 +1611,10 @@ respectively. Resident headroom is 2,806 bytes.
 
 #### RESTTEST feasibility probe
 
-[RESTTEST.COM](apps/uctrl/resttest.c) is a standalone read-only experiment.
+[RESTTEST.EXE](apps/uctrl/resttest.c) is a standalone read-only experiment.
 Build it with `node apps/uctrl/build.js`. This produces the application in
 `apps/uctrl` and a separate `dev/resttest.d64`. With that disk mounted
-on drive 8, run `8:RESTTEST.COM` followed by `ECHO %ERRORLEVEL%`.
+on drive 8, run `8:RESTTEST.EXE` followed by `ECHO %ERRORLEVEL%`.
 No new shell build or SDK service is needed.
 
 RESTTEST checks for an idle interface at $DF1C or $DE1C, identifies
@@ -1691,7 +1696,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 | Shared services and bank switching | Build 26353.4 passed 83 unit suites, linked checks including UCI FIFO handling, and VICE tests for foreground and staged loads, logical and backing paths, directory pages, mutations, native file readback, 1541 replacements, resident I/O, CLOCK and SNAP. Hardware verification pending. |
 | Shared storage routines | Build 26353.3 passed 83 unit suites and linked checks. VICE verified [CHKDSK and GETDISKFREE](tests/native-storage.js) before and after a 1,741-byte copy, [ATTRIB and FSETATTR through SUBST](tests/native-mutations.js), [1541 replacement](tests/replacement-session.js) and [wildcards and COPY CON](tests/copy-wildcards.js). Physical hardware verification pending. |
 | Phases 12B through 12E | Build 26353.1 passed 83 unit suites, linked checks and [staged loader tests](tests/native-preload.js) including a live batch, exact fit, invalid selector results, truncated and excess data, malformed bounds, output isolation and cleanup. VICE also passed ordinary native execution, HELP, and direct and redirected CLOCK help while SNAP and CLOCK were both resident. Hardware verification pending. |
-| Phase 12A | Build 26353.0 passed 83 unit suites, linked image checks and [CLOCK](tests/native-clock.js) and [SNAP](tests/native-snap.js) in VICE. CLOCK reconfigured and quit with SNAP loaded and insufficient space to reload CLOCK.COM. SNAP QUIT also worked from another drive. Hardware verification pending. |
+| Phase 12A | Build 26353.0 passed 83 unit suites, linked image checks and [CLOCK](tests/native-clock.js) and [SNAP](tests/native-snap.js) in VICE. CLOCK reconfigured and quit with SNAP loaded and insufficient space to reload CLOCK.EXE. SNAP QUIT also worked from another drive. Hardware verification pending. |
 | Phase 11B | Build 26352.6 passed 82 unit suites, linked image checks and [VICE viewport tests](tests/native-viewport.js) for ownership, CLS, color scrolling, bottom-row input, EDIT and removal. VIEW occupies 184 bytes including metadata. [Page guard](tests/pageguard.c) verified all 17 error strings after replacing the switch with a table to fit bank 34. Viewport confirmed on hardware. |
 | Phases 11C and 11D | [Calendar and layout tests](tests/clock.js) and [CLOCK in VICE](tests/native-clock.js) use the same cartridge with controlled RTC samples. Hardware verification pending. |
 | Phase 11A | Build 26352.5 passed all 82 unit suites, linked image checks, [foreground queries](tests/native-info.js) and [resident checks](tests/native-rguard.js) in VICE. The second FILEIO turn read 29 February 2024 at 23:59:58 from a simulated clock. No additional resident RAM was needed. Physical RTC verification remains open. |
@@ -1699,7 +1704,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 | SNAP directory setting (superseded) | On cartridge build 26352.2, [VICE](tests/native-snap.js) verified invalid drive rejection, a 1,000-byte save to drive 0 from drive 8 after clearing SNAPPATH, viewing, deletion, removal and the unset current-directory behavior. |
 | Phase 10F | Build 26352.2 passed all 82 unit suites, image checks and [SNAP in VICE](tests/native-snap.js) on cartridge and an emulated 1541. The floppy test independently compared all 1,000 SEQ bytes and both runs checked screen restoration and removal. Twelve saves on cartridge verified the wrap through 0 and replacement of slot 2. [Resident guard](tests/native-rguard.js), [event lifecycle](tests/native-events.js) and [foreground mutation](tests/native-mutations.js) checks passed. Physical keyboard and hardware checks pending. |
 | Phase 10E3 | Build 26352.1 passed all 82 unit suites and image checks. [VICE tests](tests/native-rwrite.js) passed on cartridge and emulated 1541 for create, duplicate rejection, replace, append, explicit and automatic abort, seek and unload. [Guard tests](tests/native-rguard.js) covered invalid buffers, failed writes, handles, seek bounds and shell state. SoftIEC confirmed on hardware. SD2IEC and physical 1541 checks pending. |
-| Phase 10E2 cursor fix | Build 26352.0 passed 82 unit suites, image checks and the VICE scheduling, RREAD and guard sessions. On the 1.2.1 Ultimate with external drives disconnected, RREAD.COM ran from `11:\USB1\UTILS` alongside STATUS.COM. RREAD read the cartridge README and then sampled STATUS.COM three times (16 bytes, first 0, last 19). STAT returned type 17 and one block. The clock advanced and CHECK returned to the prompt. The developer subsequently confirmed all expected results on SoftIEC and SD2IEC. |
+| Phase 10E2 cursor fix | Build 26352.0 passed 82 unit suites, image checks and the VICE scheduling, RREAD and guard sessions. On the 1.2.1 Ultimate with external drives disconnected, RREAD.EXE ran from `11:\USB1\UTILS` alongside STATUS.EXE. RREAD read the cartridge README and then sampled STATUS.EXE three times (16 bytes, first 0, last 19). STAT returned type 17 and one block. The clock advanced and CHECK returned to the prompt. The developer subsequently confirmed all expected results on SoftIEC and SD2IEC. |
 | Phase 10E2 | Build 26351.8 passed all 82 unit suites, cartridge image checks and VICE tests for [read requests](tests/native-rread.js), [guards and cleanup](tests/native-rguard.js), [deferred scheduling](tests/native-fileio.js) and [filename completion](tests/filename-completion.js). SoftIEC testing on hardware exposed the cursor issue below. |
 | Phase 10E1 | Build 26351.5 passed 82 unit suites and the cartridge image checks. [VICE](tests/native-fileio.js) verified that TIMER continued while typing, two instances received deferred callbacks and unloading discarded pending work. [Simulator checks](tests/tsr.js) cover coalescing, circular order, key priority and reserved bits. The [event](tests/native-events.js), [resident](tests/native-tsr.js) and [key](tests/key-session.js) regressions passed. Hardware verification subsequently passed. |
 | Phase 10C and 10D | Build 26351.4 passed 82 unit suites and the cartridge image checks. [Interactive VICE checks](tests/native-events.js) verified callback counts, timer-only subscription, key filtering, literal batch input, ERRORLEVEL, failed lookup, conventional PRG return, BASIC/SHELL and REBOOT. [KEY regression](tests/key-session.js) verified bindings and CTRL execution. Hardware tests subsequently passed. |
@@ -1710,7 +1715,7 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 | Phase 9C cursor controls | VICE verified the Petmate legend against all 40 screen and colour cells, SPACE details and dismissal, direct operations without SPACE, and guards on empty panes and the parent link. The user confirmed the previous file operations and faster 1541 paging on hardware. |
 | Phase 9C | [VICE operations](tests/fileman-ops.js) passed on a fresh 1581 disk and disposable cartridge, including creation, overwrite refusal and replacement, cancelled prompts, backspace, file and directory rename, deletion and the 400-sector prompt. The 1541 example disk, 1581 SUBST navigation and simulated layout tests passed. Hardware operation tests are pending. |
 | Phase 9B | The [FILEMAN layout tests](tests/fileman-layout.js) passed for ellipsis, DEL, pagination, read failures, large sizes and timestamps. VICE passed [1541 navigation](tests/fileman.js) and [1581 directories](tests/fileman-dirs.js) including drive letters, SUBST and shell return. Build 26350.2 passed the 26-program example disk run with MARC creation, listing and CRC tests, DEMO.BAT, FILEMAN and Nibbles. The original preview was tested on hardware, with increasing delays on successive USB pages. Build 26350.3 passed targeted 1541 and 1581 navigation, including the updated picker, single selection and pane separator. The [streamed directory test](tests/native-search.js) covers continuation, backwards reads, cache wrap, EOF, retry and channel release. The 26350.4 regression test feeds a simulated USB1 listing through the partition parser and checks DOSDIRECTORY on ordinary reads, retained reads and cache hits. All 81 unit suites, cartridge image checks and VICE 1541 and 1581 navigation tests passed on 26350.4. Firmware 1.2.1 hardware confirmed partition and subdirectory navigation and satisfactory paging speed. |
-| Phase 9B timestamps | Build 26350.5 adds SoftIEC modification times to FSTAT. The [simulator](tests/native-stat.h) checks dated IEC entries, FAT fallback, invalid dates and preservation of exact sizes. FILEMAN.COM needs no change. The user confirmed correct SoftIEC timestamps on hardware. |
+| Phase 9B timestamps | Build 26350.5 adds SoftIEC modification times to FSTAT. The [simulator](tests/native-stat.h) checks dated IEC entries, FAT fallback, invalid dates and preservation of exact sizes. FILEMAN.EXE needs no change. The user confirmed correct SoftIEC timestamps on hardware. |
 | Phase 9A | Build 26350.2 passed all 81 unit and image suites, the [1541 page tests](tests/native-pages.js) and [1581 directory tests](tests/native-directories.js). The [guard](tests/pageguard.c) covers bounds, diagnostics, high aliases, blank and duplicate DEL records, FIND independence and a live writer. Simulated SoftIEC tests cover legacy rename with separate scratch and partition discovery with the native arena occupied. Build 26350.1 passed native mutations, the [handle budget test](tests/budget.c) including FCOPY after all 255 public opens, and the 25-program disk run including MARC wildcard creation and CRC verification, DEMO.BAT and Nibbles return. The user confirmed the phase 9A hardware checks on Ultimate 1.1.0 and 1.2.1, including the SoftIEC root, USB storage and DEL entries. |
 | Phase 8E | Build 26349.8 passed all 81 unit and image suites, the [SETENV](tests/native-setenv.js) and system information suites and the 24-program VICE disk run including MARC wildcard creation, listing and CRC checks, DEMO.BAT and Nibbles return. The [boundary tests](tests/envguard.c) covered invalid pointers, a full 256-byte environment, preservation on failure, DIRCMD validation and an open reader and search. VICE also verified batch expansion timing, redirected output, and the cartridge checklist below. The user confirmed that the applicable [8C–8E hardware checks](#ultimate-verification-for-phases-8c-8d-and-8e) passed on C64 Ultimate firmware 1.1.0 and 1.2.1, including SoftIEC on both machines. |
 | Phase 8D | Build 26349.7 passed 81 unit and image suites, the existing native file regression suite and the 24-program VICE disk run including MARC wildcard creation, listing and CRC tests, DEMO.BAT and Nibbles return. It passed the [mutation checks](tests/native-mutations.js), [full disk test](tests/native-guards.js) and [1581 directory tests](tests/native-directories.js). The [guard](tests/opguard.c) also passed on Ultimate 1.1.0 using cartridge storage and an unlinked temporary 1541 image at 9 through SUBST 10. Tests covered self-copy, running program and live batch protection, locked files, timestamp and leap-day validation, staged replacement and comparison of all 513 bytes. VICE independently checked the redirected original, media-full preservation, 1581 size errors, busy and nonempty directories and empty removal. SoftIEC writes passed on both firmware versions with build 26349.8. SD2IEC writes remain unverified for this phase. |
@@ -1720,8 +1725,8 @@ See the [SDK quick start](sdk/README.md) to assemble a single file.
 | Phase 8A | Build 26348.0 passed 81 unit and image suites, the 1581 context tests and the example disk run with 21 programs. [ENVTEST](tests/native-info.js) used a 2,344-byte minimum and saw 5,823 bytes of workspace at the prompt, 5,738 inside CHECK.BAT and zero with a 6,079-byte stack. VICE verified the previous status, invalid record bounds, in-place GETENV, missing clock, redirected output and a live reader surviving a blocked clock query. A separate disposable VICE session substituted clock snapshots at 23:59:59 on 29 February 2024 (NL) and 00:00:00 on 1 March (US). Both binary and localized results matched. The developer subsequently confirmed all Phase 8A hardware checks, including the RTC and locale changes. |
 | Phase 6A–B | VICE covered cartridge and 1541 seeks, EOF, a 32-bit out-of-range offset, rewind with a live writer, wildcard ordering and independent readback. The 1581 SUBST test blocked a directory switch, preserved the reader and resumed the search. A cartridge test kept one writer open through 254 two-pass reads, checked the next open returned DOSBUSY and continued using the writer. The host simulator tested private names, metadata and retry after a scan failure. The developer confirmed FILETEST and IOTEST on physical 1541, cartridge and SoftIEC. |
 | Phase 5 | Build 26347.3 passed 79 unit and linked-image suites. VICE tested 513-byte binary transfers on the cartridge and 1541, independent readers, staged APPEND and abort, output alongside FILETEST, full and locked media, stale handles, invalid ranges, normal and EXIT cleanup, flushed output conflicts, suspended CALL protection through SUBST, exact zero-length cartridge metadata and SUBST aliases on a 1581. The simulator injected failed close, rename, rollback and backup cleanup. |
-| Phase 4C | VICE covered built-in precedence, exact-name shadows, COM before BAT, local BAT before cartridge COM, both cartridge fallback types, explicit paths, quotes, status propagation, batch replacement and redirection. The 1581 test used a drive letter and a SUBST alias. The disk tour and Nibbles both ran without their suffixes. |
-| Phase 4B | VICE verified colour RAM and $0286 after RTS and EXIT, console-only messages, NUL, cartridge files, 364 bytes of exact IEC output across append and flushes, and identical silent output from REM and a COM program. A full D64 exercised failures during WRITE and after return. A 1581 checked SUBST self-redirection and relative output. |
+| Phase 4C | VICE covered built-in precedence, exact-name shadows, EXE before BAT, local BAT before cartridge EXE, both cartridge fallback types, explicit paths, quotes, status propagation, batch replacement and redirection. The 1581 test used a drive letter and a SUBST alias. The disk tour and Nibbles both ran without their suffixes. |
+| Phase 4B | VICE verified colour RAM and $0286 after RTS and EXIT, console-only messages, NUL, cartridge files, 364 bytes of exact IEC output across append and flushes, and identical silent output from REM and a EXE program. A full D64 exercised failures during WRITE and after return. A 1581 checked SUBST self-redirection and relative output. |
 | Development boot | VICE verified the mount attempt, recovery without Ultimate hardware and the two-line MOUNT /P help. Linked drive tests covered confirmation, cancellation, unattended replacement and rollback after a failed mount. |
 | Phase 1 | STATUS returned 42. Loader tests covered disk and cartridge, BSS clearing, invalid files, exact fit, a live batch surviving insufficient memory, and cleanup. |
 | Phase 2 | All 77 unit suites and the linked image suite passed. On VICE, VER and VERSIONS reported 2.3. All seven disk programs ran. The quoted tail retained two interior spaces. PROBE returned zero. Nested EXIT returned 37 and DEMO continued. LIMIT showed $9FE7 before the demo, $9F0A inside and $9FE7 afterwards. |
@@ -1794,7 +1799,7 @@ unchanged. SUM.TXT should contain two identical checksum lines. Check
 for leftover staging files. Record the first failing command, FILETEST
 step, device message and directory listing before retrying.
 
-The developer also confirmed native launch and gameplay with NIBBLES.COM
+The developer also confirmed native launch and gameplay with NIBBLES.EXE
 on a physical C64 Ultimate running firmware 1.1.0, using the restored
 2.3 cartridge. The automated checks above ran in VICE.
 The in-batch limit changes as the script changes.
@@ -1824,7 +1829,7 @@ Keep the KERNAL available for ordinary I/O. DOS services should add shell
 semantics such as logical drives, SUBST, current paths and cartridge access.
 Copy results to caller-owned buffers rather than exposing internal structures.
 
-### Phase 9 — FILEMAN.COM
+### Phase 9 — FILEMAN.EXE
 
 Use [fileman1](assets/fileman1.petmate) for the main screen. Sketches
 2 through 5 illustrate the drive, delete, name and copy prompts only.
@@ -1874,7 +1879,7 @@ directory for the following checks and stop if creation fails.
 
 ```bat
 OPTEST MD 11:\USB1\P9TEST
-OPTEST COPY STATUS.COM 11:\USB1\P9TEST\INNER
+OPTEST COPY STATUS.EXE 11:\USB1\P9TEST\INNER
 OPTEST REN 11:\USB1\P9TEST P9MOVED
 DIRPAGE 11:\USB1\P9MOVED
 OPTEST DEL 11:\USB1\P9MOVED\INNER
@@ -1888,7 +1893,7 @@ uses DOSPAGEKEEP from build 26350.3 and retries with zero flags on 26350.2.
 Use cartridge build 26350.4 or later. In 26350.3 cached host entries lost
 DOSDIRECTORY, so partitions and folders appeared as `?` and RETURN
 ignored them. READDIR now sets the flag before caching each record.
-The same FILEMAN.COM works with the corrected cartridge.
+The same FILEMAN.EXE works with the corrected cartridge.
 Its [Oscar64 source](apps/fileman/fileman.c)
 draws directly into the shell screen at $E000 and colour RAM at $D800.
 It retains the active font and restores border, background and sprite
@@ -2022,11 +2027,11 @@ from 402. The 8 KiB application area and API 1.0 are unchanged.
 offset 512 (447 bytes plus NUL) and the other fixed scratch layouts.
 
 **8C — Storage information.** Build 26349.4 adds [GETDRIVEINFO and
-GETDISKFREE](#storage-queries) and DRIVEINFO.COM. The services bank
+GETDISKFREE](#storage-queries) and DRIVEINFO.EXE. The services bank
 has 3,798 bytes free and resident RAM has 255 bytes free.
 
 **8D — File and directory operations.** Build 26349.7 adds seven
-[file and directory services](#file-and-directory-changes) and OPTEST.COM.
+[file and directory services](#file-and-directory-changes) and OPTEST.EXE.
 Bank 35 uses the existing native frame and two idle stream slots for
 temporary paths. It calls bank 34 for name reservations, unambiguous
 lookup, both copy opens and publication. Keep the shared open path
@@ -2062,8 +2067,8 @@ on an unexpected result. OPTEST never prompts.
 VER
 DRIVEINFO 8
 DRIVEINFO 0
-OPTEST COPY STATUS.COM 0:P8SRC
-OPTEST COPY STATUS.COM 0:P8SRC
+OPTEST COPY STATUS.EXE 0:P8SRC
+OPTEST COPY STATUS.EXE 0:P8SRC
 OPTEST REN 0:P8SRC P8DST
 OPTEST STAMP 0:P8DST
 DIR 0:P8DST /D
@@ -2374,7 +2379,7 @@ file counts. Wider sizes expand as needed. T starts each result in column
 `Tested 20 files: archive OK.`
 
 **Short final reads.** The original MARC reported `File changed.` on
-ARGPROBE.COM with `MARC A 0:BACKUP *.COM` on Ultimate 1.1.0 and in
+ARGPROBE.EXE with `MARC A 0:BACKUP *.EXE` on Ultimate 1.1.0 and in
 VICE. A write inside encode() replaced the final read count of 94 with
 120. This let the encoder consume 26 stale bytes. flush() now keeps its
 own write count. The two-pass length and CRC checks remain in place.
@@ -2403,7 +2408,7 @@ empty wildcard followed by a successful retry.
 
 ### Phase 10A and 10B — Installation and SDK
 
-ATSR.COM (ca65) and CTSR.COM (Oscar64) install small counters. Each launch
+ATSR.EXE (ca65) and CTSR.EXE (Oscar64) install small counters. Each launch
 without arguments installs another instance. Try this on the example disk
 after booting a fresh shell.
 
@@ -2428,7 +2433,7 @@ CTSR FAIL exercises INIT rollback (ERRORLEVEL 77). CTSR BAD submits an
 invalid entry offset and should print "Install refused".
 
 MEM /C shows resident IDs from 1 through 255. UNLOAD accepts a filename
-with an optional .COM suffix, irrespective of the original path. If names
+with an optional .EXE suffix, irrespective of the original path. If names
 collide, specify the decimal ID with /I. UNLOAD /A removes all residents
 even when the list is already empty. Removal needs no executable file,
 consent or cleanup callback. Unload only removes DOS-managed resources.
@@ -2463,7 +2468,7 @@ or placement in a separate hole. It keeps a converted descriptor on
 success. No earlier owner moves during installation. A hole above another owner contributes
 to total free space but cannot extend the contiguous foreground prefix.
 
-Existing residents survive shell commands, batches and native COM launches.
+Existing residents survive shell commands, batches and native EXE launches.
 A conventional C64 program or BASIC takes over the machine. Residents
 are silently lost on that transition. The session journal has only 433
 bytes spare and excludes resident memory. A failed lookup leaves them
@@ -2649,7 +2654,7 @@ sprite 0 active during IEC transfers can stall the KERNAL with IRQs
 disabled. The prompt may already be visible while the drive is busy.
 
 On a PAL C64 Ultimate with firmware 1.2.1, the unmodified 26351.8
-build stalled during RREAD STATUS.COM on SoftIEC. The captured stacks
+build stalled during RREAD STATUS.EXE on SoftIEC. The captured stacks
 showed KERNAL CHRIN in directory or partition reads. The failure
 recurred with external drives disconnected. Foreground INFO and HASH
 succeeded on the same file. Two temporary diagnostic images differed
@@ -2676,9 +2681,9 @@ descriptor. Try these commands from drive 8.
 RREAD
 RREAD 0:README.TXT
 RREAD CHECK
-RREAD 8:STATUS.COM
+RREAD 8:STATUS.EXE
 RREAD CHECK
-RREAD STAT 8:STATUS.COM
+RREAD STAT 8:STATUS.EXE
 RREAD CHECK
 RREAD 0:ABSENT
 RREAD CHECK
@@ -2694,7 +2699,7 @@ The [VICE timing test](tests/native-rread.js) times the complete banked
 callback from the command editor, excluding the foreground RREAD launch.
 It uses PAL timing, true 1541 emulation and a disposable copy of the
 example disk. These are individual samples from build 26351.8 with
-the same STATUS.COM data on each medium. The sample includes the PRG
+the same STATUS.EXE data on each medium. The sample includes the PRG
 load address. File reads include open, read, tell, close and cleanup.
 
 | Request | PAL cycles | Time |
@@ -2807,7 +2812,7 @@ has to compact it first. The 9.113 seconds include that work. Even a
 four-byte append on the 1541 held up input for 25 seconds. Reserve
 slow operations for explicit user requests.
 
-### Phase 10F — SNAP.COM
+### Phase 10F — SNAP.EXE
 
 [SNAP](apps/snap/resident.c) is a single-instance C resident. Its
 [installer](apps/snap/install.c) uses the MCSLABS.SNAP signature to find
@@ -2815,7 +2820,7 @@ and remove it. Build separately with `node apps/snap/build.js` or as part
 of the SDK example disk. The 2,582-byte payload includes the screen
 buffer, a 39-byte path buffer and private stack. SNAP occupies 2,614
 bytes including metadata regardless of the path. No timer or idle
-polling is needed. The 3,941-byte SNAP.COM requires build 26355.1 or later.
+polling is needed. The 3,941-byte SNAP.EXE requires build 26355.1 or later.
 Use `SNAP /Q` or `SNAP /QUIT` even after changing disks. The installed
 listener accepts the older Q and QUIT spellings too. It rejects malformed
 arguments with DOSBADARGS so the shell reports Invalid parameter without
@@ -2829,7 +2834,7 @@ SEQ file and deleting removes the named file without asking.
 
 | At an empty interactive prompt | Action |
 |---|---|
-| SNAP | Install once. Prints `SNAP.COM: Installed`. |
+| SNAP | Install once. Prints `SNAP.EXE: Installed`. |
 | CTRL-S | Save the visible 40 by 25 screen in the snapshot directory. |
 | CTRL-0 through CTRL-9 | View the corresponding snapshot. RUN/STOP restores the previous screen. |
 | Commodore-0 through Commodore-9 | Delete the corresponding snapshot. |
@@ -2837,7 +2842,7 @@ SEQ file and deleting removes the named file without asking.
 
 By default, all three shortcuts use the current directory. To keep
 snapshots together, set SNAPPATH at any time. For example,
-with an existing directory on SoftIEC and SNAP.COM on drive 8, use
+with an existing directory on SoftIEC and SNAP.EXE on drive 8, use
 
 ```bat
 SET SNAPPATH=11:\USB1\SNAPS
@@ -2969,14 +2974,14 @@ a time, exposing screen RAM under KERNAL only during each character
 copy. Color RAM moves with the text. A single-row viewport simply
 clears its row on overflow.
 
-Try [VIEW.COM](sdk/view-install.c) on NATIVE.D64. Its [resident](sdk/view.c)
+Try [VIEW.EXE](sdk/view-install.c) on NATIVE.D64. Its [resident](sdk/view.c)
 draws a yellow top rail and a cyan bottom rail. Run CLS and DIR to check
 both rails. VIEW TEST exercises temporary one-row and five-row areas
 and prints "Viewport OK". Try EDIT and exit without saving. VIEW DROP
 or UNLOAD VIEW releases both rows. A second VIEW reports that the
 viewport is already owned.
 
-### Phases 11C–11D — CLOCK.COM
+### Phases 11C–11D — CLOCK.EXE
 
 The [installer](apps/clock/install.c) requests top 0 and height 24.
 The [resident](apps/clock/resident.c) draws directly on row 25.
@@ -3019,7 +3024,7 @@ Weekdays use English three-letter abbreviations and Gregorian leap
 years. COUNTRY selects field order, separators and 12-hour (a/p) or
 24-hour time. Uptime expands leftwards to 999h59m, then wraps to 0h00m.
 
-Run `node apps/clock/build.js` to produce [CLOCK.COM](apps/clock/clock.com).
+Run `node apps/clock/build.js` to produce [CLOCK.EXE](apps/clock/clock.exe).
 In build 26359.1, CLOCK needs 2,208 bytes for a short launch
 or 5,327 for installation, plus the 25-byte user block descriptor.
 The 2,111-byte payload has 336 relocation records and occupies 2,147 bytes
@@ -3036,7 +3041,7 @@ shell RAM than 26352.6. An unsubscribed shell skips the list walk.
 
 Built-ins win. Before searching disk, DOS compares an unqualified
 external command to subscribed executable names, ignoring case and
-appending .COM to extensionless tokens. As with KEY, listeners run in
+appending .EXE to extensionless tokens. As with KEY, listeners run in
 MEM /C order. This usually puts the newest first, but a reused hole
 can change the order. An explicit path, RUN or output redirection
 selects normal execution. This preserves foreground redirection semantics.
@@ -3074,7 +3079,7 @@ current SDK. The SDK callback fix accounts for another 16 bytes over
 the previously distributed SNAP.
 
 For a hardware check, install SNAP, then CLOCK /TEXT:1 /ACCENT:7.
-Change drives and issue CLOCK.COM /TEXT:15/ACCENT:2, then CLOCK /BLINK:1.
+Change drives and issue CLOCK.EXE /TEXT:15/ACCENT:2, then CLOCK /BLINK:1.
 Check MEM /C for unchanged IDs. CLOCK /TEXT:3 /BLINK:2 should report
 an error without applying the color. SNAP /QUIT and CLOCK /Q should
 release both residents and restore all 25 rows.
@@ -3133,7 +3138,7 @@ Overlay placement belongs to application tooling. CHAIN is deferred.
 
 The [launch measurement](tests/preload-benchmark.js) used PAL VICE,
 a true 1541 with IEC traps disabled and cartridge copies of the same
-two programs. The prior 4,429-byte CLOCK.COM was renamed PRIOR.COM.
+two programs. The prior 4,429-byte CLOCK.EXE was renamed PRIOR.EXE.
 Each row is one sample from runcmd to normal program entry, including
 the selector when present. No RTC access or display time is included.
 

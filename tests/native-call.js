@@ -6,7 +6,7 @@ const probe = require('../sdk/oscar64/build')('tests/fileprobe.c',{out:'build/te
 const petscii = require('../scripts/petscii');
 require('./shell')('native-call',async ({command,enter,disk})=>{
     const parent = petscii('@echo off\rfor %%f in (*.txt) do (\rcall child.bat %%f\recho PARENT=%%f\r)\r');
-    const child = petscii('@echo off\rquiet.com >9:parent.bat\recho GUARD=%ERRORLEVEL%\rprobe.com p 9:parent.bat\recho LOCK=%ERRORLEVEL%\r');
+    const child = petscii('@echo off\rquiet.exe >9:parent.bat\recho GUARD=%ERRORLEVEL%\rprobe.exe p 9:parent.bat\recho LOCK=%ERRORLEVEL%\r');
     const files = {'parent.bat':parent,'child.bat':child,'a.txt':Buffer.of(65),'c.txt':Buffer.of(67)};
     await command('detach 8');
     const args = ['-attach',disk];
@@ -15,9 +15,9 @@ require('./shell')('native-call',async ({command,enter,disk})=>{
         fs.writeFileSync(path,data);
         args.push('-write',path,name+',s');
     }
-    const quiet = 'build/native-call-quiet.com';
+    const quiet = 'build/native-call-quiet.exe';
     fs.writeFileSync(quiet,Buffer.from([0,128,76,16,128,77,67,83,68,1,0,0,0,19,0,19,0,0,169,42,96]));
-    args.push('-write',quiet,'quiet.com,p','-write',probe.file,'probe.com,p');
+    args.push('-write',quiet,'quiet.exe,p','-write',probe.file,'probe.exe,p');
     execFileSync(tool('vice','c1541'),args,{windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     await enter('subst 9: 8:\\');

@@ -1,4 +1,4 @@
-/* SNAP.COM. DOSKEY only queues work. DOSFILEIO owns the quiet prompt. */
+/* SNAP.EXE. DOSKEY only queues work. DOSFILEIO owns the quiet prompt. */
 #include <resident.h>
 #include <mcsdos.h>
 #include "quit.h"

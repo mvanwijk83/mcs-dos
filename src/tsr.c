@@ -494,7 +494,7 @@ static Byte deliver_command(void)
     Byte reply;
     if (!*s || strlen(s)>16 || strpbrk(s,":\\*?")) return 0;
     strcpy(name,s);
-    if (strlen(s)<=12 && !strchr(s,'.')) strcat(name,".COM");
+    if (strlen(s)<=12 && !strchr(s,'.')) strcat(name,".EXE");
     for (b=memory_blocks;b;b=b->next) {
         if (b->kind!=MEMORY_RESIDENT || !(metadata(b)->events & TSR_LISTENER) ||
             stricmp(b->name,name)) continue;
@@ -543,7 +543,7 @@ static void unload(void)
     } else {
         if (!*s || strlen(s)>16) goto invalid;
         strcpy(name,s);
-        if (strlen(s)<=12) strcat(name,".COM");
+        if (strlen(s)<=12) strcat(name,".EXE");
         for (b=memory_blocks;b;b=b->next)
             if (b->kind==MEMORY_RESIDENT && (!stricmp(b->name,s) || !stricmp(b->name,name))) {
                 if (found) { error("Multiple residents. Specify /I:id"); return; }

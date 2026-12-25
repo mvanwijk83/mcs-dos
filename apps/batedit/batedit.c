@@ -1,4 +1,4 @@
-/* BATEDIT.COM - EDIT's packed CR document and 38 by 22 viewport.
+/* BATEDIT.EXE - EDIT's packed CR document and 38 by 22 viewport.
  * Oscar's --workspace places the C stack below the expandable text. */
 #pragma optimize(outline)
 #include <mcsdos.h>

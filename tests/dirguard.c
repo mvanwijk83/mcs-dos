@@ -6,7 +6,7 @@ static unsigned int n;
 static unsigned long pos;
 int main(void)
 {
-    if (dosfindfirst("8:\\*.com",&entry)) return 1;
+    if (dosfindfirst("8:\\*.exe",&entry)) return 1;
     if (dosfopen("9:info",DOSREAD,DOSAUTO,&h)) return 2;
     if (dosfread(h,&first,1,&n) || n!=1) return 3;
     if (dosfindnext(&entry)!=DOSBUSY || dosftell(h,&pos) || pos!=1) return 4;

@@ -1,4 +1,4 @@
-/* VIEW.COM installs two rails. TEST exercises a temporary subrange. */
+/* VIEW.EXE installs two rails. TEST exercises a temporary subrange. */
 #include <mcsdos.h>
 #include <string.h>
 

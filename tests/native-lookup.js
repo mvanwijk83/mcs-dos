@@ -12,15 +12,15 @@ require('./shell')('native-lookup',async ({command,enter,disk})=>{
     await command('detach 8');
     const args = ['-attach',disk];
     const files = {
-        'bothx.com':script,'both.bat':script,'both.com':program,'local.bat':script,
-        'two words.com':program,'ver.com':program,'broken.com':program.subarray(0,-1),
-        'broken.bat':script,'shadow.com':program,'shadow':petscii('data'),
+        'legacy.com':program,'bothx.exe':script,'both.bat':script,'both.exe':program,'local.bat':script,
+        'two words.exe':program,'ver.exe':program,'broken.exe':program.subarray(0,-1),
+        'broken.bat':script,'shadow.exe':program,'shadow':petscii('data'),
         'start.bat':petscii('@echo off\rboth /v one\rlocal param\recho WRONG\r'),
-        'keep':petscii('original\r'),'abcdefghijkl.com':program,'remote2.com':program
+        'keep':petscii('original\r'),'abcdefghijkl.exe':program,'remote2.exe':program
     };
     for (const [name,data] of Object.entries(files)) {
         fs.writeFileSync(out+'/'+name,data);
-        args.push('-write',out+'/'+name,name+(name.endsWith('.com')?',p':',s'));
+        args.push('-write',out+'/'+name,name+(name.endsWith('.exe') || name==='legacy.com'?',p':',s'));
     }
     execFileSync(tool('vice','c1541'),args,{windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
@@ -31,19 +31,22 @@ require('./shell')('native-lookup',async ({command,enter,disk})=>{
         for (const part of parts) assert(text.includes(part),text);
         return text;
     }
+    // Same native bytes under the retired suffix must not run as a native program.
+    await check('legacy',messages.SYSOUT_BAD_CMD_OR_FILE_NAME);
+    await check('legacy.com /v',messages.SYSOUT_BAD_CMD_OR_FILE_NAME);
     await check('abcdefghijkl','Logical drive: 8');
-    await check('abcdefghijkl.com','Logical drive: 8');
+    await check('abcdefghijkl.exe','Logical drive: 8');
     await check('both /v one','Arg 0=[both]','Arg 2=[one]');
     await check('run "two words" /v "a  b"','Arg 0=[two words]','Arg 2=[a  b]');
     await check('ver','MCS-DOS Version');
     await check('run ver','Logical drive: 8');
     await check('shadow',messages.SYSOUT_BAD_CMD_OR_FILE_NAME);
-    await check('broken >keep',messages.SYSOUT_BAD_COM);
+    await check('broken >keep',messages.SYSOUT_BAD_EXE);
     await check('local >keep',messages.SYSOUT_REDIR_NOT_SUPPORTED);
     await check('shadow >keep',messages.SYSOUT_REDIR_NOT_SUPPORTED);
     await check('type keep','original');
-    await enter('copy both.com 0:local.com');
-    await enter('copy both.com 0:remote.com');
+    await enter('copy both.exe 0:local.exe');
+    await enter('copy both.exe 0:remote.exe');
     await enter('copy both.bat 0:script.bat');
     await check('local hello','BATCH=local,hello');
     assert((await enter('echo RC=%ERRORLEVEL%')).includes('RC=31'));
@@ -51,7 +54,7 @@ require('./shell')('native-lookup',async ({command,enter,disk})=>{
     await check('script one','BATCH=script,one');
     await check('8:remote',messages.SYSOUT_BAD_CMD_OR_FILE_NAME);
     await check('run \\remote',messages.SYSOUT_FILE_NOT_FOUND);
-    await check('remote.com',messages.SYSOUT_FILE_NOT_FOUND);
+    await check('remote.exe',messages.SYSOUT_FILE_NOT_FOUND);
     const result = await check('run remote /v >info');
     assert(!result.includes('Logical drive:'),result);
     await check('type info','Logical drive: 8','Arg 0=[remote]');

@@ -18,16 +18,16 @@ require('./shell')('native-rread',async ({command,memory,disk,screen,enter,until
         await turn('rread '+arg);
         await run('rread check',expected);
     }
-    await run('copy status.com 0:sample');
+    await run('copy status.exe 0:sample');
     await run('rread');
-    const data=fs.readFileSync('build/native-examples/status.com');
+    const data=fs.readFileSync('build/native-examples/status.exe');
     const sample='Bytes 16 first '+data[0]+' last '+data[15];
     await request('0:sample',sample);
-    await request('8:status.com',sample);
-    await request('stat 8:status.com','Type 17 blocks 1');
+    await request('8:status.exe',sample);
+    await request('stat 8:status.exe','Type 17 blocks 1');
     await request('0:absent','DOS 3');
     await run('echo RC=%ERRORLEVEL%','RC=3');
-    await request('status.com',sample);
+    await request('status.exe',sample);
     await run('unload rread');
     await run('limit','Exclusive limit $9FE7');
     console.log('PASS cartridge and 1541 reads, stat, missing file and recovery');

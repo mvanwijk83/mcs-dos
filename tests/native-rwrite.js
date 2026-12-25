@@ -24,7 +24,7 @@ require('./shell')('native-rwrite-'+dev,async session=>{
         await run('0:rwrite check',expected);
         if(content) await run('type '+file,'\n'+content+'\n');
     }
-    await run('copy rwrite.com 0:rwrite.com');
+    await run('copy rwrite.exe 0:rwrite.exe');
     await run('0:rwrite');
     await request('new','Committed.','one');
     await request('new','DOS 5','one');

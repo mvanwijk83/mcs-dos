@@ -14,7 +14,7 @@ module.exports=function examples(out, names=['ctsr','events','rread','rwrite','v
     ].join('\n'));
     run(ca('ca65'),['-I',out,'sdk/atsr-install.s','-o',prefix+'.o']);
     run(ca('ld65'),['-t','none','--start-addr','32766','-D','__STACKSTART__=40960',
-        '-D','__STACKSIZE__=25',prefix+'.o','-o',prefix+'.com']);
+        '-D','__STACKSIZE__=25',prefix+'.o','-o',prefix+'.exe']);
     for (const name of names) {
         const c=build('sdk/'+name+'.c','MCSLABS.'+name.toUpperCase(),{out});
         fs.writeFileSync(out+'/'+name+'.c',[

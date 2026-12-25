@@ -3,6 +3,6 @@ const fs = require('fs'), path = require('path');
 const build = require('../../sdk/oscar64/build');
 require('../../scripts/toolchain').setup();
 const {file} = build(path.join(__dirname,'nibbles.c'),{out:'build/nibbles64'});
-const program = path.join(__dirname,'nibbles.com');
+const program = path.join(__dirname,'nibbles.exe');
 fs.copyFileSync(file,program);
 module.exports = program;

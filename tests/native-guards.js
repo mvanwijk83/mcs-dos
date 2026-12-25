@@ -10,7 +10,7 @@ require('./shell')('native-guards',async ({command,enter,disk})=>{
     fs.writeFileSync(out+'/fill',Buffer.alloc((662-blocks)*254-1,65));
     fs.writeFileSync(out+'/original','original');
     drive('-format','full,23','d64',disk,'-attach',disk,
-        '-write',app.file,'guard.com,p','-write',out+'/original','locked,s',
+        '-write',app.file,'guard.exe,p','-write',out+'/original','locked,s',
         '-write',out+'/original','keep,s','-write',out+'/fill','fill,s');
     const image=fs.readFileSync(disk);
     // Track 18 sector 1, entry 1, type byte. Set the lock bit.
@@ -20,7 +20,7 @@ require('./shell')('native-guards',async ({command,enter,disk})=>{
     fs.writeFileSync(disk,image);
     await command('attach "'+disk+'" 8');
     await enter('cls');
-    const text=await enter('guard.com');
+    const text=await enter('guard.exe');
     console.log(text);
     const status=await enter('echo GUARD=%ERRORLEVEL%');
     assert(text.includes('Guards OK'),status);

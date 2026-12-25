@@ -1,4 +1,4 @@
-# BATEDIT.COM
+# BATEDIT.EXE
 
 BATEDIT edits PETSCII batch files using EDIT's full-screen layout. Highlighting
 is visual only. It never expands variables, executes commands or checks the

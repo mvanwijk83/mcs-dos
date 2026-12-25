@@ -28,7 +28,7 @@ static unsigned char check(void)
         dosgeterrortext(255,msg,sizeof(msg))!=DOSINVALID ||
         dosgeterrortext(DOSBUSY,msg,sizeof(msg)) || strcmp(msg,"File or device busy") ||
         dosgetfileerror(&err) || err.code!=DOSINVALID) return 3;
-    if (dosfindfirst("8:*.com",&match)) return 4;
+    if (dosfindfirst("8:*.exe",&match)) return 4;
     if (dosreaddir("20:",0,page,6,0,&n) || n!=6 || strcmp(page[0].name,"autoexec.sample") ||
         strcmp(page[5].name,"---") || page[5].type!=DOSDEL || page[5].blocks) return 5;
     if (dosreaddir("8:\\",6,page,8,0,&n) || n!=2 || strcmp(page[0].name,"---") ||

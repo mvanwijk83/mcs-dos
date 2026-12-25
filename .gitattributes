@@ -2,3 +2,6 @@
 disk-content/*.[cC][pP][iI] -text
 # Exclude Javascript test files to let GitHub correctly identify this as a C project.
 *.js linguist-detectable=false
+
+# Native MCS-DOS images contain binary C64 code.
+apps/**/*.exe binary

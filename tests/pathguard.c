@@ -7,7 +7,7 @@ static unsigned char h;
 static unsigned int got;
 int main(void)
 {
-    if (dosgetprogram(buf,sizeof(buf)) || strcmp(buf,"8:\\guard.com")) return 1;
+    if (dosgetprogram(buf,sizeof(buf)) || strcmp(buf,"8:\\guard.exe")) return 1;
     strcpy(buf,"stay");
     if (dosgetprogram(buf,4)!=DOSINVALID || strcmp(buf,"stay")) return 2;
     if (dosresolvepath((char *)0x7fff,buf,sizeof(buf))!=DOSINVALID ||
@@ -23,12 +23,12 @@ int main(void)
     if (dosresolvepath(full,buf,130)!=DOSINVALID || strcmp(buf,full)) return 6;
     strcat(full,"8");
     if (dostruename(full,buf,sizeof(buf))!=DOSBADPATH) return 7;
-    if (dosfindfirst("8:\\*.com",&entry) ||
-        dosfopen("8:\\pathinfo.com",DOSREAD,DOSPRG,&h)) return 8;
+    if (dosfindfirst("8:\\*.exe",&entry) ||
+        dosfopen("8:\\pathinfo.exe",DOSREAD,DOSPRG,&h)) return 8;
     strcpy(buf,"9:..\\..\\new");
     if (dosresolvepath(buf,buf,sizeof(buf)) || strcmp(buf,"9:\\new") ||
         dostruename(buf,buf,sizeof(buf)) || strcmp(buf,"8:\\dir1\\new")) return 9;
-    if (dosgetprogram(buf,sizeof(buf)) || strcmp(buf,"8:\\guard.com") ||
+    if (dosgetprogram(buf,sizeof(buf)) || strcmp(buf,"8:\\guard.exe") ||
         dosgetcwd(buf,sizeof(buf)) || strcmp(buf,"\\dir1")) return 10;
     if (dosfread(h,buf,2,&got) || got!=2 || buf[0] || (unsigned char)buf[1]!=128 ||
         dosfclose(h) || dosfindnext(&entry) || dosfindclose()) return 11;

@@ -11,7 +11,7 @@ int preload(void)
 
 static Byte help(void)
 {
-    return doswrite("CLOCK.COM - Clock widget for MCS-DOS\n"
+    return doswrite("CLOCK.EXE - Clock widget for MCS-DOS\n"
                     "(C)2026 MCS Labs\n\nUsage:\n"
                     "  CLOCK [/TEXT:n] [/ACCENT:n] [/BLINK:n]\n"
                     "  CLOCK /Q or /QUIT\n\nOptions:\n"
@@ -38,7 +38,7 @@ int main(void)
         goto invalid;
     }
     if (id) {
-        if (argc==1) return doswrite("CLOCK.COM: Already installed\n");
+        if (argc==1) return doswrite("CLOCK.EXE: Already installed\n");
         err=doscalltsr(id,1,options,OPTIONS,&reply);
         if (!err && !reply) return 0;
         doswrite("Cannot update CLOCK\n");

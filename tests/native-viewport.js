@@ -5,7 +5,7 @@ const out='build/view-test';
 require('../sdk/tsr-examples')(out,['view']);
 require('./shell')('viewport-session',async ({command,disk,keys,until,memory,enter})=>{
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',out+'/view.com','view.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',out+'/view.exe','view.exe,p'],
         {stdio:'pipe',windowsHide:true});
     await command('attach "'+disk+'" 8');
     const rail='@'.repeat(40);
@@ -35,7 +35,7 @@ require('./shell')('viewport-session',async ({command,disk,keys,until,memory,ent
     await run('ver');
     await keys('mem /c\\x0d');
     const listing=await until(s=>s.includes('Press any key to continue'));
-    assert(listing.toLowerCase().includes('view.com'),listing);
+    assert(listing.toLowerCase().includes('view.exe'),listing);
     await keys('\\x20');
     assert((await until(prompt)).includes('Largest program size'));
     const image=require('path').resolve('build/view-test/viewport.png').replaceAll('\\','/');

@@ -6,7 +6,7 @@ const {tool}=require('./setup');
 const file=require('../apps/fileman/build');
 require('./shell')('fileman-dirs',async ({command,disk,keys,enter,until})=>{
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',file,'fileman.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',file,'fileman.exe,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     await enter('md dir1 /size:400');

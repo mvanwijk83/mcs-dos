@@ -12,7 +12,7 @@ int main(void)
             return doswrite("SNAP [/Q|/QUIT]\n");
         return id ? dosremovetsr(id) : 0;
     }
-    if (id) return doswrite("SNAP.COM: Already installed\n");
+    if (id) return doswrite("SNAP.EXE: Already installed\n");
     k.keep.signature=CSIG;
     k.keep.image=payload;
     k.keep.length=sizeof(payload);
@@ -23,6 +23,6 @@ int main(void)
     k.view.top=k.view.height=0;
     k.pointers=0;
     k.count=k.required=0;
-    dosconwrite("SNAP.COM: Installed\n");
+    dosconwrite("SNAP.EXE: Installed\n");
     return doskeepmove(&k);
 }

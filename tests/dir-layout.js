@@ -71,11 +71,11 @@ int main(void){
         if(strcmp(output,"${'SIXTEENCHAR.NAME'.padEnd(17)}SEQ   2026-11-22 03:18p\\n"))return 18;
         dir_dates=0;p1.dev=0;model=DRIVE_1541;files[0].blocks=25;
         CART_LENGTH(files, 0)=6101;CART_LENGTH(files, CART_DIR_LIMIT)=57899;
-        reset();direntry(0,"FILEMAN.COM",0);
+        reset();direntry(0,"FILEMAN.EXE",0);
         if(!strstr(output,"6,101 ( 25 bl)"))return 19;
         reset();dirfooter(1,0,6101,0);
         if(!strstr(output,"6,101 bytes")||!strstr(output,"57,899 bytes free"))return 20;
-        dir_dates=2;reset();direntry(0,"FILEMAN.COM",0);
+        dir_dates=2;reset();direntry(0,"FILEMAN.EXE",0);
         if(!strstr(output,"6101"))return 21;
         dir_dates=0;p1.dev=9;
     }

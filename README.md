@@ -34,7 +34,7 @@ this was made for fun and novelty.
 ## Notable limitations and omissions
 
 * No fastload or other disk access optimization routines are implemented; use KERNAL replacements such as JiffyDOS or DolphinDOS for improved speed.
-* Native applications share an 8 KiB workspace with batch files and require explicit `.COM` filenames.
+* Native applications share an 8 KiB workspace with batch files and use the `.EXE` extension, which can be omitted when launching them.
 * No piping (`|` syntax) or input redirection (`<`).
 * Disk duplication is only supported between the same drive models.
 * Due to the shell's mixed-case mode, half of PETSCII's graphics characters do not display correctly.

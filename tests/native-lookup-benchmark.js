@@ -1,5 +1,5 @@
 // Time the linked command resolver, stopping before opening the executable.
-// The same STATUS.COM returns 42 on both media. Only disposable images change.
+// The same STATUS.EXE returns 42 on both media. Only disposable images change.
 const fs = require('fs'), assert = require('assert/strict');
 const {execFileSync} = require('child_process');
 const {tool} = require('./setup');
@@ -20,17 +20,17 @@ require('./shell')('lookup-benchmark',async ({command,memory,disk,enter,screen})
     assert(log.settings.Drive8Type.includes('=1541'));
     assert(log.settings.TrapDevice8.includes('=0'));
     assert.equal((await memory(0x02a6))[0],1,'PAL KERNAL timing');
-    // Both directories have ten entries, with STATUS.COM ninth.
+    // Both directories have ten entries, with STATUS.EXE ninth.
     await command('detach 8');
-    const status = 'build/bench-status.com';
+    const status = 'build/bench-status.exe';
     fs.writeFileSync(status,Buffer.from([0,128,76,16,128,77,67,83,68,1,0,0,0,19,0,19,0,0,169,42,96]));
     const args = ['-format','bench,23','d64',disk,'-attach',disk];
     for (let i=0;i<8;i++) args.push('-write',status,'f'+i+',p');
-    args.push('-write',status,'status.com,p','-write',status,'last,p');
+    args.push('-write',status,'status.exe,p','-write',status,'last,p');
     execFileSync(tool('vice','c1541'),args,{windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
-    await enter('copy status.com 0:status.com');
-    await enter('copy status.com 0:remote.com');
+    await enter('copy status.exe 0:status.exe');
+    await enter('copy status.exe 0:remote.exe');
     const points = {};
     for (const key of ['runcmd','openreadtype','input','error']) {
         const reply = await command('break exec '+hex(address(key)));
@@ -88,11 +88,11 @@ require('./shell')('lookup-benchmark',async ({command,memory,disk,enter,screen})
             await reach('input');
         }
         for (let i=0;i<3;i++) {
-            await sample(medium,'status.com');
+            await sample(medium,'status.exe');
             await sample(medium,'status');
             if (medium==='disk') {
                 await sample('fallback','remote');
-                await sample('fallback','0:remote.com');
+                await sample('fallback','0:remote.exe');
             }
         }
     }

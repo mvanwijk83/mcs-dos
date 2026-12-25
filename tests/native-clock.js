@@ -2,15 +2,15 @@
 // this disposable machine. The resident and shell jiffy timer remain live.
 const fs=require('fs'), assert=require('assert/strict'), path=require('path');
 const {tool}=require('./setup');
-const file=process.argv.includes('--built')?'apps/clock/clock.com':require('../apps/clock/build');
+const file=process.argv.includes('--built')?'apps/clock/clock.exe':require('../apps/clock/build');
 const map=fs.readFileSync('build/easyflash/shell.map','utf8');
 const range=name=>map.match(new RegExp('^(\\w+) - (\\w+) : '+name,'m')).slice(1).map(s=>parseInt(s,16));
 const [gate,end]=range('clock_snapshot,'),[dt]=range('dt, BSS:system_query@stack');
 const [owner]=range('view_owner,'),[bottom]=range('view_bottom,');
 require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen})=>{
     await command('detach 8');
-    require('child_process').execFileSync(tool('vice','c1541'),['-attach',disk,'-write',file,'clock.com,p',
-        '-write','apps/snap/snap.com','snap.com,p'],
+    require('child_process').execFileSync(tool('vice','c1541'),['-attach',disk,'-write',file,'clock.exe,p',
+        '-write','apps/snap/snap.exe','snap.exe,p'],
         {stdio:'pipe',windowsHide:true});
     await command('attach "'+disk+'" 8');
     const poke=(p,b)=>command('> '+p.toString(16)+' '+b.map(x=>x.toString(16).padStart(2,'0')).join(' '));
@@ -36,7 +36,7 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
         await run('cls');
         await keys('mem /c\\x0d');
         const first=await until(s=>s.includes('Press any key to continue'));
-        assert(first.includes('CLOCK.COM') && !first.includes('Memory summary:'),first);
+        assert(first.includes('CLOCK.EXE') && !first.includes('Memory summary:'),first);
         assert(bar(first).includes('Uptime'),first);
         await keys(cancel?'\\x03':'\\x20');
         const last=await until(prompt);
@@ -56,7 +56,7 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
         await poke(160,[t>>16,(t>>8)&255,t&255]);
     }
     const ink=async i=>(await read(0xdbc0+i))&15;
-    await run('copy clock.com 0:clock.com');
+    await run('copy clock.exe 0:clock.exe');
     await run('0:');
     await run('clock /?','Clock widget for MCS-DOS');
     await run('clock /blink:2','Invalid option');
@@ -99,9 +99,9 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     const clockMap=await maps();
     console.log('CLOCK relocation bytes',clockMap);
     assert(clockMap>0 && clockMap<300);
-    await run('8:snap','SNAP.COM: Installed');
+    await run('8:snap','SNAP.EXE: Installed');
     await sizes(3431,3406);
-    assert((await modules(true)).includes('SNAP.COM'));
+    assert((await modules(true)).includes('SNAP.EXE'));
     await run('set page=off');
     await run('mem /c','Largest program size');
     await run('set page=on');
@@ -129,12 +129,12 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     assert.equal(await maps(),0);
     await sizes(8192,8167);
     // Load at a second origin, with SNAP already occupying the high end.
-    await run('8:snap','SNAP.COM: Installed');
+    await run('8:snap','SNAP.EXE: Installed');
     assert.match(bar(await run('clock')),/Thu 02\/29\/2024/);
     const together=await read(owner);
     assert(together);
-    assert((await modules()).includes('SNAP.COM'));
-    // Too little room for a second CLOCK.COM here. Successful dispatch
+    assert((await modules()).includes('SNAP.EXE'));
+    // Too little room for a second CLOCK.EXE here. Successful dispatch
     // must operate on the original instance without reloading the image.
     await run('cls');
     await run('clock /?','Clock widget for MCS-DOS');
@@ -142,7 +142,7 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     await run('clock /? > 0:manual');
     await run('type 0:manual','Clock widget for MCS-DOS');
     assert.equal(await read(owner),together);
-    await run('clock.com /text:15/ACCENT:2');
+    await run('clock.exe /text:15/ACCENT:2');
     assert.equal(await read(owner),together);
     assert.equal(await ink(1),15);assert.equal(await ink(20),2);
     await run('clock /text:3 /blink:2');
@@ -154,7 +154,7 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     await sizes(3431,3406);
     await run('clock /q');
     assert.equal(await read(owner),0);
-    // SNAP.COM is only on drive 8. Its listener must handle QUIT on 0:.
+    // SNAP.EXE is only on drive 8. Its listener must handle QUIT on 0:.
     await run('snap /quit');
     const [mask]=range('resident_events,');
     assert.equal(await read(mask),0);

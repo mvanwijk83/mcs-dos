@@ -1,4 +1,4 @@
-# FILEMAN.COM v1.0
+# FILEMAN.EXE v1.0
 
 Two-pane file manager for MCS-DOS 2.3, native API 1.0.
 Use build 26350.8 or later. On exit FILEMAN restores the shell colours,
@@ -82,7 +82,7 @@ after an external change, reopen the drive with F1.
 ## Development
 
 From the repository root, run `node apps/fileman/build.js` to compile
-the [Oscar64 source](fileman.c) into [FILEMAN.COM](fileman.com).
+the [Oscar64 source](fileman.c) into [FILEMAN.EXE](fileman.exe).
 Run `node tests/fileman-layout.js` for the simulated listing tests,
 `node tests/fileman-dirs.js` for 1581 navigation,
 `node tests/fileman-ops.js` for operations on disposable media, or

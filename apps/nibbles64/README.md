@@ -6,8 +6,8 @@ copyright (C) Microsoft Corporation 1990. The game runs as a native
 
 ## Play
 
-Mount `dev/native.d64`, select its drive and type `NIBBLES.COM`. You can
-also copy [nibbles.com](nibbles.com) to a disk as a PRG. Launch it from
+Mount `dev/native.d64`, select its drive and type `NIBBLES.EXE`. You can
+also copy [nibbles.exe](nibbles.exe) to a disk as a PRG. Launch it from
 MCS-DOS, since it depends on the active shell display and return gateway.
 
 Guide Sammy through the numbers 1 to 9 in sequence. Move onto the digit
@@ -47,7 +47,7 @@ node tests/native-examples.js --publish
 ```
 
 The [build script](build.js) compiles [nibbles.c](nibbles.c), keeps the
-map and listing under `build/nibbles64`, and puts the COM next to the source.
+map and listing under `build/nibbles64`, and puts the EXE next to the source.
 The disk build includes NIBBLES as a separate interactive program so
 DEMO.BAT can still finish unattended.
 

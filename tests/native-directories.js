@@ -5,7 +5,7 @@ const {tool} = require('./setup');
 const app = require('../sdk/oscar64/build')('sdk/optest.c',{out:'build/native-directories'});
 require('./shell')('native-directories',async ({disk,command,enter})=>{
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'optest.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'optest.exe,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     async function test(args,code=0) {
@@ -23,13 +23,13 @@ require('./shell')('native-directories',async ({disk,command,enter})=>{
     await test('ren test moved',8);
     await test('rd 10:',1);
     await enter('subst 10: /d');
-    await enter('copy optest.com test\\inner.com');
-    await test('ren test optest.com',8); // active executable
+    await enter('copy optest.exe test\\inner.exe');
+    await test('ren test optest.exe',8); // active executable
     await test('ren test config.sample',5);
     await test('ren test moved');
     await test('ren moved test');
     await test('rd test',7);
-    await test('del test\\inner.com');
+    await test('del test\\inner.exe');
     await test('rd test');
     await test('rd test',3);
     console.log('PASS native 1581 directory creation, protection and empty removal');

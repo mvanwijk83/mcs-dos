@@ -6,8 +6,8 @@ const build=require('../sdk/oscar64/build'), out='build/native-pages';
 const app=build('sdk/dirpage.c',{out}), guard=build('tests/pageguard.c',{out});
 require('./shell')('native-pages',async ({disk,command,enter})=>{
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'dirpage.com,p',
-        '-write',guard.file,'guard.com,p'],{windowsHide:true,stdio:'pipe'});
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'dirpage.exe,p',
+        '-write',guard.file,'guard.exe,p'],{windowsHide:true,stdio:'pipe'});
     const bytes=fs.readFileSync(disk);
     for(let i=5;i<8;i++){
         const pos=358*256+32*i+2;

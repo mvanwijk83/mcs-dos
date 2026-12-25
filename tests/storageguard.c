@@ -17,8 +17,8 @@ int main(void)
         dosgetdiskfree(8,(DosDiskFree *)(dosgetmem()-6))!=DOSINVALID) return 2;
     if (dosgetdriveinfo(30,&info)!=DOSNODEVICE || dosgetfileerror(&error) ||
         error.code!=DOSNODEVICE || error.device!=30 || info.logical!=99) return 3;
-    if (dosfindfirst("8:*.com",&entry) ||
-        dosfopen("8:driveinfo.com",DOSREAD,DOSPRG,&h)) return 4;
+    if (dosfindfirst("8:*.exe",&entry) ||
+        dosfopen("8:driveinfo.exe",DOSREAD,DOSPRG,&h)) return 4;
     if (dosgetdriveinfo(10,&info)!=DOSBUSY || info.logical!=99 ||
         dosgetdiskfree(0,&space)!=DOSBUSY) return 5;
     if (dosfread(h,buf,2,&got) || got!=2 || buf[0] || buf[1]!=128 || dosfclose(h)) return 6;

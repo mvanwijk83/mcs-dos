@@ -32,7 +32,7 @@ static unsigned char verify(void)
     if (dosrmdir("0:forbid")!=DOSBUSY) return 1;
     if (dosfdelete((char *)0x8000)!=DOSINVALID) return 21;
     if (dosfopen((char *)0x8000,DOSREAD,DOSAUTO,&h)!=DOSINVALID) return 2;
-    if (dosfstat("8:status.com",(DosStat *)0x9fe0)!=DOSINVALID) return 3;
+    if (dosfstat("8:status.exe",(DosStat *)0x9fe0)!=DOSINVALID) return 3;
     if (dosgetfileerror(&diagnostic) || diagnostic.code!=DOSINVALID) return 4;
     if (dosgeterrortext(DOSINVALID,(char *)buf,sizeof(buf)) || !buf[0]) return 5;
     if (dosfwrite(1,buf,1,&count)!=DOSBADHANDLE || count) return 6;
@@ -47,7 +47,7 @@ static unsigned char verify(void)
     if (dosfwrite(h,(void *)0x8000,1,&count)!=DOSINVALID || count) return 18;
     if (dosfclose(h)!=DOSINVALID) return 19;
     if (dosfopen("0:guard",DOSREAD,DOSAUTO,&h)!=DOSMISSING) return 20;
-    if (dosfopen("8:status.com",DOSREAD,DOSPRG,&h)) return 8;
+    if (dosfopen("8:status.exe",DOSREAD,DOSPRG,&h)) return 8;
     previous=h;
     if (dosfdelete("0:forbid")!=DOSBUSY) return 22;
     if (dosfwrite(h,buf,1,&count)!=DOSDENIED || count) return 13;

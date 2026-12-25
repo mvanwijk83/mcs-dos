@@ -506,10 +506,10 @@ int main(void)
     batch_image=records;reset("/C",0);memcmd();
     if(!strstr(out,"    PARENT.BAT       8000-82FF   768 RUN")||!strstr(out,"    BUILD.BAT        9800-9BFF  1024 W")||!strstr(out,"    Call state       9C00-9C35    54 \\n"))return 49;
     records[1].kind=MEMORY_RESIDENT;records[1].state=255;
-    strcpy(records[1].name,"LONGFILENAME.COM");locale.thousands='.';reset("/C",0);memcmd();
-    if(!strstr(out,"255 LONGFILENAME.COM 9800-9BFF 1.024 RES"))return 55;
+    strcpy(records[1].name,"LONGFILENAME.EXE");locale.thousands='.';reset("/C",0);memcmd();
+    if(!strstr(out,"255 LONGFILENAME.EXE 9800-9BFF 1.024 RES"))return 55;
     records[1].state=1;reset("/C",0);memcmd();
-    if(!strstr(out,"  1 LONGFILENAME.COM 9800-9BFF 1.024 RES"))return 56;
+    if(!strstr(out,"  1 LONGFILENAME.EXE 9800-9BFF 1.024 RES"))return 56;
     return 0;
 }
 `;

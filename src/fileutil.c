@@ -501,7 +501,7 @@ static void native_run(char *command, unsigned char implicit, int n)
         return;
     }
     if (directory_entries[n].type != CBM_T_PRG) {
-        error(SYSOUT_BAD_COM);
+        error(SYSOUT_BAD_EXE);
         return;
     }
     if (!openreadtype(&p1, 2, CBM_T_PRG)) return;
@@ -509,13 +509,13 @@ static void native_run(char *command, unsigned char implicit, int n)
         *(unsigned int *)header != WORKSPACE_START || header[2] != 0x4c ||
         header[5] != 0x4d || header[6] != 0x43 || header[7] != 0x53 || header[8] != 0x44) {
         channel_close(2);
-        error(SYSOUT_BAD_COM);
+        error(SYSOUT_BAD_EXE);
         return;
     }
     /* 0.0 is the original service-free format. 1.0 is the first API. */
     if (header[9] != 1 || header[10] > 1 || header[11] > (header[10] ? NATIVE_MINOR : 0) || header[12]>1 || header[17]) {
         channel_close(2);
-        error(SYSOUT_COM_VERSION);
+        error(SYSOUT_EXE_VERSION);
         return;
     }
     entry = *(unsigned int *)(header + 3);
@@ -524,7 +524,7 @@ static void native_run(char *command, unsigned char implicit, int n)
     if (image <= 16 || minimum < image || entry < WORKSPACE_START + 16 ||
         entry - WORKSPACE_START >= image) {
         channel_close(2);
-        error(SYSOUT_BAD_COM);
+        error(SYSOUT_BAD_EXE);
         return;
     }
     initial=minimum;
@@ -615,7 +615,7 @@ bad_image:
     memory_release(block);
 bad_header:
     channel_close(2);
-    error(SYSOUT_BAD_COM);
+    error(SYSOUT_BAD_EXE);
 }
 
 /* The typed token stays intact for GETARG, GETCMDLINE and batch parameters.
@@ -631,7 +631,7 @@ static int command_lookup(const char *token, unsigned char n)
         return -2;
     }
     for (;;) {
-        filename(".COM", p1.name + n);
+        filename(".EXE", p1.name + n);
         found = command_match(matches);
         if (found != -1) return found;
         filename(".BAT", p1.name + n);
@@ -672,7 +672,7 @@ __noinline void bank_runcmd(unsigned char implicit, char *command)
         if (found < 0) goto missing;
         n = strlen(p1.name);
     }
-    if (n >= 4 && !stricmp(p1.name + n - 4, ".COM")) {
+    if (n >= 4 && !stricmp(p1.name + n - 4, ".EXE")) {
         if (!implicit && argc == 4 && !stricmp(args[2], "/A")) {
             error(SYSOUT_SYNTAX_RUN);
             return;

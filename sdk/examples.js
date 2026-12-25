@@ -19,30 +19,30 @@ function assemble(name) {
     const file = out + '/' + name;
     run(cc65('ca65'), ['sdk/' + name + '.s','-o',file + '.o']);
     run(cc65('ld65'), ['-t','none','--start-addr','32766','-D','__STACKSTART__=40960',
-        '-D','__STACKSIZE__=25',file + '.o','-o',file + '.com']);
-    args.push('-write',file + '.com',name + '.com,p');
+        '-D','__STACKSIZE__=25',file + '.o','-o',file + '.exe']);
+    args.push('-write',file + '.exe',name + '.exe,p');
 }
 for (const name of ['status','hello','versions','tail','limit','leave','probe','argprobe']) assemble(name);
 for (const name of ['chello','crc16','ctest','sysstat','outtest','info','hash','filetest','iotest','xdir','pathinfo','driveinfo','optest','dirpage']) {
     const {file} = buildC('sdk/' + name + '.c',{out});
-    args.push('-write',file,name + '.com,p');
+    args.push('-write',file,name + '.exe,p');
 }
-args.push('-write',buildC('sdk/envtest.c',{out,workspace:true}).file,'envtest.com,p');
-args.push('-write',require('../apps/marc/build'),'marc.com,p');
+args.push('-write',buildC('sdk/envtest.c',{out,workspace:true}).file,'envtest.exe,p');
+args.push('-write',require('../apps/marc/build'),'marc.exe,p');
 require('./tsr-examples')(out);
-for (const name of ['atsr','ctsr','events','rread','rwrite','view']) args.push('-write',out+'/'+name+'.com',name+'.com,p');
-args.push('-write',require('../apps/snap/build'),'snap.com,p');
-args.push('-write',require('../apps/clock/build'),'clock.com,p');
+for (const name of ['atsr','ctsr','events','rread','rwrite','view']) args.push('-write',out+'/'+name+'.exe',name+'.exe,p');
+args.push('-write',require('../apps/snap/build'),'snap.exe,p');
+args.push('-write',require('../apps/clock/build'),'clock.exe,p');
 // Interactive programs live on the disk but do not interrupt DEMO.BAT.
-args.push('-write',require('../apps/nibbles64/build'),'nibbles.com,p');
-args.push('-write',require('../apps/fileman/build'),'fileman.com,p');
-args.push('-write',require('../apps/batedit/build'),'batedit.com,p');
+args.push('-write',require('../apps/nibbles64/build'),'nibbles.exe,p');
+args.push('-write',require('../apps/fileman/build'),'fileman.exe,p');
+args.push('-write',require('../apps/batedit/build'),'batedit.exe,p');
 fs.writeFileSync(out + '/demo.bat',petscii([
-    '@echo off','status.com','echo STATUS=%ERRORLEVEL%','hello.com','versions.com',
-    'tail.com "two words" /X','limit.com','probe.com TEST','echo PROBE=%ERRORLEVEL%',
-    'leave.com','echo EXIT=%ERRORLEVEL%','chello.com','echo CHELLO=%ERRORLEVEL%',
-    'crc16.com 123456789','ctest.com exit','echo CEXIT=%ERRORLEVEL%',
-    'argprobe.com TEST','sysstat.com','echo DEMO-DONE',''
+    '@echo off','status.exe','echo STATUS=%ERRORLEVEL%','hello.exe','versions.exe',
+    'tail.exe "two words" /X','limit.exe','probe.exe TEST','echo PROBE=%ERRORLEVEL%',
+    'leave.exe','echo EXIT=%ERRORLEVEL%','chello.exe','echo CHELLO=%ERRORLEVEL%',
+    'crc16.exe 123456789','ctest.exe exit','echo CEXIT=%ERRORLEVEL%',
+    'argprobe.exe TEST','sysstat.exe','echo DEMO-DONE',''
 ].join('\r')));
 args.push('-write',out + '/demo.bat','demo.bat,s');
 assemble('stage');

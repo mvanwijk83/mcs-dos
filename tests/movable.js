@@ -50,8 +50,8 @@ const map=fs.readFileSync('build/easyflash/shell.map','utf8');
 const head=parseInt(map.match(/^(\w+) - \w+ : memory_blocks,/m)[1],16);
 require('./shell')('movable',async ({command,disk,enter,memory})=>{
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',file,'pointer.com,p',
-        '-write',out+'/start.bat','start.bat,s','-write','build/native-examples/atsr.com','atsr.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',file,'pointer.exe,p',
+        '-write',out+'/start.bat','start.bat,s','-write','build/native-examples/atsr.exe','atsr.exe,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     const word=async p=>{const [l,h]=await memory(p,p+1);return l+256*h;};

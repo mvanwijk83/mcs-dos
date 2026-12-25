@@ -8,8 +8,8 @@ const dir='build/staged';
 fs.mkdirSync(dir,{recursive:true});
 run(ca('ca65'),['sdk/stage.s','-o',dir+'/stage.o']);
 run(ca('ld65'),['-t','none','--start-addr','32766','-D','__STACKSTART__=40960',
-    '-D','__STACKSIZE__=25',dir+'/stage.o','-o',dir+'/stage.com']);
-const stage=fs.readFileSync(dir+'/stage.com'),first=stage.readUInt16LE(18);
+    '-D','__STACKSIZE__=25',dir+'/stage.o','-o',dir+'/stage.exe']);
+const stage=fs.readFileSync(dir+'/stage.exe'),first=stage.readUInt16LE(18);
 assert.equal(stage.readUInt16LE(13)+2,stage.length);
 const patch=(pos,n)=>{const b=Buffer.from(stage);b.writeUInt16LE(n,pos);return b;};
 const code=bytes=>{const b=Buffer.from(stage);b.set(bytes,b.readUInt16LE(22)-32768+2);return b;};
@@ -26,9 +26,9 @@ require('./shell')('native-preload'+(real?'-1541':''),async ({command,disk,enter
     await command('detach 8');
     const args=['-attach',disk];
     for(const [name,data] of Object.entries(files)) {
-        const f=dir+'/'+name+'.com';
+        const f=dir+'/'+name+'.exe';
         fs.writeFileSync(f,data);
-        args.push('-write',f,name+'.com,p');
+        args.push('-write',f,name+'.exe,p');
     }
     const batch=dir+'/job.bat';
     fs.writeFileSync(batch,require('../scripts/petscii')('@echo off\rtight\rtight all\recho STILL-ALIVE\r'));
@@ -43,15 +43,15 @@ require('./shell')('native-preload'+(real?'-1541':''),async ({command,disk,enter
         return text;
     }
     await check('stage','Selecting image','Short image');
-    await check('run stage.com all','Selecting image','Full image');
+    await check('run stage.exe all','Selecting image','Full image');
     const redir=await check('stage all > 0:result','Selecting image');
     assert(!redir.includes('Full image'),redir);
     await check('type 0:result','Full image');
     await check('missing','Short image');
-    await check('missing all','Invalid COM executable');
+    await check('missing all','Invalid EXE executable');
     await check('guard','Short image');
     for(const n of ['extra all','tiny','badsel','badmain','badsize','badrc'])
-        await check(n,'Invalid COM executable');
+        await check(n,'Invalid EXE executable');
     await check('job.bat','Short image','Out of memory','STILL-ALIVE');
     await check('edge all','Full image');
     await check('stage','Short image');

@@ -4,7 +4,7 @@ const fs=require('fs'), assert=require('assert/strict');
 const {execFileSync}=require('child_process');
 const {tool}=require('./setup');
 const {crc}=require('./marc-format');
-const app='apps/marc/marc.com';
+const app='apps/marc/marc.exe';
 const data=Buffer.from('123456789');
 assert.equal(crc(data),0xbb3d);
 function member(name,method='-lh0-') {
@@ -22,7 +22,7 @@ require('./shell')('marc-errors',async ({disk,command,enter})=>{
     const drive=(...args)=>execFileSync(tool('vice','c1541'),['-attach',disk,...args],
         {windowsHide:true,stdio:'pipe'});
     await command('detach 8');
-    drive('-write',app,'marc.com,p');
+    drive('-write',app,'marc.exe,p');
     const bad=member('check');
     bad[bad.length-2]^=1;
     for (const [name,bytes] of Object.entries({bad,good:member('check'),

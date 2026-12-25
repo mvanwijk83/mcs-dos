@@ -9,8 +9,8 @@ fs.writeFileSync(out+'/check.bat',require('../scripts/petscii')(
     '@echo off\rset sample=before\rif x==x (\rsysstat /s sample inside\recho FROZEN=%sample%\r)\recho LIVE=%sample%\r'));
 require('./shell')('native-setenv',async ({disk,command,enter})=>{
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'sysstat.com,p',
-        '-write',guard.file,'guard.com,p','-write',out+'/check.bat','check.bat,s'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'sysstat.exe,p',
+        '-write',guard.file,'guard.exe,p','-write',out+'/check.bat','check.bat,s'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     async function check(cmd,...parts) {

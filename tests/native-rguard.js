@@ -13,7 +13,7 @@ if (process.argv.includes('--build')) process.exit(0);
 require('./shell')('native-rguard',async ({command,memory,disk,enter,until,screen})=>{
     await command('detach 8');
     fs.copyFileSync('build/native-examples/native.d64',disk);
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',out+'/rguard.com','rguard.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',out+'/rguard.exe','rguard.exe,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     async function run(cmd,expected) {

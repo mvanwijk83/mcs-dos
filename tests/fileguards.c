@@ -9,7 +9,7 @@ int main(void)
     unsigned char err;
     unsigned int n;
     DosStat info;
-    if (dosfopen("guard.com",DOSREPLACE,DOSAUTO,&f)!=DOSBUSY) return 1;
+    if (dosfopen("guard.exe",DOSREPLACE,DOSAUTO,&f)!=DOSBUSY) return 1;
     if (dosfopen("locked",DOSAPPEND,DOSAUTO,&f)!=DOSDENIED) return 2;
     if (dosfstat("locked",&info) || !(info.flags&DOSREADONLY) ||
         (info.flags&DOSEXACT)) return 3;

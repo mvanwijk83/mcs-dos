@@ -47,7 +47,7 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
     // Release a fixed neighbour first. SNAP must still handle keys and
     // deferred file operations after moving to the top of the arena.
     await run('atsr');
-    await run('snap','SNAP.COM: Installed');
+    await run('snap','SNAP.EXE: Installed');
     await run('unload atsr');
     await run('limit','Exclusive limit $95B1');
     await run('snap','Already installed');
@@ -105,10 +105,10 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
     }
     await run('8:snap /quit');
     await run('8:limit','Exclusive limit $9FE7');
-    await run('8:snap','SNAP.COM: Installed');
+    await run('8:snap','SNAP.EXE: Installed');
     await run('8:snap quit');
     await run('8:limit','Exclusive limit $9FE7');
-    await run('8:snap','SNAP.COM: Installed');
+    await run('8:snap','SNAP.EXE: Installed');
     await run('snap q');
     await run('8:limit','Exclusive limit $9FE7');
     console.log('PASS SNAP save, view, STOP, delete, missing file and Q/QUIT');

@@ -139,7 +139,7 @@ int main(void)
         if (findfile(&p) != n - 1)
             return 2;
     }
-    strcpy(p.name,"missing.com");
+    strcpy(p.name,"missing.exe");
     if (findfile(&p) != -1 || probes) return 7;
     p.dev = 11;
     if (findfile(&p) != -2 || probes != 1) return 8;

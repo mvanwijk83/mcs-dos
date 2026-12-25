@@ -22,6 +22,6 @@ const {file,minimum}=require('../../sdk/oscar64/build')(out+'/clock.c',{
     out,stack:128,deferred:Buffer.concat([c.image,c.fixups])
 });
 assert(minimum<=5553,'CLOCK must still install alongside SNAP');
-const program=path.join(__dirname,'clock.com');
+const program=path.join(__dirname,'clock.exe');
 fs.copyFileSync(file,program);
 module.exports=program;

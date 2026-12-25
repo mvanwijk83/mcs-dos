@@ -87,7 +87,7 @@ base:   jmp entry
         .byte 0
 .endmacro
 
-; A staged COM defines prefix_end before deferred bytes, image_end after.
+; A staged EXE defines prefix_end before deferred bytes, image_end after.
 ; The selector runs with channel 2 open. Return a DOSLOAD value in A.
 DOSLOADSHORT = 0
 DOSLOADFULL  = 1

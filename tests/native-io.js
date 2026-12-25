@@ -21,8 +21,8 @@ require('./shell')('native-io', async ({disk,command,enter})=>{
         return text;
     }
     const names = await check('iotest data result *','I/O passed, matches 7');
-    assert(names.includes('autoexec.sample\nbudget.com\ncga.cpi\nconfig.sample\ndata\nfiletest.com\niotest.com\n'),names);
-    await check('iotest data result *.com','Failed step 5');
+    assert(names.includes('autoexec.sample\nbudget.exe\ncga.cpi\nconfig.sample\ndata\nfiletest.exe\niotest.exe\n'),names);
+    await check('iotest data result *.exe','Failed step 5');
     await check('filetest 0:pattern','Verified 513 bytes');
     await check('iotest 0:pattern 0:done 0:pat?ern','I/O passed, matches 1');
     await check('budget','254 members OK');

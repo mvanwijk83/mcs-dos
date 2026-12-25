@@ -52,5 +52,5 @@ usage:  callptr DOSWRITE, hint
 fail:   lda #1
         rts
 passed: .byte "Probe passed",13,0
-hint:   .byte "Try PROBE.COM TEST",13,0
+hint:   .byte "Try PROBE.EXE TEST",13,0
 image_end:

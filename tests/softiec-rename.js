@@ -154,13 +154,13 @@ int main(void){
     Path source;
     reset(0);
     source=p1;
-    strcpy(p1.name,"RUNNING.COM");
+    strcpy(p1.name,"RUNNING.EXE");
     memset(workspace,0xa5,sizeof(workspace));
     memcpy(saved_frame,workspace,sizeof(workspace));
     cancel=1;
     if(!softiec_rename(&source,(char *)directory_entries)||errors||!renamed||
        strcmp(from,"Very Long Source Folder")||strcmp(to,"new")||
-       strcmp(p1.name,"RUNNING.COM")||memcmp(workspace,saved_frame,sizeof(workspace)))return 90;
+       strcmp(p1.name,"RUNNING.EXE")||memcmp(workspace,saved_frame,sizeof(workspace)))return 90;
     p1=source;
     reset(0);softiec_rename(&p1,workspace);
     if(errors||!renamed||renames!=1||restores!=1||strcmp(path,"/SD/Original/")||strcmp(from,"Very Long Source Folder")||strcmp(to,"new"))return 1;

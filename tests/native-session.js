@@ -32,13 +32,13 @@ require('./shell')('native', async ({disk,command,enter}) => {
     future[10] = 1;
     future[11] = 1;
     invalidMinor[11] = 1;
-    const batch = '@echo off\rok.com\recho SMALL=%ERRORLEVEL%\rfull.com\recho LARGE=%ERRORLEVEL%\recho STILL-HERE\r';
+    const batch = '@echo off\rok.exe\recho SMALL=%ERRORLEVEL%\rfull.exe\recho LARGE=%ERRORLEVEL%\recho STILL-HERE\r';
     const fixtures = {
-        'ok.com': ok, 'full.com': program(8192 - 25), 'bad.com': bad,
-        'short.com': ok.subarray(0,-1), 'extra.com': Buffer.concat([ok,ok]),
-        'version.com': version, 'seq.com': ok, 'entry.com': invalid,
-        'future.com': future, 'invalidminor.com': invalidMinor,
-        'status.com': Buffer.from([0,128,76,16,128,77,67,83,68,1,0,0,0,19,0,19,0,0,169,42,96]),
+        'ok.exe': ok, 'full.exe': program(8192 - 25), 'bad.exe': bad,
+        'short.exe': ok.subarray(0,-1), 'extra.exe': Buffer.concat([ok,ok]),
+        'version.exe': version, 'seq.exe': ok, 'entry.exe': invalid,
+        'future.exe': future, 'invalidminor.exe': invalidMinor,
+        'status.exe': Buffer.from([0,128,76,16,128,77,67,83,68,1,0,0,0,19,0,19,0,0,169,42,96]),
         'live.bat': require('../scripts/petscii')(batch)
     };
     await command('detach 8');
@@ -46,7 +46,7 @@ require('./shell')('native', async ({disk,command,enter}) => {
     for (const [name,bytes] of Object.entries(fixtures)) {
         const path = 'build/native-' + name;
         fs.writeFileSync(path,bytes);
-        args.push('-write',path,name + (name.endsWith('.bat') || name === 'seq.com' ? ',s' : ',p'));
+        args.push('-write',path,name + (name.endsWith('.bat') || name === 'seq.exe' ? ',s' : ',p'));
     }
     execFileSync(tool('vice','c1541'),args,{windowsHide:true,stdio:'pipe'});
     await command(`attach "${disk}" 8`);
@@ -56,11 +56,11 @@ require('./shell')('native', async ({disk,command,enter}) => {
         assert(text.includes(expected),text);
     for (const name of ['bad','short','extra','version','future','invalidminor','seq','entry']) {
         await enter('cls');
-        const output = await enter(name + '.com');
-        assert(output.includes(['version','future','invalidminor'].includes(name) ? messages.SYSOUT_COM_VERSION : messages.SYSOUT_BAD_COM),output);
+        const output = await enter(name + '.exe');
+        assert(output.includes(['version','future','invalidminor'].includes(name) ? messages.SYSOUT_EXE_VERSION : messages.SYSOUT_BAD_EXE),output);
     }
-    await enter('copy ok.com 0:ok.com');
-    for (const cmd of ['run full.com','0:ok.com','ok.com','status.com']) {
+    await enter('copy ok.exe 0:ok.exe');
+    for (const cmd of ['run full.exe','0:ok.exe','ok.exe','status.exe']) {
         await enter('cls');
         await enter(cmd);
         const status = await enter('echo RESULT=%ERRORLEVEL%');

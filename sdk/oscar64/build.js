@@ -97,7 +97,7 @@ function build(source, {out = 'build/native-c', heap, stack = 256, workspace = f
     } else parts.push(binary);
     header.writeUInt16LE(image,13);
     header.writeUInt16LE(minimum,15);
-    const file = prefix+'.com';
+    const file = prefix+'.exe';
     fs.writeFileSync(file,Buffer.concat(parts));
     console.log(`${file}: image ${image}, BSS/padding ${heapStart-base-linked}, heap ${heap}, frames/padding ${frames}, stack ${stack}, minimum ${minimum}`);
     return {file,image,minimum,initial,heap,frames,stack,fixedEnd};

@@ -19,11 +19,11 @@ require('./shell')('native-tsr',async ({command,enter,keys,until})=>{
         return text;
     }
     await check('atsr');
-    await check('mem /c','  1 ATSR.COM','RES');
+    await check('mem /c','  1 ATSR.EXE','RES');
     await check('ctsr check','ASM ID 1 count 1','Check complete');
     await check('ctsr');
     await check('ctsr');
-    const before=await check('mem /c','  1 ATSR.COM','  2 CTSR.COM','  3 CTSR.COM');
+    const before=await check('mem /c','  1 ATSR.EXE','  2 CTSR.EXE','  3 CTSR.EXE');
     await check('ctsr check','ASM ID 1 count 2','C ID 2 count 1','C ID 3 count 1');
     await check('unload ctsr','Multiple residents');
     await check('ctsr fail');
@@ -33,9 +33,9 @@ require('./shell')('native-tsr',async ({command,enter,keys,until})=>{
     await check('ctsr check','ASM ID 1 count 3','C ID 2 count 2','C ID 3 count 2');
     await check('unload /i:2');
     await check('ctsr');
-    const after=await check('mem /c','  1 ATSR.COM','  4 CTSR.COM','  3 CTSR.COM');
-    assert.equal(after.replace('  4 CTSR.COM','  2 CTSR.COM'),before);
-    await check('unload atsr.com');
+    const after=await check('mem /c','  1 ATSR.EXE','  4 CTSR.EXE','  3 CTSR.EXE');
+    assert.equal(after.replace('  4 CTSR.EXE','  2 CTSR.EXE'),before);
+    await check('unload atsr.exe');
     await check('ctsr drop');
     await check('ctsr check','C ID 4 count 1');
     await check('unload ctsr');

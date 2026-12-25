@@ -1,4 +1,4 @@
-/* RESTTEST.COM - read-only UCTRL feasibility probe, MCS-DOS API 1.0.
+/* RESTTEST.EXE - read-only UCTRL feasibility probe, MCS-DOS API 1.0.
  * Network target 3 supplies the address. HTTP target 6 issues two GETs.
  * No DOS output while a UCI response is outstanding. */
 #include <mcsdos.h>

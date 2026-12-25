@@ -37,9 +37,9 @@ assert.throws(() => build('sdk/ctest.c',{out:out+'/reject',stack:8192}), /maximu
 
 require('./shell')('native-c-boundary', async ({disk,command,enter}) => {
     await command('detach 8');
-    const args = ['-attach',disk,'-write',app.file,'ctest.com,p',
-        '-write',out+'/getcwd.com','getcwd.com,p','-write',out+'/getarg.com','getarg.com,p'];
-    const body = '@echo off\rctest.com\recho CODE=%ERRORLEVEL%\recho BATCH-INTACT\rexit /b 0\r';
+    const args = ['-attach',disk,'-write',app.file,'ctest.exe,p',
+        '-write',out+'/getcwd.exe','getcwd.exe,p','-write',out+'/getarg.exe','getarg.exe,p'];
+    const body = '@echo off\rctest.exe\recho CODE=%ERRORLEVEL%\recho BATCH-INTACT\rexit /b 0\r';
     const padding = 8192 - 25 - app.minimum - 31 - body.length;
     for (const [name,n] of [['fit',padding],['short',padding+1]]) {
         const path = out+'/'+name+'.bat';
@@ -50,7 +50,7 @@ require('./shell')('native-c-boundary', async ({disk,command,enter}) => {
     await command(`attach "${disk}" 8`);
     for (const name of ['getcwd','getarg']) {
         await enter('cls');
-        await enter(name+'.com');
+        await enter(name+'.exe');
         const status = await enter('echo MINIMAL=%ERRORLEVEL%');
         assert(status.includes('MINIMAL=0'),status);
     }

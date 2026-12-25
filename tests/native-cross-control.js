@@ -14,7 +14,7 @@ require('./shell')('native-cross-control', async ({disk,command,enter})=>{
     const drive = (...args)=>execFileSync(tool('vice','c1541'),['-attach',disk,...args],
         {windowsHide:true,stdio:'pipe'});
     await command('detach 8');
-    drive('-write',app.file,'control.com,p');
+    drive('-write',app.file,'control.exe,p');
     await command('attach "'+disk+'" 8');
     for (const option of ['setup','base','write','mix','check']) {
         await enter('cls');

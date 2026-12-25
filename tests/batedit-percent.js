@@ -8,7 +8,7 @@ require('./shell')('batedit-percent',async ({command,disk,keys,until,memory,ente
     await command('detach 8');
     const args=[];
     if(process.env.NATIVE_TEST_DISK) fs.copyFileSync(process.env.NATIVE_TEST_DISK,disk);
-    else args.push('-write','apps/batedit/batedit.com','batedit.com,p');
+    else args.push('-write','apps/batedit/batedit.exe','batedit.exe,p');
     fs.writeFileSync('build/batedit/params.bat',petscii('@echo off\r'+message+'\recho Joined %1%2 and %1%CD%\r'));
     require('child_process').execFileSync(tool('vice','c1541'),['-attach',disk,...args,
         '-write','build/batedit/params.bat','params.bat,s'],{stdio:'pipe',windowsHide:true});

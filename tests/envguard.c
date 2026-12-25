@@ -37,7 +37,7 @@ static unsigned char check(void)
     if (dossetenv("v","  a=b %VER%  ") || dosgetenv("V",value,sizeof(value)) ||
         strcmp(value,"  a=b %VER%  ") || dossetenv("V","") || dossetenv("v","") ||
         dosgetenv("v",value,sizeof(value))!=2) return 4;
-    if (dosfindfirst("8:*.com",&entry) || dosfopen("8:guard.com",DOSREAD,DOSPRG,&h)) return 5;
+    if (dosfindfirst("8:*.exe",&entry) || dosfopen("8:guard.exe",DOSREAD,DOSPRG,&h)) return 5;
     if (dossetenv("dircmd"," /b /on ") || dossetenv("DIRCMD","/z")!=DOSINVALID ||
         dosgetenv("DIRCMD",value,sizeof(value)) || strcmp(value," /b /on ") ||
         dossetenv("dircmd","") || dosfread(h,value,2,&got) || got!=2 ||

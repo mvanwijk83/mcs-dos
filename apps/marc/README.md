@@ -19,7 +19,7 @@ The source is mandatory and can be one filename or a wildcard pattern.
 For example, with MARC on drive 8 and a writable cartridge filesystem,
 
 ```text
-8:MARC A 0:TOOLS 8:*.COM
+8:MARC A 0:TOOLS 8:*.EXE
 8:MARC L 0:TOOLS
 8:MARC T 0:TOOLS
 8:MARC X 0:TOOLS 11:\USB1\RESTORE
@@ -28,7 +28,7 @@ For example, with MARC on drive 8 and a writable cartridge filesystem,
 
 Use existing directories with fresh output names. DOSCREATE protects
 existing files. Up to 254 SEQ, PRG or USR files are processed in DOS
-search order, including MARC.COM itself if it matches. The archive is
+search order, including MARC.EXE itself if it matches. The archive is
 a SEQ file. Directories are skipped. All members use bare filenames.
 The native API's [live directory restrictions](../../NATIVE.md#phase-6-and-the-marc-open-budget)
 apply to both archive and data paths.

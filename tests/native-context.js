@@ -8,20 +8,20 @@ const hash = require('../sdk/oscar64/build')('sdk/hash.c',{out});
 const app = require('../sdk/oscar64/build')('sdk/sysstat.c',{out});
 require('./shell')('native-context', async ({disk,command,enter,keys,until}) => {
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'sysstat.com,p','-write',hash.file,'hash.com,p','-write',guard.file,'guard.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'sysstat.exe,p','-write',hash.file,'hash.exe,p','-write',guard.file,'guard.exe,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     await enter('md dir1 /size:400');
     assert((await enter('cd dir1')).endsWith('8:\\DIR1>'));
     await enter('cls');
-    const sub = await enter('8:\\sysstat.com');
+    const sub = await enter('8:\\sysstat.exe');
     // GETCWD preserves the stored spelling. The prompt uppercases for display.
     assert(sub.includes('Directory: \\dir1'),sub);
     console.log('PASS 1581 current directory when launching from another path');
     await enter('subst 9: 8:\\dir1');
-    await enter('copy 8:\\sysstat.com 9:stat.com');
+    await enter('copy 8:\\sysstat.exe 9:stat.exe');
     await enter('cls');
-    const self = await enter('9:stat >8:\\dir1\\stat.com');
+    const self = await enter('9:stat >8:\\dir1\\stat.exe');
     assert(self.includes(require('./output').SYSOUT_INVALID_DEST),self);
     const redirected = await enter('9:stat >9:info');
     assert(!redirected.includes('Logical drive:'),redirected);
@@ -56,7 +56,7 @@ require('./shell')('native-context', async ({disk,command,enter,keys,until}) => 
     const map = fs.readFileSync(out+'/sysstat.map','utf8');
     const addr = map.match(/^([0-9a-f]+) - .* : dosabortcheck, NATIVE_CODE:/m)[1];
     const id = (await command('break exec '+addr)).match(/(?:BREAK|WATCH):\s*(\d+)/i)[1];
-    await keys('sysstat.com /v\\x0d');
+    await keys('sysstat.exe /v\\x0d');
     await until(t=>t.includes('Allocation: '));
     await command('delete '+id);
     // Queue "ver" with STOP between its letters. Only STOP belongs to SYSSTAT.

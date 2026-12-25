@@ -7,7 +7,7 @@ require('./shell')('batedit-cycles',async ({command,disk,keys,until})=>{
         'if errorlevel 1 goto start\r'+'echo Press a key to continue\r'.repeat(22)));
     await command('detach 8');
     require('child_process').execFileSync(tool('vice','c1541'),['-attach',disk,
-        '-write','apps/batedit/batedit.com','batedit.com,p','-write','build/batedit/time.bat','time.bat,s'],{stdio:'pipe',windowsHide:true});
+        '-write','apps/batedit/batedit.exe','batedit.exe,p','-write','build/batedit/time.bat','time.bat,s'],{stdio:'pipe',windowsHide:true});
     await command('attach "'+disk+'" 8');
     await keys('batedit time\\x0d');
     await until(s=>s.includes('Ln 1 Col 1'),140);

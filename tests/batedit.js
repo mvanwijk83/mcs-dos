@@ -4,7 +4,7 @@ const {execFileSync}=require('child_process'), {tool}=require('./setup');
 const petscii=require('../scripts/petscii'), rows=require('./monitor').rows;
 const mock=JSON.parse(fs.readFileSync('assets/batedit.petmate')).framebufs[0].framebuf;
 const source=rows(mock.flat().map(p=>p.code)).slice(1,18).map(s=>s.slice(1,-1).trimEnd()).join('\r')+'\r';
-const app='apps/batedit/batedit.com', cap=8167-fs.readFileSync(app).readUInt16LE(15);
+const app='apps/batedit/batedit.exe', cap=8167-fs.readFileSync(app).readUInt16LE(15);
 assert(cap>=2048);
 require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter})=>{
     const diskcmd=(...args)=>execFileSync(tool('vice','c1541'),['-attach',disk,...args],{stdio:'pipe',windowsHide:true});
@@ -15,7 +15,7 @@ require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter
         'echo '+'.'.repeat(40)+'%date%','echo %time%','uptime'];
     const args=[];
     if (process.env.NATIVE_TEST_DISK) fs.copyFileSync(process.env.NATIVE_TEST_DISK,disk);
-    else args.push('-write',app,'batedit.com,p');
+    else args.push('-write',app,'batedit.exe,p');
     for (const [file,data] of Object.entries({'test.bat':petscii(source),'extra.seq':petscii(extra.join('\r')),
         'limit.bat':Buffer.alloc(cap,65),'big.bat':Buffer.alloc(cap+1,65)})) {
         const f='build/batedit/'+file;

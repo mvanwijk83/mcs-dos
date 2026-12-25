@@ -12,6 +12,7 @@ const harness=`
 #define MCS_BUILD_NUMBER "test"
 #define print(...) ((void)0)
 #include "../src/sysout.h"
+#define uctrlcmd() ((void)0)
 #define callcmd() ((void)0)
 #define batch_cache_clear() ((void)0)
 #define POKE(a,b) ((void)0)
@@ -94,18 +95,18 @@ static int channel_open(char f,char d,char sa,const char *s) {
 static int directory_read(char f,struct DirectoryEntry *e) {
     if (++at==1) return 0;
     if (at==4) return broken==2?1:2;
-    strcpy(e->name,at==2?"both.BAT":"both.COM");
+    strcpy(e->name,at==2?"both.BAT":"both.EXE");
     e->type=at==2?16:CBM_T_PRG;
     return 0;
 }
 static int findfile(void *p) {
     ++probes;
-    if (!stricmp(p1.name,"both.com") || !stricmp(p1.name,"both.bat") ||
-        !stricmp(p1.name,"program.com") || !stricmp(p1.name,"data.com") ||
-        !stricmp(p1.name,"abcdefghijkl.com") ||
-        (!p1.dev && (!stricmp(p1.name,"cart.com") || !stricmp(p1.name,"test.com") ||
+    if (!stricmp(p1.name,"both.exe") || !stricmp(p1.name,"both.bat") ||
+        !stricmp(p1.name,"program.exe") || !stricmp(p1.name,"data.exe") ||
+        !stricmp(p1.name,"abcdefghijkl.exe") ||
+        (!p1.dev && (!stricmp(p1.name,"cart.exe") || !stricmp(p1.name,"test.exe") ||
                      !stricmp(p1.name,"script.bat")))) return 0;
-    if (!stricmp(p1.name,"broken.com")) return -2;
+    if (!stricmp(p1.name,"broken.exe")) return -2;
     if(!strcmp(p1.name,"fault"))return -2;
     if(strcmp(p1.name,"program") && strcmp(p1.name,"two words") && strcmp(p1.name,"CLS") && strcmp(p1.name,"data") && stricmp(p1.name,"test.bat") && strcmp(p1.name,"two words.bat"))return -1;
     files[0].type=(!strcmp(p1.name,"data") || (strlen(p1.name)>=4 && !stricmp(p1.name+strlen(p1.name)-4,".bat")))?16:CBM_T_PRG;
@@ -173,11 +174,11 @@ int main(void) {
     if(batches!=1 || parameters!=1 || output[0])return 23;
     batchfail=1;run("test.bat");
     if(batches!=1 || parameters)return 24;
-    run("8:test.com");
+    run("8:test.exe");
     if(native!=1 || saved || launched)return 25;
-    run("RUN TEST.COM");
+    run("RUN TEST.EXE");
     if(native!=1 || saved || launched)return 26;
-    run("RUN test.com /A 8192");
+    run("RUN test.exe /A 8192");
     if(native || saved || launched || !output[0])return 27;
     batchfail=0;drive=8;batching=0;
     run("both hello");
@@ -215,8 +216,8 @@ int main(void) {
     location_models[1]=DRIVE_1541II;
     run("RUN both");
     if(!native || batches || probes || closes!=1 || strcmp(diskcmd,"$0:both*") || cachevalid)return 43;
-    strcpy(p1.name,"both.COM");
-    if(command_scan(0)!=2 || strcmp(diskcmd,"$0:both.COM") || command_match(2)!=1)return 44;
+    strcpy(p1.name,"both.EXE");
+    if(command_scan(0)!=2 || strcmp(diskcmd,"$0:both.EXE") || command_match(2)!=1)return 44;
     broken=1;run("RUN cart");
     if(native || !output[0] || probes || closes!=3)return 45;
     broken=2;run("RUN both");

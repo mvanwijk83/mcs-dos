@@ -6,7 +6,7 @@ const hz=985248, rows=[];
 const transfer=process.argv.includes('--transfer');
 const drive=process.argv.includes('--1541ii')?1542:1541;
 const name='native-launch'+(drive===1542?'-1541ii':'')+(transfer?'-transfer':'');
-const app=fs.readFileSync('apps/marc/marc.com');
+const app=fs.readFileSync('apps/marc/marc.exe');
 const bodyBytes=app.length-18;
 if (transfer) {
     const {execFileSync}=require('child_process'),path=require('path');
@@ -27,7 +27,7 @@ require('./shell')(name,async ({command,disk,memory,enter,screen})=>{
     await command('detach 8');
     fs.copyFileSync('build/native-examples/native.d64',disk);
     await command('attach "'+disk+'" 8');
-    if (!transfer) console.log(await enter('copy marc.com 0:marc.com',300));
+    if (!transfer) console.log(await enter('copy marc.exe 0:marc.exe',300));
     const listEnd=address('location_list',true);
     assert.equal((await memory(listEnd))[0],0x60);
     async function stop(pc) {
@@ -42,7 +42,7 @@ require('./shell')(name,async ({command,disk,memory,enter,screen})=>{
         }
         throw Error('Missed '+pc.toString(16)+'\n'+await screen());
     }
-    for (const cmd of transfer?['marc']:['marc','marc.com','status','0:marc']) {
+    for (const cmd of transfer?['marc']:['marc','marc.exe','status','0:marc']) {
         for(let i=0;i<3;i++) {
             await command('keybuf '+cmd+'\\x0d');
             await stop(address('runcmd'));

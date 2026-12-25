@@ -9,6 +9,6 @@ fs.writeFileSync(out+'/snap.c',[
     fs.readFileSync(path.join(__dirname,'install.c'),'utf8')
 ].join('\n'));
 const {file}=require('../../sdk/oscar64/build')(out+'/snap.c',{out,stack:96});
-const program=path.join(__dirname,'snap.com');
+const program=path.join(__dirname,'snap.exe');
 fs.copyFileSync(file,program);
 module.exports=program;

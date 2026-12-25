@@ -10,7 +10,7 @@ const names=[...new Set(['ECHO','REM','PAUSE','CHOICE','IF','FOR','SET','COPY',
 const bytes=names.flatMap(s=>Array.from(s,(c,i)=>c.charCodeAt(0)|(i===s.length-1?128:0)));
 fs.writeFileSync(out+'/words.h','enum { '+names.map(n=>'K_'+n.replace('.','_DOT')).join(', ')+' };\n'+
     'static const Byte words[]={'+bytes.join(',')+',0};\n');
-const program=path.join(__dirname,'batedit.com');
+const program=path.join(__dirname,'batedit.exe');
 const {file,minimum}=require('../../sdk/oscar64/build')(path.join(__dirname,'batedit.c'),
     {out,workspace:true,stack:32});
 console.log('Text capacity without other allocations:',8167-minimum);

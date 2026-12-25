@@ -9,7 +9,7 @@ const guard = build('tests/storageguard.c',{out});
 const c1541 = args => execFileSync(tool('vice','c1541'),args,{windowsHide:true,stdio:'pipe'});
 require('./shell')('native-storage',async ({disk,command,enter})=>{
     await command('detach 8');
-    c1541(['-attach',disk,'-write',app.file,'driveinfo.com,p','-write',guard.file,'guard.com,p']);
+    c1541(['-attach',disk,'-write',app.file,'driveinfo.exe,p','-write',guard.file,'guard.exe,p']);
     await command('attach "'+disk+'" 8');
     async function check(cmd,...parts) {
         await enter('cls');
@@ -36,7 +36,7 @@ require('./shell')('native-storage',async ({disk,command,enter})=>{
         return free;
     }
     const before = await cartridgeFree();
-    await enter('copy driveinfo.com 0:di.com');
+    await enter('copy driveinfo.exe 0:di.exe');
     assert.equal(before - await cartridgeFree(), fs.statSync(app.file).size);
     await command('detach 8');
     c1541(['-format','empty,mc','d64',disk]);

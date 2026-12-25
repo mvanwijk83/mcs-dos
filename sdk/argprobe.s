@@ -46,5 +46,5 @@ badname: .word text
         .word $7fff
 text:   .byte $55,$55,$55,$55,$55
 passed: .byte " argument checks passed",13,0
-hint:   .byte "Try ARGPROBE.COM TEST",13,0
+hint:   .byte "Try ARGPROBE.EXE TEST",13,0
 image_end:

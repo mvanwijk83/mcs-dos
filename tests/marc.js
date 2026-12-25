@@ -13,7 +13,7 @@ require('./shell')('marc',async ({disk,command,enter})=>{
     const drive=(...args)=>execFileSync(tool('vice','c1541'),['-attach',disk,...args],
         {windowsHide:true,stdio:'pipe'});
     await command('detach 8');
-    drive('-write',app,'marc.com,p');
+    drive('-write',app,'marc.exe,p');
     for (const [name,bytes] of [['edge.dat,s',edge],['one.dat,s',data],['two.dat,p',raw],['usr123456789.dat,u',Buffer.from([1,2,3])]]) {
         fs.writeFileSync(out+'input',bytes);
         drive('-write',out+'input',name);

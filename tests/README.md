@@ -41,7 +41,7 @@ to time dispatch through native entry in PAL VICE. Use `--1541ii` for
 the 1541-II and its own output files. Add `--transfer` to
 assemble a bounded KERNAL reader using ca65/ld65 and substitute it for
 the MARC body transfer in disposable emulator RAM. The experiment
-compares the loaded body against MARC.COM before entering the program.
+compares the loaded body against MARC.EXE before entering the program.
 The runs write `build/native-launch.json` and
 `build/native-launch-transfer.json` with cycle counts. See the
 [launch timings](../NATIVE.md#launch-timing-on-natived64).
@@ -67,7 +67,7 @@ and locks. `node tests/native-cross.js` checks DOSBUSY for a duplicate
 and 1541 paths, exercises MIX cleanup and checks both outputs byte for
 byte outside the emulator.
 Run `node tests/marc.js` for the MARC 1541-to-cartridge round trip.
-It builds MARC.COM, reads both archive methods back from disk and
+It builds MARC.EXE, reads both archive methods back from disk and
 independently checks the level 0 headers, type tags, LZS stream, CRC
 and payloads. Run `node tests/marc-errors.js` with that executable for
 a damaged member, failed extraction cleanup, untagged files, rejected
@@ -93,7 +93,7 @@ Run `node tests/native-context.js` for current directories on an emulated
 The example disk test checks API 1.0 headers, parsed arguments,
 environment queries and invalid request buffers in C and ca65.
 
-The disk test also starts NIBBLES.COM, pauses it and checks the restored
+The disk test also starts NIBBLES.EXE, pauses it and checks the restored
 display and memory limit on exit. For game-specific coverage run
 `node tests/nibbles.js` or `node tests/nibbles.js --ntsc`. These tests use
 the release game binary. VICE breakpoints let the test place the next

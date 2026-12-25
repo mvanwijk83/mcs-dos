@@ -15,7 +15,7 @@ static unsigned char check(void)
         dosfdelete("8:*")!=DOSINVALID || dosrmdir("10:")!=DOSINVALID ||
         dosfcopy("8:data","0:bad",DOSAPPEND)!=DOSINVALID ||
         dosfsetattr("8:data",2)!=DOSINVALID) return 1;
-    if (dosfdelete("10:guard.com")!=DOSBUSY ||
+    if (dosfdelete("10:guard.exe")!=DOSBUSY ||
         dosfdelete("10:live.bat")!=DOSBUSY ||
         dosfrename("8:data","0:new")!=DOSBADPATH) return 2;
     if (dosfopen("8:data",DOSREAD,DOSPRG,&h) ||

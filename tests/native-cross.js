@@ -5,7 +5,7 @@ const {tool} = require('./setup');
 const app = require('../sdk/oscar64/build')('sdk/xdir.c',{out:'build/cross'});
 require('./shell')('native-cross', async ({disk,command,enter})=>{
     await command('detach 8');
-    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'xdir.com,p'],
+    execFileSync(tool('vice','c1541'),['-attach',disk,'-write',app.file,'xdir.exe,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     async function check(cmd,part) {

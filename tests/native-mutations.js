@@ -7,12 +7,12 @@ const guard = build('tests/opguard.c',{out});
 const sample = build('sdk/optest.c',{out});
 const bytes = Buffer.from(Array.from({length:513},(_,i)=>i&255));
 fs.writeFileSync(out+'/data',bytes);
-fs.writeFileSync(out+'/live.bat',require('../scripts/petscii')('@guard.com\r'));
+fs.writeFileSync(out+'/live.bat',require('../scripts/petscii')('@guard.exe\r'));
 require('./shell')('native-mutations',async ({disk,command,enter})=>{
     const disktool = (...args)=>execFileSync(tool('vice','c1541'),['-attach',disk,...args],
         {windowsHide:true,stdio:'pipe'});
     await command('detach 8');
-    disktool('-write',guard.file,'guard.com,p','-write',sample.file,'optest.com,p',
+    disktool('-write',guard.file,'guard.exe,p','-write',sample.file,'optest.exe,p',
         '-write',out+'/data','data,p','-write',out+'/live.bat','live.bat,s');
     await command('attach "'+disk+'" 8');
     await enter('subst 10: 8:\\');

@@ -8,14 +8,14 @@ Public API names use a `dos` prefix with no underscore. In C use
 `doswrite(text)`. In ca65 use `callptr DOSWRITE, text` or load the
 service number into A and call `JSR DOSAPI`. The gateway remains $09FC.
 
-Run `HELLO` or `RUN HELLO` to launch HELLO.COM. The shell checks the exact
-local name, then local COM and BAT files, then cartridge COM and BAT files.
+Run `HELLO` or `RUN HELLO` to launch HELLO.EXE. The shell checks the exact
+local name, then local EXE and BAT files, then cartridge EXE and BAT files.
 Use `8:HELLO` to stay on drive 8. See the [lookup rules](../NATIVE.md#finding-programs-and-batch-files)
 for collisions, quoted names and the spelling of argument zero.
 
 ## Staged programs
 
-[STAGE.COM](stage.s) prints "Selecting image" through DOSCONWRITE while
+[STAGE.EXE](stage.s) prints "Selecting image" through DOSCONWRITE while
 the executable is open. STAGE runs the short image. STAGE ALL loads the
 remainder. Try `STAGE ALL > RESULT` followed by `TYPE RESULT`. Only
 the second line is redirected. The ca65 macro `staged` takes the normal
@@ -47,7 +47,7 @@ PATH. From the project root, build a standalone C example with Node.js.
 node sdk/oscar64/build.js sdk/chello.c
 ```
 
-Store `build/native-c/chello.com` as a PRG. Running CHELLO.COM should print
+Store `build/native-c/chello.exe` as a PRG. Running CHELLO.EXE should print
 a greeting and set ERRORLEVEL to 23. See [chello.c](chello.c) for a minimal
 program, [crc16.c](crc16.c) for command-tail processing and [ctest.c](ctest.c)
 for memory and nested API calls. The [C guide](../NATIVE.md#writing-a-c-program-with-oscar64)
@@ -62,10 +62,10 @@ linker region for the gap and check its placement before reusing the RAM.
 The builder requests API 1.0 for all wrappers. [SYSSTAT](sysstat.c)
 shows how to retrieve the logical working
 directory, arguments, SET variables and cancellation status. Try
-`SYSSTAT.COM /V "two words" /X` or `SYSSTAT.COM /E PAGE` with PAGE set.
+`SYSSTAT.EXE /V "two words" /X` or `SYSSTAT.EXE /E PAGE` with PAGE set.
 
 [ENVTEST](envtest.c) reads system information variables, the country record
-and a binary clock snapshot. Try `ENVTEST STATUS.COM` to exercise the
+and a binary clock snapshot. Try `ENVTEST STATUS.EXE` to exercise the
 stream guard. Build it with the optional fixed stack and workspace.
 
 ```text
@@ -84,7 +84,7 @@ bytes for absolute paths, including the terminating NUL. Both
 accessing the drive. The latter expands SUBST.
 
 [OUTTEST](outtest.c) demonstrates coloured console text and redirectable
-output. Try `OUTTEST.COM > REPORT.TXT` followed by `TYPE REPORT.TXT`.
+output. Try `OUTTEST.EXE > REPORT.TXT` followed by `TYPE REPORT.TXT`.
 Write 0x0D to $0286 for light green. Use `dosconwrite` for prompts and
 `doswrite` for results. DOS restores the launch colour on return or EXIT.
 
@@ -131,13 +131,13 @@ descriptor at the top of an otherwise empty 8 KiB workspace.
 
 ```text
 ca65 sdk/status.s -o build/status.o
-ld65 -t none --start-addr 32766 -D __STACKSTART__=40960 -D __STACKSIZE__=25 build/status.o -o build/status.com
+ld65 -t none --start-addr 32766 -D __STACKSTART__=40960 -D __STACKSIZE__=25 build/status.o -o build/status.exe
 ```
 
-Store STATUS.COM as a PRG. Run these commands on the development cartridge.
+Store STATUS.EXE as a PRG. Run these commands on the development cartridge.
 
 ```bat
-STATUS.COM
+STATUS.EXE
 ECHO %ERRORLEVEL%
 ```
 
@@ -160,7 +160,7 @@ to build the installer/payload pairs in [tsr-examples.js](tsr-examples.js).
   handle DOSBUSY if another resident owns the viewport. The full 18-byte
   structure is required even without a timer.
 * [ATSR](atsr.s) is the ca65 payload and [atsr-install.s](atsr-install.s)
-  is its ordinary COM installer. Put persistent data in the emitted image.
+  is its ordinary EXE installer. Put persistent data in the emitted image.
 * [CTSR](ctsr.c) includes [resident.h](oscar64/resident.h). Implement
   `unsigned char resident(void)`. The SDK startup sets up the private
   software stack on every call. The default stack reservation is 64 bytes.
@@ -295,5 +295,5 @@ To build all 35 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to
-`dev/native.d64`. Run [NIBBLES.COM](../apps/nibbles64/README.md) separately
+`dev/native.d64`. Run [NIBBLES.EXE](../apps/nibbles64/README.md) separately
 from the batch tour. The ABI remains provisional until release.

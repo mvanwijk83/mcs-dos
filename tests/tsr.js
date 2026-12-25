@@ -66,7 +66,7 @@ static const Byte fixes[]={${c.fixups.join(',')}};
 #define R ((Byte *)0x8050)
 #define P ((Byte *)0x8100)
 static MemoryBlock *start(void){
-    MemoryBlock *b=bank_memory_alloc(bank_memory_largest(),"sample.com",MEMORY_NATIVE);
+    MemoryBlock *b=bank_memory_alloc(bank_memory_largest(),"sample.exe",MEMORY_NATIVE);
     NATIVE_LIMIT=(Word)b;
     NATIVE_KEEP=0;
     memset(K,0,sizeof(Keep));
@@ -174,7 +174,7 @@ int main(void){
        *(Word *)(workspace+156)!=(Word)args)return 60;
     args[0]=(char *)"8:sample";
     if(deliver_command())return 61;
-    args[0]=(char *)"sample.COM";
+    args[0]=(char *)"sample.EXE";
     *(Byte *)addr=0xa9;*(Byte *)(addr+1)=255;
     if(deliver_command())return 62;
     *(Byte *)(addr+1)=254;

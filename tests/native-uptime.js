@@ -8,7 +8,7 @@ require('./shell')('uptime',async ({command,memory,disk,keys,until,enter})=>{
     await command('detach 8');
     if(process.env.NATIVE_TEST_DISK) fs.copyFileSync(process.env.NATIVE_TEST_DISK,disk);
     else require('child_process').execFileSync(tool('vice','c1541'),['-attach',disk,
-        '-write','apps/clock/clock.com','clock.com,p'],
+        '-write','apps/clock/clock.exe','clock.exe,p'],
         {stdio:'pipe',windowsHide:true});
     const poke=(p,b)=>command('> '+p.toString(16)+' '+b.map(x=>x.toString(16).padStart(2,'0')).join(' '));
     const rtc=(dst,data)=>poke(gate,require('./rtc-stub')(gate,dst,data));

@@ -1,4 +1,4 @@
-// Exercise the distributed COM on a 1541 with the complete example disk.
+// Exercise the distributed EXE on a 1541 with the complete example disk.
 const assert=require('assert/strict');
 const {root}=require('./setup');
 async function fileman({command,keys,memory,until,screen}) {
@@ -7,9 +7,9 @@ async function fileman({command,keys,memory,until,screen}) {
     const before=await regs();
     const ready=part=>until(s=>s.includes(part)&&!s.includes('Reading...'),300);
     await keys('fileman\\x0d');
-    const left=await ready('status.com');
+    const left=await ready('status.exe');
     assert(left.includes('8:\\') && !left.includes('0:\\') && left.match(/Name/g).length===1,left);
-    assert(left.includes('pathinfo.com') && left.includes('CRSRNav1Drive'),left);
+    assert(left.includes('pathinfo.exe') && left.includes('CRSRNav1Drive'),left);
     assert(left.includes('<none>'),left);
     // Petmate row 21, including the two T junctions above the status bar.
     const rule=Array(18).fill(64);
@@ -21,14 +21,14 @@ async function fileman({command,keys,memory,until,screen}) {
     await snapshot('startup');
     await keys('\\x20');
     const info=await ready('1 BL');
-    assert(!info.includes('*status.com'),info);
+    assert(!info.includes('*status.exe'),info);
     const hidden=await keys('\\x20');
     assert(!hidden.includes('1 BL')&&!hidden.includes('Reading...'),hidden);
     await keys('\\x20');
     await ready('1 BL');
     await keys('\\x11');
     const moved=await screen();
-    assert(!moved.includes('*status.com') && !moved.includes('1 BL'),moved);
+    assert(!moved.includes('*status.exe') && !moved.includes('1 BL'),moved);
     await command('bank ram');
     const cells=await memory(0xe050,0xe08f);
     await command('bank cpu');
@@ -52,7 +52,7 @@ async function fileman({command,keys,memory,until,screen}) {
     await ready('autoexec.bat');
     await keys('\\x20');
     const both=await until(t=>/autoexec.bat +\d+/.test(t));
-    assert(!both.includes('*status.com') && /autoexec.bat +\d+/.test(both),both);
+    assert(!both.includes('*status.exe') && /autoexec.bat +\d+/.test(both),both);
     await snapshot('panes');
     const switched=await keys('\\x9d');
     assert(!switched.includes('*autoexec.bat') && !/autoexec.bat +\d+/.test(switched),switched);
@@ -62,12 +62,12 @@ async function fileman({command,keys,memory,until,screen}) {
     await keys('\\x11');
     await keys('\\x11'.repeat(9));
     await keys('\\x11'.repeat(9));
-    const second=await ready('fileman.com');
-    assert(second.includes('driveinfo.com') && second.includes('demo.bat') && !second.includes('1 BL'),second);
+    const second=await ready('fileman.exe');
+    assert(second.includes('driveinfo.exe') && second.includes('demo.bat') && !second.includes('1 BL'),second);
     await snapshot('page2');
     await keys('\\x91');
-    const first=await ready('status.com');
-    assert(first.includes('pathinfo.com') && !first.includes('demo.bat'),first);
+    const first=await ready('status.exe');
+    assert(first.includes('pathinfo.exe') && !first.includes('demo.bat'),first);
     await keys('\\x03');
     const end=await until(s=>s.endsWith('8:\\>'));
     await snapshot('exit');

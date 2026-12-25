@@ -6,7 +6,7 @@ const file=require('../apps/fileman/build');
 require('./shell')('fileman-ops-d81',async ({command,disk,keys,until,enter})=>{
     await command('detach 8');
     execFileSync(tool('vice','c1541'),['-format','ops,mc','d81',disk,'-attach',disk,
-        '-write','build/AUTOEXEC.SAMPLE','testfile.sample,s','-write',file,'fileman.com,p'],
+        '-write','build/AUTOEXEC.SAMPLE','testfile.sample,s','-write',file,'fileman.exe,p'],
         {windowsHide:true,stdio:'pipe'});
     await command('attach "'+disk+'" 8');
     const ready=async (part,absent='Reading...')=>{
@@ -15,7 +15,7 @@ require('./shell')('fileman-ops-d81',async ({command,disk,keys,until,enter})=>{
     };
     const f3='\\x86',f5='\\x87',f6='\\x8b',f7='\\x88',ret='\\x0d',stop='\\x03',down='\\x11';
     await keys('fileman'+ret);
-    await ready('fileman.com');
+    await ready('fileman.exe');
     await keys('\\x1d\\x85');
     await ready('Select drive');
     await keys(ret);
@@ -62,7 +62,7 @@ require('./shell')('fileman-ops-d81',async ({command,disk,keys,until,enter})=>{
     await keys(stop);
     await ready('demo','(Y/N)?');
     await keys(f6+'y');
-    await ready('fileman.com','demo');
+    await ready('fileman.exe','demo');
     await keys('\\x9d'+f7);
     await ready('Name:');
     await keys('folder'+ret);
@@ -75,7 +75,7 @@ require('./shell')('fileman-ops-d81',async ({command,disk,keys,until,enter})=>{
     await keys(f6);
     await ready('Delete folder (Y/N)?');
     await keys('y');
-    await ready('fileman.com','moved');
+    await ready('fileman.exe','moved');
     await keys(stop);
     await until(t=>t.endsWith('8:\\>'));
     await enter('cls');

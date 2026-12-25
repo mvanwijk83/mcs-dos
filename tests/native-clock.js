@@ -100,14 +100,14 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     console.log('CLOCK relocation bytes',clockMap);
     assert(clockMap>0 && clockMap<300);
     await run('8:snap','SNAP.COM: Installed');
-    await sizes(3455,3430);
+    await sizes(3431,3406);
     assert((await modules(true)).includes('SNAP.COM'));
     await run('set page=off');
     await run('mem /c','Largest program size');
     await run('set page=on');
     await run('clock /quit');
     assert.equal(await read(owner),0);
-    await sizes(5602,5577);
+    await sizes(5578,5553);
     const snapMap=await maps();
     console.log('SNAP relocation bytes',snapMap);
     assert(snapMap>0 && snapMap<300);
@@ -116,7 +116,9 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     const movedOwner=await read(owner);
     assert(movedOwner);
     assert.equal(await maps(),clockMap+snapMap);
-    await run('snap quit');
+    await run('snap /quitt','Invalid parameter');
+    assert.equal(await maps(),clockMap+snapMap);
+    await run('snap /q');
     await sizes(6045,6020);
     assert.equal(await maps(),clockMap);
     assert.equal(await read(owner),movedOwner);
@@ -147,13 +149,13 @@ require('./shell')('native-clock',async ({command,memory,disk,keys,until,screen}
     assert.equal(await ink(1),15);
     await run('clock /q');
     assert.equal(await read(owner),0);
-    await sizes(5602,5577);
+    await sizes(5578,5553);
     assert.match(bar(await run('clock')),/Thu 02\/29\/2024/);
-    await sizes(3455,3430);
+    await sizes(3431,3406);
     await run('clock /q');
     assert.equal(await read(owner),0);
     // SNAP.COM is only on drive 8. Its listener must handle QUIT on 0:.
-    await run('snap quit');
+    await run('snap /quit');
     const [mask]=range('resident_events,');
     assert.equal(await read(mask),0);
     await poke(gate,saved);

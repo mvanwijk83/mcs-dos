@@ -39,6 +39,7 @@ HASH STATUS.COM
 FILETEST FRESH.BIN
 HASH FRESH.BIN
 DEMO
+BATEDIT DEMO
 FILEMAN
 NIBBLES
 ```
@@ -76,9 +77,39 @@ NIBBLES
 | [FILETEST.COM](sdk/filetest.c) | Supply a fresh name on writable media. Creates a 513-byte SEQ, tests append, abort and independent readers, and leaves the verified file for inspection. |
 | [IOTEST.COM](sdk/iotest.c) | Supply a FILETEST pattern file, a fresh output name and a search mask. Tests positions, concurrent output and wildcard iteration. Leaves a verified four-byte SEQ. |
 | [XDIR.COM](sdk/xdir.c) | Cross-directory transfers and two-pass processing with the public API. Use disposable sibling directories. See [Phase 6C](#phase-6c-cross-directory-qualification). |
+| [BATEDIT.COM](apps/batedit/README.md) | Full-screen batch editor. Try `BATEDIT DEMO`, then RUN/STOP and N to leave the example unchanged. |
 | [FILEMAN.COM](apps/fileman/README.md) | Two-pane browser. Cursor keys navigate, F1 chooses a drive, RETURN enters a directory, SPACE selects and RUN/STOP exits. |
 | [MARC.COM](apps/marc/README.md) | Create, extract, list and test flat LHA archives. See [Phase 7](#phase-7-marc). |
 | [NIBBLES.COM](apps/nibbles64/README.md) | Single-player QBasic Nibbles adaptation. Use WASD or joystick port 2, Space or fire to start, P to pause and Q to exit. Run separately from DEMO.BAT. |
+
+### BATEDIT.COM
+
+[Source](apps/batedit/batedit.c) and [build script](apps/batedit/build.js).
+This standalone editor adapts EDIT's packed CR document to the Oscar64
+workspace layout. The 5,759-byte image, 201 bytes of BSS and padding,
+64 bytes of fixed frames and 32 bytes of stack reserve total 6,056 bytes.
+After the 25-byte DOS descriptor the maximum document is 2,111 bytes.
+GETMEM determines the actual limit on each launch. FOPEN and FREAD load
+SEQ files into that buffer. A separate one-byte EOF probe distinguishes
+an exact fit from overflow. FWRITE, FCLOSE and FABORT handle staged saves.
+On exit the editor restores shell colours, clears the screen with DOSCLS
+and writes the three-line version banner through DOSCONWRITE. The prompt
+supplies the blank line that follows.
+
+The build packs command names and aliases into a PETSCII table with bit
+7 marking each final letter. The scanner follows command positions in IF
+and FOR, and computes attributes for only 38 visible cells per line.
+Vertical scrolling copies screen and colour RAM one row at a time.
+The KERNAL is hidden briefly to read screen RAM. Interrupts resume
+between rows. No resident code, API extensions or cartridge changes
+are needed.
+
+[VICE layout and I/O checks](tests/batedit.js) derive their sample from
+the Petmate sketch and expect green GOTO targets. The [timing test](tests/batedit-timing.js)
+counts cycles from GETIN to the next GETIN. One run measured 14,096 for
+an ECHO edit, 42,162 for IF, 96,309 for splitting a line, 50,022 for
+scrolling one row and 297,237 for HOME with a full redraw. These are
+sample costs and vary with the text, cursor position and interrupt timing.
 
 ### Finding programs and batch files
 
@@ -612,7 +643,7 @@ CLOCK installed first and SNAP second, the rows look like this.
 ```
 ID  Name             Area       Size St
 --- ---------------- --------- ----- ---
-  2 SNAP.COM         8D7F-979C 2,590 RES
+  2 SNAP.COM         8D67-979C 2,614 RES
   1 CLOCK.COM        979D-9FFF 2,147 RES
 ```
 
@@ -621,11 +652,11 @@ range, including the block descriptor. Size is in bytes and uses the
 current country's thousands separator. RES means resident, RUN means
 running and W means waiting. Saved CALL state has no execution status.
 
-For example, install CLOCK first, then SNAP. With the movable versions
-in build 26355.1, removing CLOCK lets DOS move SNAP up by 2,147 bytes.
-MEM reports 5,602 bytes free and a largest program size of 5,577 bytes.
-CLOCK can now reinstall in either order. An older, fixed SNAP in the
-same position would leave only 3,430 bytes for a foreground program.
+For example, install CLOCK first, then SNAP. With the current movable
+versions, removing CLOCK lets DOS move SNAP up by 2,147 bytes.
+MEM reports 5,578 bytes free and a largest program size of 5,553 bytes.
+CLOCK can now reinstall in either order. A fixed resident of the same
+size in that position would leave only 3,406 bytes for a foreground program.
 
 ## API 1.0
 
@@ -2732,11 +2763,15 @@ slow operations for explicit user requests.
 [SNAP](apps/snap/resident.c) is a single-instance C resident. Its
 [installer](apps/snap/install.c) uses the MCSLABS.SNAP signature to find
 and remove it. Build separately with `node apps/snap/build.js` or as part
-of the SDK example disk. The 2,558-byte payload includes the screen
-buffer, a 39-byte path buffer and private stack. SNAP occupies 2,590
+of the SDK example disk. The 2,582-byte payload includes the screen
+buffer, a 39-byte path buffer and private stack. SNAP occupies 2,614
 bytes including metadata regardless of the path. No timer or idle
-polling is needed. The current binary requires 26353.0 for INVOKE. SNAP Q and
-SNAP QUIT work even after changing disks.
+polling is needed. The 3,941-byte SNAP.COM requires build 26355.1 or later.
+Use `SNAP /Q` or `SNAP /QUIT` even after changing disks. The installed
+listener accepts the older Q and QUIT spellings too. It rejects malformed
+arguments with DOSBADARGS so the shell reports Invalid parameter without
+trying to load a second copy. With CLOCK present, only 3,406 bytes of
+foreground capacity remain and SNAP needs 4,088 bytes to launch.
 Remove it before launching larger applications such as MARC or FILEMAN.
 
 Use a test directory where **0.SNP through 9.SNP are disposable**.
@@ -2749,7 +2784,7 @@ SEQ file and deleting removes the named file without asking.
 | CTRL-S | Save the visible 40 by 25 screen in the snapshot directory. |
 | CTRL-0 through CTRL-9 | View the corresponding snapshot. RUN/STOP restores the previous screen. |
 | Commodore-0 through Commodore-9 | Delete the corresponding snapshot. |
-| SNAP Q or SNAP QUIT | Remove the resident. Keep SNAP.COM accessible, or use UNLOAD SNAP. |
+| SNAP /Q or SNAP /QUIT | Remove the resident. UNLOAD SNAP also works. |
 
 By default, all three shortcuts use the current directory. To keep
 snapshots together, set SNAPPATH at any time. For example,
@@ -2774,7 +2809,7 @@ CTRL-S. After the cursor returns, run `ECHO SECOND`. CTRL-1 should
 show the screen before SECOND. RUN/STOP should restore both lines.
 Commodore-1 removes 1.SNP. Check that CTRL-1 now leaves the screen
 alone and that a tap of Commodore alone still completes a filename.
-Use `8:SNAP Q` if the program is on drive 8 and you changed drives.
+Use unqualified `SNAP /Q` to unload. A drive or path prefix bypasses the listener.
 
 The counter belongs to the installation. It starts at 1, advances only
 after successful close, wraps from 9 to 0 and continues at 1. Changing
@@ -2935,7 +2970,7 @@ In build 26355.1, CLOCK needs 1,760 bytes for a short launch
 or 4,849 for installation, plus the 25-byte user block descriptor.
 The 2,111-byte payload has 326 relocation records and occupies 2,147 bytes
 including timer state and metadata. MEM /C shows 6,045 bytes free with
-CLOCK alone, or 3,455 with SNAP. The movable binaries require build 26355.1 or later.
+CLOCK alone, or 3,431 with SNAP. The movable binaries require build 26355.1 or later.
 
 ### Phase 12A - Invocation messages
 
@@ -2966,9 +3001,16 @@ available. Keep existing CALLTSR messages independent of these events.
 | DOSTERMINATE ($FE) | Return to DOS, release this instance and its viewport, set status zero. |
 | DOSPASSTHROUGH ($FF) | Try the next listener, then ordinary executable lookup. |
 
+Use `DOSBADARGS` when the command belongs to your resident but its arguments
+are invalid. Reserve `DOSPASSTHROUGH` for requests that another listener or
+the executable should handle. If every listener declines, DOS must fit at
+least the executable's initial allocation before any preloader can run.
+An earlier SNAP passed /Q through to its installer. With CLOCK present the
+load failed with Out of memory before the installer could print usage.
+
 CLOCK validates all options before changing any setting. /? passes
 through to the initial image so the help text stays transient. /Q, /QUIT and setting changes
-work without it. SNAP only handles Q and QUIT. An explicit path can
+work without it. SNAP handles /Q and /QUIT directly, including their bare aliases. An explicit path can
 still use the previous installer logic, including CLOCK's CALLTSR.
 
 The first CLOCK implementation added 443 bytes. Sharing one keyword
@@ -2980,7 +3022,7 @@ the previously distributed SNAP.
 For a hardware check, install SNAP, then CLOCK /TEXT:1 /ACCENT:7.
 Change drives and issue CLOCK.COM /TEXT:15/ACCENT:2, then CLOCK /BLINK:1.
 Check MEM /C for unchanged IDs. CLOCK /TEXT:3 /BLINK:2 should report
-an error without applying the color. SNAP QUIT and CLOCK /Q should
+an error without applying the color. SNAP /QUIT and CLOCK /Q should
 release both residents and restore all 25 rows.
 
 ### Phases 12B through 12E - Staged loading
@@ -3020,7 +3062,7 @@ selection and never rely on changes to globals or heap state. The SDK
 does not combine staged builds with --workspace or custom codeStart.
 Use dosloaded() before accessing dosdeferred() from main.
 
-CLOCK's prefix is 1,616 bytes. The 3,089 deferred bytes include the
+In build 26353.1 CLOCK's prefix was 1,616 bytes. The 3,089 deferred bytes include the
 resident template and fixups. Help, invalid switches, quitting and calls
 to an existing instance via explicit path need only the prefix. INVOKE
 still avoids opening the program at all for unqualified settings and
@@ -3095,14 +3137,14 @@ DOS reads at most 64 bytes at a time through the RAM gate, moves blocks
 highest first with memmove and releases maps before reusing IDs.
 
 CLOCK and SNAP allow fixed fallback and need no persistent slots. In
-VICE their maps used 174 and 180 bytes respectively. Their user space
-allocations remain 2,147 and 2,590 bytes. The shell uses 70 additional
+VICE their maps use 174 and 181 bytes respectively. Their user space
+allocations are 2,147 and 2,614 bytes. The shell uses 70 additional
 resident bytes, leaving 2,731 bytes unused in this build.
 
 For a hardware check, use the matching cartridge and disk. Start with
-no residents, run CLOCK, SNAP, CLOCK /Q and MEM. Expect 5,602 free and
-5,577 for the largest program. Try saving and viewing a snap, then run
-CLOCK again and SNAP QUIT. The clock should keep ticking and respond
+no residents, run CLOCK, SNAP, CLOCK /Q and MEM. Expect 5,578 free and
+5,553 for the largest program. Try saving and viewing a snap, then run
+CLOCK again and SNAP /QUIT. The clock should keep ticking and respond
 to CLOCK /ACCENT:3. CLOCK /Q should restore 8,192 free and 8,167 for
 the largest program.
 

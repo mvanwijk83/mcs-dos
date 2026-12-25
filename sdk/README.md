@@ -211,6 +211,14 @@ DOSTERMINATE to remove yourself after returning, or DOSPASSTHROUGH to
 continue lookup. Explicit RUN, paths and redirected output use normal
 execution. See [CLOCK](../apps/clock/resident.c) and [SNAP](../apps/snap/resident.c).
 
+**Invalid arguments in DOSINVOKE**
+
+Return `DOSBADARGS` for a malformed request addressed to your resident.
+Use `DOSPASSTHROUGH` only when you want lookup to continue. If no other
+listener accepts the request, DOS can run out of memory loading the
+executable before its argument checks run. Even a preloader needs room
+for its initial allocation. Handle essential commands such as /Q directly.
+
 DOSKEY receives its input in doscommand. Return that byte unchanged to
 pass it through, a replacement to remap it, or zero to consume it.
 For prompt shortcuts, doskeyflags contains the KERNAL modifier bits

@@ -49,7 +49,7 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
     await run('atsr');
     await run('snap','SNAP.COM: Installed');
     await run('unload atsr');
-    await run('limit','Exclusive limit $95C9');
+    await run('limit','Exclusive limit $95B1');
     await run('snap','Already installed');
     if(configured) {
         await run('set snappath=7:');
@@ -103,10 +103,13 @@ require('./shell')('native-snap-'+(configured?'path':floppy?8:0),async ({command
             await dismiss();
         }
     }
-    await run('8:snap q');
+    await run('8:snap /quit');
     await run('8:limit','Exclusive limit $9FE7');
     await run('8:snap','SNAP.COM: Installed');
     await run('8:snap quit');
+    await run('8:limit','Exclusive limit $9FE7');
+    await run('8:snap','SNAP.COM: Installed');
+    await run('snap q');
     await run('8:limit','Exclusive limit $9FE7');
     console.log('PASS SNAP save, view, STOP, delete, missing file and Q/QUIT');
 },undefined,floppy?{drive:1541,viceArgs:['-pal','-drive8truedrive','+trapdevice8']}:{}).catch(e=>{console.error(e);process.exitCode=1;});

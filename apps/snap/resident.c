@@ -1,6 +1,7 @@
 /* SNAP.COM. DOSKEY only queues work. DOSFILEIO owns the quiet prompt. */
 #include <resident.h>
 #include <mcsdos.h>
+#include "quit.h"
 
 typedef unsigned char Byte;
 enum { SAVE=1, VIEW, ERASE };
@@ -97,12 +98,9 @@ Byte resident(void)
     static const Byte viewKeys[]={0x92,0x90,5,0x1c,0x9f,0x9c,0x1e,0x1f,0x9e,0x12};
     Byte i,err;
     if (dosevent==DOSINVOKE) {
-        const char *p;
-        if (dosinvargc!=2) return DOSPASSTHROUGH;
-        p=dosinvargv[1];
-        if ((p[0]&127)=='q' && (!p[1] || ((p[1]&127)=='u' &&
-            (p[2]&127)=='i' && (p[3]&127)=='t' && !p[4]))) return DOSTERMINATE;
-        return DOSPASSTHROUGH;
+        if (dosinvargc==1) return DOSPASSTHROUGH;
+        if (dosinvargc==2 && quit_option(dosinvargv[1])) return DOSTERMINATE;
+        return DOSBADARGS;
     }
     if (dosevent==DOSKEY) {
         if (doskeyflags!=132 && doskeyflags!=130) return doscommand;

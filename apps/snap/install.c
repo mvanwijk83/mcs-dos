@@ -1,5 +1,5 @@
 /* The builder prepends the relocated image template and fixups. */
-#include <ctype.h>
+#include "../../apps/snap/quit.h"
 
 int main(void)
 {
@@ -8,9 +8,8 @@ int main(void)
     unsigned char id=dosfindtsr(CSIG,0);
     if (dosgetargc()!=1) {
         if (dosgetargc()!=2 || dosgetarg(1,arg,sizeof(arg)) ||
-            tolower(arg[0])!='q' || (arg[1] && (tolower(arg[1])!='u' ||
-            tolower(arg[2])!='i' || tolower(arg[3])!='t' || arg[4])))
-            return doswrite("SNAP [Q|QUIT]\n");
+            !quit_option(arg))
+            return doswrite("SNAP [/Q|/QUIT]\n");
         return id ? dosremovetsr(id) : 0;
     }
     if (id) return doswrite("SNAP.COM: Already installed\n");

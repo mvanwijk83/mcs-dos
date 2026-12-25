@@ -36,6 +36,7 @@ args.push('-write',require('../apps/clock/build'),'clock.com,p');
 // Interactive programs live on the disk but do not interrupt DEMO.BAT.
 args.push('-write',require('../apps/nibbles64/build'),'nibbles.com,p');
 args.push('-write',require('../apps/fileman/build'),'fileman.com,p');
+args.push('-write',require('../apps/batedit/build'),'batedit.com,p');
 fs.writeFileSync(out + '/demo.bat',petscii([
     '@echo off','status.com','echo STATUS=%ERRORLEVEL%','hello.com','versions.com',
     'tail.com "two words" /X','limit.com','probe.com TEST','echo PROBE=%ERRORLEVEL%',

@@ -99,6 +99,8 @@ supplies the blank line that follows.
 The build packs command names and aliases into a PETSCII table with bit
 7 marking each final letter. The scanner follows command positions in IF
 and FOR, and computes attributes for only 38 visible cells per line.
+[Percent tests](tests/batedit-percent.js) check positional parameters and
+adjacent expansions both while typing and after loading a file.
 Vertical scrolling copies screen and colour RAM one row at a time.
 The KERNAL is hidden briefly to read screen RAM. Interrupts resume
 between rows. No resident code, API extensions or cartridge changes
@@ -1125,9 +1127,13 @@ removes the entry. Removing a missing name succeeds. A null pointer
 is invalid.
 
 Supply the bare name, for example `TEMP`. Percent signs are literal.
-Names are case insensitive and 1 to 8 bytes long. Surrounding spaces
-and equals signs are invalid in names. Values up to 32 bytes
-preserve spaces, equals signs and literal percent references. Quotes
+Names are case insensitive and 1 to 8 bytes long. SET and SETENV reject
+a leading digit even for deletion. GETENV returns 2 for such names.
+This reserves `%0` through `%9` for positional parameters. For example,
+`%1%2` joins two arguments and `%1%CD%` appends the current directory
+to the first argument. Digits after the first character are valid.
+Surrounding spaces and equals signs are invalid in names. Values up to
+32 bytes preserve spaces, equals signs and literal percent references. Quotes
 and line breaks are invalid. The shell's system information variables
 are read-only. All stored variables, including shell defaults, are
 writable. DIRCMD must pass the same switch validation as SET.

@@ -255,6 +255,9 @@ the shell status at FILEIO entry. With an open stream, DATE, TIME and
 CD requiring a partition lookup return DOSBUSY. Use CWD for a path
 without device access. Query device-dependent values before opening
 streams or after closing them. SETENV remains foreground-only.
+User variable names are 1 to 8 bytes long and cannot start with a digit.
+For example, `disk2` is valid. For `2disk`, dossetenv returns DOSINVALID
+even for deletion and dosgetenv returns 2 (name absent).
 
 When reusing the same buffer for successive gateway results, read it
 through a volatile pointer if Oscar64 assumes the old contents survived

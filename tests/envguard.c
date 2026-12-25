@@ -29,6 +29,8 @@ static unsigned char check(void)
         if (dossetenv(systemNames[i],"shadow")!=DOSINVALID ||
             dossetenv(systemNames[i],"")!=DOSINVALID) return 2;
     if (dossetenv("","x")!=DOSINVALID || dossetenv("v=x","y")!=DOSINVALID ||
+        dossetenv("0","x")!=DOSINVALID || dossetenv("12","x")!=DOSINVALID ||
+        dossetenv("9mix","")!=DOSINVALID || dosgetenv("12",value,sizeof(value))!=2 ||
         dossetenv(" v","x")!=DOSINVALID || dossetenv("v ","x")!=DOSINVALID ||
         dossetenv("v","\"")!=DOSINVALID || dossetenv("v","x\ry")!=DOSINVALID ||
         dossetenv("abcdefghi","x")!=DOSINVALID) return 3;

@@ -87,7 +87,8 @@ static unsigned char query(unsigned char service, unsigned int address)
     } else if (service == 0x20) {
         name = *(unsigned int *)(request + 3);
         if (!terminated(name)) return 1;
-        if (!*(char *)name || strlen((char *)name) > 10 || strchr((char *)name, '=')) return 2;
+        if (!*(char *)name || (*(char *)name >= '0' && *(char *)name <= '9') ||
+            strlen((char *)name) > 10 || strchr((char *)name, '=')) return 2;
         uppername((char *)name, io);
         index = native_variable(streams_active());
         if (index) return index;

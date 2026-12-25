@@ -51,6 +51,12 @@ REM leaves the entire comment in ordinary text. ECHO, PAUSE and CHOICE
 messages can contain white variable references. Highlighting uses the
 current logical line, so it remains useful while typing incomplete commands.
 
+Use `%1` through `%9` for positional arguments and `%0` for the batch name.
+Only named variables such as `%CD%` require a closing percent sign.
+For example, write `ECHO Do you have disks in both %1 and %2?`.
+Variable names cannot begin with a digit. In `%1%2` the second percent
+starts another argument reference.
+
 ## Capacity and building
 
 The current binary leaves 2,111 bytes for text in an empty 8 KB arena.

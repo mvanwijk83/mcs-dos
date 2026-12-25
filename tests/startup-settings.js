@@ -89,6 +89,15 @@ int main(void)
     unsigned char i;
     unsigned int j;
     char b[65];
+    setcmd("0=x");
+    setcmd("  9mix=x");
+    setcmd("12=");
+    if (errors != 3 || envused) return 51;
+    errors = 0;
+    setcmd("v2=ok");
+    if (!envget("V2") || strcmp(envget("V2"), "ok")) return 52;
+    setcmd("v2=");
+    if (errors || envused) return 53;
     memset(workspace,42,sizeof(workspace));
     setcmd("abcdefgh=12345678901234567890123456789012");
     if (workspace[ENVVALUE] || workspace[ENVVALUE+1]!=42) return 50;

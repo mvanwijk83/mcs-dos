@@ -20,6 +20,10 @@ require('./shell')('native-setenv',async ({disk,command,enter})=>{
         for (const part of parts) assert(text.includes(part),text);
     }
     await check('guard','SETENV passed');
+    await check('set 12=bad','Invalid variable name');
+    await check('set 9mix=','Invalid variable name');
+    await check('set disk2=ok');
+    await check('echo RESULT=%disk2%','RESULT=ok');
     await check('echo RESULT=%sample%','RESULT=after');
     await check('check.bat','FROZEN=before','LIVE=inside');
     await check('sysstat /e sample','inside');

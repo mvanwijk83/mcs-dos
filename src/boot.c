@@ -579,7 +579,7 @@ static unsigned char env_assign(const char *s, char *value)
     while (n && s[n - 1] == ' ')
         --n;
     len = strlen(eq + 1);
-    if (!n || n > 8) return 1;
+    if (!n || n > 8 || (*s >= '0' && *s <= '9')) return 1;
     memcpy(name, s, n);
     name[n] = 0;
     uppername(name, name);

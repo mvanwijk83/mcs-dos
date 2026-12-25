@@ -36,6 +36,7 @@ typedef struct DosDateTime {
 } DosDateTime;
 unsigned char dosgetcountry(DosCountry *country);
 unsigned char dosgetdatetime(DosDateTime *dt); /* 2 unavailable, DOSBUSY during I/O */
+unsigned char dosgetbootdatetime(DosDateTime *dt); /* 2 unavailable at boot, no I/O */
 unsigned char dosgetcmdline(char *buffer); /* supply 128 bytes */
 /* argc includes the invoked program at index zero. Capacities include NUL.
  * String queries return 0 on success, 1 for bounds, 2 for missing entries,

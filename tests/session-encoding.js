@@ -29,7 +29,10 @@ int main(void){
     stateput(12,255);
     if(errorlevel!=255||statebyte(12)!=255)return 13;
     stateput(SESSION_CHARSET_OFFSET,67);stateput(SESSION_SUBST_OFFSET-1,0);
-    stateput(SESSION_SUBST_OFFSET,9);stateput(SESSION_FONT_OFFSET-1,37);
+    stateput(SESSION_SUBST_OFFSET,9);stateput(SESSION_BOOT_OFFSET-1,37);
+    for(i=0;i<7;i++)stateput(SESSION_BOOT_OFFSET+i,10+i);
+    for(i=0;i<7;i++)if(statebyte(SESSION_BOOT_OFFSET+i)!=10+i)return 14;
+    if(boot_time.year!=0x0b0a||boot_time.second!=16)return 15;
     if(substitutions[0].dev!=9||substitutions[4].length!=37||statebyte(SESSION_SUBST_OFFSET)!=9)return 12;
     if(!driveids||statebyte(11)!=1||activecharset[0]!=67||statebyte(SESSION_CHARSET_OFFSET)!=67)return 11;
     stateput(10,5);

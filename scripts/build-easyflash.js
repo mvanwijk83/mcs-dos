@@ -190,7 +190,7 @@ for(const [name,free] of [['resident RAM',workspaceStart-bssEnd],['dynamic C sta
 const layout={buildNumber,nativeDev,entry,payload:payload.length,driver:driver.length,bridge:bridge.length,
  executableBytes,commandBanks,residentBytes,bssEnd,workspace:{start:workspaceStart,end:workspaceEnd},
  hiddenState,commandScratch,hiddenStateBytes,driverZp,stack,flashCache,rawScratch:region('raw_scratch'),romWindow:{start:0xa000,end:0xc000},
- wedge:wedge.length,sessionBytes:7743,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
+ wedge:wedge.length,sessionBytes:7750,sessionBanks:[48,55],tapeBank:11,tapeBytes:tape.length,tapeBufferBytes:45056,
  freeRam:workspaceEnd-workspaceStart,freeRanges:[[workspaceStart,workspaceEnd]],
  helpBank:10,helpBytes:help.length,filesystemVersion:4,used,fileBytes,available};
 fs.writeFileSync(`${out}/layout.json`,JSON.stringify(layout,null,2));

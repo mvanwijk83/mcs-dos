@@ -54,6 +54,20 @@ int main(void)
     for (i=0;i<OPTIONS;++i)
         s->option[i]=options[i]!=UNCHANGED ? options[i] :
             (i==BLINK ? 0 : *(volatile Byte *)646);
+    /* The deferred image has zeroed counters. Keep those if there was
+     * no boot clock or the user has since set the clock backwards. */
+    {
+        DosDateTime boot;
+        Elapsed age;
+        int days;
+        if (!dosgetbootdatetime(&boot) && (days=elapsed(&boot,&s->time,&age))>=0) {
+            Word h=(Word)days*24+age.hour;
+            while (h>=1000) h-=1000;
+            s->elapsedHours=h;
+            s->minutes=age.minute;
+            s->seconds=age.second;
+        }
+    }
     k.keep.signature=CSIG;
     k.keep.image=dosdeferred();
     k.keep.length=PAYLOAD_SIZE;

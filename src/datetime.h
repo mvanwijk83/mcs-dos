@@ -12,8 +12,10 @@ extern LocaleFormat locale;
 extern char locale_code[7];
 extern unsigned char dir_dates; /* 0: ordinary, 1: full timestamps (/D), 2: compact (/C). */
 extern unsigned char clockkind, clockdevice;
+extern DateTime boot_time;
 void locale_startup(void);
 void nlscmd(void);
+/* Select DATE (0), TIME (1) or UPTIME (2) in the clock bank. */
 void clockcmd(unsigned char time, const char *tail);
 void clock_config(const char *value);
 unsigned char datetime_valid(const DateTime *dt);

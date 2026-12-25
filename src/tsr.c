@@ -141,7 +141,7 @@ static __noinline void resident_dispatch(void)
     /* The file bank validates both request and payload against the
      * relocated limits. Keep console diagnostics ($47) and internal
      * selectors out of the callback. */
-    if ((op<0x20 || op>0x22) && (op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x4d && op!=0x55) {
+    if ((op<0x20 || op>0x22) && op!=0x2c && (op<0x40 || op>0x46) && op!=0x48 && op!=0x49 && op!=0x4d && op!=0x55) {
         NATIVE_A=BUSY;
         NATIVE_XY=0;
         return;
@@ -151,7 +151,7 @@ static __noinline void resident_dispatch(void)
         FS->resident=1;
         FILE_ACTIVE=1;
     }
-    if (op<=0x22) resident_system_query();
+    if (op<=0x2c) resident_system_query();
     else if (op==0x4d) resident_delete();
     else NATIVE_A=native_files(op);
 }

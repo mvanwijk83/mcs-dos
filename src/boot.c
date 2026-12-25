@@ -585,6 +585,7 @@ static unsigned char env_assign(const char *s, char *value)
     uppername(name, name);
     if (!strcmp(name, "CD") || !strcmp(name, "DRIVE") || !strcmp(name, "VER") ||
         !strcmp(name, "DATE") || !strcmp(name, "TIME") || !strcmp(name, "COUNTRY") ||
+        !strcmp(name, "BOOTDATE") || !strcmp(name, "BOOTTIME") ||
         !strcmp(name, "BUILD") || !strcmp(name, "CWD")) return 1;
     if (len > ENVVALUE) return 2;
     strcpy(value, eq + 1);
@@ -726,6 +727,7 @@ invalid:
 /* Reset shell state, mount cartridge storage and search configured devices for AUTOEXEC. */
 __noinline void bank_bootstart(void)
 {
+    unsigned char bootdevs[24], bi, bn = 0;
     unsigned char c, keepinfo = screenbase == 0x0400 && !resume_requested;
     for (c = 0; c < 2; ++c) {
         if (cmddev[c])
@@ -767,9 +769,14 @@ __noinline void bank_bootstart(void)
         error(SYSOUT_CRT_FS_UNAVAILABLE);
     /* A restored session bypasses startup files, retaining the saved environment and history. */
     if (!c && !skipautoexec && !resume_requested) {
-        unsigned char bootdevs[24], bi, bn = cart_config(bootdevs, &default_printer);
+        bn = cart_config(bootdevs, &default_printer);
         if (cart_status())
             error(SYSOUT_INVALID_DIRECTIVE);
+    }
+    /* SYSINFO and CONFIG.SYS have selected the clock. A restored session
+     * supplies its own timestamp, including an unavailable one. */
+    if (!resume_requested && !clock_snapshot(&boot_time)) boot_time.year = 0;
+    if (!c && !skipautoexec && !resume_requested) {
         startupdevice = drive = 0;
         for (bi = 0; bi < bn; ++bi) {
             p1.dev = bootdevs[bi];

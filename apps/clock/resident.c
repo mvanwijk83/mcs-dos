@@ -9,8 +9,7 @@ static ClockSeed seed;
 #define row ((volatile Byte *)0xe3c0)
 #define colors ((volatile Byte *)0xdbc0)
 static unsigned long stamp;
-static Word hours;
-static Byte minutes, seconds, refresh, pending, fraction;
+static Byte refresh, pending, fraction;
 
 static unsigned long ticks(void)
 {
@@ -44,14 +43,14 @@ static void nextMinute(void)
 static void elapsedMinute(void)
 {
     if (++refresh==5) { refresh=0; pending=1; }
-    if (++minutes==60) {
-        minutes=0;
-        if (++hours==1000) hours=0;
+    if (++seed.minutes==60) {
+        seed.minutes=0;
+        if (++seed.elapsedHours==1000) seed.elapsedHours=0;
     }
 }
 
 /* RDTIM wraps once a day. Retain the fractional second across prompt
- * redraws and catch up whole minutes cheaply after a long command. */
+ * redraws and catch up whole seed.minutes cheaply after a long command. */
 static Byte advance(void)
 {
     unsigned long t=ticks(), delta=t-stamp;
@@ -62,8 +61,8 @@ static Byte advance(void)
     while (delta>=3600) { delta-=3600; nextMinute(); elapsedMinute(); redraw=1; }
     while (delta>=60) {
         delta-=60;
-        if (++seconds==60) {
-            seconds=0;
+        if (++seed.seconds==60) {
+            seed.seconds=0;
             elapsedMinute();
             redraw=1;
         }
@@ -85,7 +84,7 @@ static void two(Byte pos, Byte n)
 
 static void separator(void)
 {
-    row[20]=seed.option[BLINK] && (seconds&1) ? 32 : locale.timesep;
+    row[20]=seed.option[BLINK] && (seed.seconds&1) ? 32 : locale.timesep;
 }
 
 static void draw(void)
@@ -96,7 +95,7 @@ static void draw(void)
     static const Byte label[]={85,16,20,9,13,5};
     Word y=now.year;
     Byte i,day,h=now.hour,year=locale.order==2 ? 5 : 11;
-    Byte start=hours>=100 ? 32 : hours>=10 ? 33 : 34;
+    Byte start=seed.elapsedHours>=100 ? 32 : seed.elapsedHours>=10 ? 33 : 34;
     if (now.month<3) --y;
     day=3*((y+y/4-y/100+y/400+offsets[now.month-1]+now.day)%7);
     for (i=0;i<40;++i) {
@@ -127,10 +126,10 @@ static void draw(void)
     }
     two(18,h); separator(); two(21,now.minute);
     for (i=0;i<6;++i) row[start-7+i]=label[i];
-    if (start==32) row[32]=48+hours/100;
-    if (start<=33) two(33,hours%100);
-    else row[34]=48+hours;
-    row[35]=8; two(36,minutes); row[38]=13;
+    if (start==32) row[32]=48+seed.elapsedHours/100;
+    if (start<=33) two(33,seed.elapsedHours%100);
+    else row[34]=48+seed.elapsedHours;
+    row[35]=8; two(36,seed.minutes); row[38]=13;
 }
 
 Byte resident(void)

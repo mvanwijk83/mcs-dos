@@ -173,6 +173,29 @@ static void clock_device(unsigned char device, unsigned char explicit, char *out
     else strcpy(out, name);
 }
 
+#include "elapsed.h"
+
+/* Use shell output so a report can be redirected like DATE /T and TIME /T. */
+static void uptime(void)
+{
+    DateTime sample;
+    Elapsed age;
+    long days;
+    char date[11], time[7];
+    if (!boot_time.year) { error(SYSOUT_BOOT_UNAVAILABLE); return; }
+    date_format(&boot_time, date);
+    time_format(&boot_time, time);
+    print(SYSOUT_BOOT_LINE, date, time);
+    newline();
+    if (!clock_snapshot(&sample)) { error(SYSOUT_NO_CLOCK_AVAILABLE); return; }
+    days = elapsed(&boot_time, &sample, &age);
+    if (days < 0) { error(SYSOUT_BOOT_FUTURE); return; }
+    print(SYSOUT_UPTIME, decimal(days), days == 1 ? "" : "s",
+          (unsigned int)age.hour, age.hour == 1 ? "" : "s",
+          (unsigned int)age.minute, age.minute == 1 ? "" : "s");
+    newline();
+}
+
 /* DATE/TIME bypass generic slash tokenization because dates can contain '/'. */
 __noinline void bank_clockcmd(unsigned char time, const char *tail)
 {
@@ -180,6 +203,7 @@ __noinline void bank_clockcmd(unsigned char time, const char *tail)
     unsigned char device = 0, explicit = 0, result, bit = time ? 2 : 1, display = 0, only = 0;
     char value[128], shown[12], pattern[16], source[13], *s, *end, *argument = 0, *option;
     Path target;
+    if (time == 2) { uptime(); return; }
     if (strlen(tail) >= sizeof(value)) { error(SYSOUT_INVALID_PARAM); return; }
     strcpy(value, tail); s = value;
     /* Split on spaces only: embedded date slashes and time colons are data.

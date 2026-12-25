@@ -86,7 +86,7 @@ NIBBLES
 
 [Source](apps/batedit/batedit.c) and [build script](apps/batedit/build.js).
 This standalone editor adapts EDIT's packed CR document to the Oscar64
-workspace layout. The 5,759-byte image, 201 bytes of BSS and padding,
+workspace layout. The 5,765-byte image, 195 bytes of BSS and padding,
 64 bytes of fixed frames and 32 bytes of stack reserve total 6,056 bytes.
 After the 25-byte DOS descriptor the maximum document is 2,111 bytes.
 GETMEM determines the actual limit on each launch. FOPEN and FREAD load
@@ -405,6 +405,7 @@ also contains the binary, map and assembly listing for inspection.
 | `dosgetenv(name, buffer, capacity)` | Copy a stored or system information variable. Supply 33 bytes for SET values or 136 for all results. |
 | `dosgetcountry(&country)` | Fill a DosCountry record. |
 | `dosgetdatetime(&dt)` | Read one DosDateTime snapshot. |
+| `dosgetbootdatetime(&dt)` | Read the DosDateTime captured at startup without accessing a device. |
 | `dosgetprogram(buffer, capacity)` | Full logical executable path including .COM |
 | `dosresolvepath(path, buffer, capacity)` | Make an absolute logical path |
 | `dostruename(path, buffer, capacity)` | Expand an absolute or relative path through SUBST |
@@ -706,6 +707,7 @@ other flags and unspecified registers as volatile.
 | $29 | GETDISKFREE | X/Y = request | Copy a seven-byte [free-space record](#storage-queries) |
 | $2A | SETENV | X/Y = request | [Set or remove a stored variable](#setting-environment-variables) |
 | $2B | GETDRIVES | X/Y = request | Copy a four-byte availability bitmap |
+| $2C | GETBOOTDATETIME | X/Y = destination | Copy the [7-byte boot timestamp](#boot-time-and-uptime) |
 | $30 | KEEP | X/Y = installation request | [Install a resident](#resident-programs) and terminate |
 | $31 | FINDTSR | X/Y = signature and previous ID | X = instance ID, zero when exhausted |
 | $32 | REMOVETSR | X = instance ID, Y = 0 | Force removal |
@@ -1180,6 +1182,7 @@ GETENV share the same resolver. A query never expands text in the result.
 | CWD | Same path as GETCWD |
 | CD | Display path with drive prefix, including partition labels when available |
 | DATE, TIME | Localized text, empty on an unavailable clock |
+| BOOTDATE, BOOTTIME | Read-only startup date and time in the current locale. Both expand to empty strings if startup had no clock. |
 
 GETCWD returns a leading backslash and the stored
 logical path relative to the SUBST root. The stored spelling can differ
@@ -1217,7 +1220,7 @@ is 0 for 12-hour or 1 for 24-hour time.
 GETDATETIME returns the year as a little-endian word followed by month,
 day, hour (0-23), minute and second as single bytes. Use this for a
 consistent pair near midnight. Separate GETENV calls read independently.
-An unavailable clock returns $02. Both record services return $01 for
+An unavailable clock returns $02. The record services return $01 for
 out-of-range destinations and leave the destination unchanged on failure.
 
 Clock discovery can disturb IEC channels. While a native file is open or
@@ -1225,6 +1228,46 @@ standard output is redirected, GETDATETIME and GETENV for DATE or TIME
 return $08 (DOSBUSY). CD also returns $08 if displaying a partition would
 require probing the device. CWD works without probing. Read the clock
 before opening files. These guards include redirection to NUL.
+
+### Boot time and UPTIME
+
+From build 26359.1, the shell stores one seven-byte local DateTime after
+SYSINFO and CONFIG.SYS processing, before AUTOEXEC.BAT. CLOCK in CONFIG.SYS
+selects the same RTC source as DATE and TIME. Safe boot uses automatic
+selection. REBOOT and a fresh start after failed restoration sample again.
+Successful shell restoration preserves the original sample, including the
+absence of a clock. The version 10 session record adds seven bytes at
+offset 5695 before the font, for 7,750 bytes total. No timer runs in DOS.
+
+GETBOOTDATETIME ($2C, API 1.0) takes the same destination as GETDATETIME.
+It returns 0 on success, $01 for an invalid buffer and $02 when no valid
+time was obtained at boot. Failure leaves the buffer intact. Internally
+year zero marks an unavailable timestamp. The binary query and both
+GETENV strings work with open files, including during FILEIO. The strings
+follow COUNTRY at lookup time. Use the record when seconds matter.
+
+```text
+ECHO Booted on %BOOTDATE% at %BOOTTIME%
+UPTIME
+System booted on 25-12-2026 at 09:42
+Uptime: 2 days, 3 hours, 17 minutes
+```
+
+Since build 26359.2, [UPTIME](src/clock.c) is built into the clock bank. It needs
+no disk or user space. Both `HELP UPTIME` and `UPTIME /?` show
+"Shows MCS-DOS uptime." Other arguments produce an invalid parameter
+error. Normal output supports shell redirection, e.g. `UPTIME >0:REPORT`.
+The command displays the localized boot timestamp and the session age
+in complete days, hours and minutes. A missing boot or live clock, or a
+current time preceding boot, produces a diagnostic and status 1.
+Changing DATE or TIME affects subsequent calculations. No time zone
+or daylight-saving correction is attempted. UPTIME and the CLOCK
+installer share [calendar arithmetic](src/elapsed.h) outside the SDK.
+[VICE checks](tests/native-uptime.js) use a simulated RTC.
+[Calendar tests](tests/uptime.js) cover century boundaries and both
+counter widths.
+
+### Cancellation
 
 ABORTCHECK removes a queued RUN/STOP, preserves other typeahead and
 latches cancellation for the command. The application decides when to
@@ -2884,6 +2927,7 @@ Failures leave the buffer unchanged.
 | --- | --- | --- |
 | $21 | dosgetcountry | Copies 13 locale bytes even with live streams |
 | $22 | dosgetdatetime | Copies one 7-byte binary RTC sample. Returns DOSBUSY with an open reader or writer and $02 when no clock is available |
+| $2C | dosgetbootdatetime | Copies the boot sample even with open streams. Returns $02 if unavailable at startup |
 
 A clock can be an IEC device. Request a deferred turn and sample before
 opening any files or after closing them. TIMER and PROMPT cannot make
@@ -2957,6 +3001,10 @@ Bare CLOCK is a silent no-op when installed. The first launch reads
 COUNTRY and the RTC before claiming the viewport. If the RTC is absent,
 CLOCK prints "No clock available" and exits. The installer places both
 records and the three settings into the payload before relocation.
+It seeds the uptime counters from the difference between the current RTC
+and GETBOOTDATETIME. If the boot timestamp is missing or later than the
+live clock, the counters start at zero. Only the installer computes this
+difference. Reconfiguration and periodic RTC refresh leave the counters intact.
 
 INIT samples KERNAL RDTIM. TIMER runs every 60 jiffies and normally
 only updates the blinking separator, if enabled. A minute change or
@@ -2972,9 +3020,9 @@ years. COUNTRY selects field order, separators and 12-hour (a/p) or
 24-hour time. Uptime expands leftwards to 999h59m, then wraps to 0h00m.
 
 Run `node apps/clock/build.js` to produce [CLOCK.COM](apps/clock/clock.com).
-In build 26355.1, CLOCK needs 1,760 bytes for a short launch
-or 4,849 for installation, plus the 25-byte user block descriptor.
-The 2,111-byte payload has 326 relocation records and occupies 2,147 bytes
+In build 26359.1, CLOCK needs 2,208 bytes for a short launch
+or 5,327 for installation, plus the 25-byte user block descriptor.
+The 2,111-byte payload has 336 relocation records and occupies 2,147 bytes
 including timer state and metadata. MEM /C shows 6,045 bytes free with
 CLOCK alone, or 3,431 with SNAP. The movable binaries require build 26355.1 or later.
 

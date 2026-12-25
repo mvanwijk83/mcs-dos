@@ -38,11 +38,11 @@ function journal(file, replace) {
 }
 function record(bytes, slot) {
     const b = bytes.subarray(slot * 8192, (slot + 1) * 8192);
-    assert.equal(b.subarray(0, 4).toString('hex'), '4d535309');
+    assert.equal(b.subarray(0, 4).toString('hex'), '4d53530a');
     assert.equal(b[15], 0xa5);
-    assert.equal(b.readUInt16LE(6), 7743);
+    assert.equal(b.readUInt16LE(6), 7750);
     let crc = 65535;
-    for (const v of b.subarray(16, 16 + 7743)) {
+    for (const v of b.subarray(16, 16 + 7750)) {
         crc ^= v << 8;
         for (let i = 0; i < 8; i++)
             crc = ((crc << 1) ^ ((crc & 32768) ? 0x1021 : 0)) & 65535;
@@ -113,7 +113,7 @@ module.exports =
         await enter(cmd);
     await enter('subst d: 0:');
     const fields = [
-        ['substitutions', 15, 5680],
+        ['boot_time', 7, 5695], ['substitutions', 15, 5680],
         ['environment', 256, 16], ['history', 1440, 272],
         ['prompttext', 33, 1712], ['keybindings', 256, 1745], ['working', 3072, 2001],
         ['mounts', 447, 5073], ['mount_hostdir', 128, 5520],
@@ -239,7 +239,7 @@ module.exports =
         bytes = await detach();
         const offset = saved[0]*8192;
         fields.forEach((v,i)=>{bytes[offset+16+5680+i]=v;});
-        const crc = require('../easyflash-image').crc(bytes.subarray(offset+16,offset+16+7743));
+        const crc = require('../easyflash-image').crc(bytes.subarray(offset+16,offset+16+7750));
         bytes.writeUInt16LE(crc,offset+8);
         journal(crt,bytes);
         await attach();

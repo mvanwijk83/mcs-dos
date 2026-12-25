@@ -289,6 +289,11 @@ __noinline unsigned char dosgetdatetime(DosDateTime *dt)
     return record(0x22, dt);
 }
 
+__noinline unsigned char dosgetbootdatetime(DosDateTime *dt)
+{
+    return record(0x2c, dt);
+}
+
 __noinline unsigned char dosfopen(const char *path, unsigned char mode, unsigned char type, unsigned char *handle)
 {
     unsigned char request[4], *ptr = request;

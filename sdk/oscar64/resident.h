@@ -3,7 +3,7 @@
 /* A writable pointer slot. List its symbol in the TSR builder's pointers
  * option and pass the generated offsets to doskeepmove. */
 #define DOSPERSIST(type) __export type *
-/* Only DOSFILEIO may call dosgetenv, dosgetcountry, dosgetdatetime
+/* Only DOSFILEIO may call dosgetenv, dosgetcountry, dosgetdatetime, dosgetbootdatetime
  * and the DOS file subset in mcsdos.h.
  * For DOSKEY return a key or zero. */
 #define DOSINIT 1

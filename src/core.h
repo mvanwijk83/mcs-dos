@@ -205,7 +205,7 @@ extern char launchname[17];
 extern unsigned char launchdevice, launchlength, launchabsolute;
 extern unsigned int launchaddress;
 extern unsigned char noseparators;
-#define COMMANDCOUNT 52
+#define COMMANDCOUNT 53
 #include "batch.h"
 extern unsigned char errorlevel, previous_status, startupdevice;
 /* A null source selects single-name lookup in the existing expansion gate. */

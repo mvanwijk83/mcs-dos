@@ -213,6 +213,10 @@ int main(void) {
     CHECK(33,run("IF x==x (\\rREM ignored ( \\\"\\r: ignored )\\rECHO YES\\r)\\r")&&!strcmp(output,"ECHO YES|"));
     CHECK(34,!run("FOR %%a IN (1) DO FOR %%b IN (2) DO ECHO NO\\r")&&!strcmp(diagnostic,"Too many nested FOR commands"));
     CHECK(35,run("IF x==x ECHO NO ELSE\\r")&&!strcmp(output,"ECHO NO ELSE|"));
+    clockreads=0;
+    CHECK(130,shell_expand("%BOOTDATE%/%BOOTTIME%",21,text,sizeof(text))&&!strcmp(text,"/")&&!clockreads);
+    boot_time.year=2026;
+    CHECK(131,shell_expand("%BOOTDATE%/%BOOTTIME%",21,text,sizeof(text))&&!strcmp(text,"DATE/TIME")&&!clockreads);
     clockgood=1;clockreads=0;errorlevel=73;
     CHECK(36,shell_expand("%DATE%/%TIME%",13,text,sizeof(text))&&!strcmp(text,"DATE/TIME")&&clockreads==1&&errorlevel==73);
     strcpy(env,"%ERRORLEVEL%");

@@ -523,7 +523,12 @@ static __noinline void system_query(void)
         }
         break;
     case 0x22: /* GETDATETIME */
+    case 0x2c: /* GETBOOTDATETIME */
         if (!owned(address, sizeof(DateTime))) NATIVE_A = INVALID;
+        else if (service == 0x2c) {
+            if (!boot_time.year) NATIVE_A = 2;
+            else memcpy((void *)address, &boot_time, sizeof(boot_time));
+        }
         else if (streams_active()) NATIVE_A = BUSY;
         else {
             DateTime dt;
@@ -626,6 +631,7 @@ static __noinline void native_dispatch(void)
     case 0x20: /* GETENV */
     case 0x21: /* GETCOUNTRY */
     case 0x22: /* GETDATETIME */
+    case 0x2c: /* GETBOOTDATETIME */
         NATIVE_A = service;
         system_query();
         break;

@@ -72,6 +72,7 @@ restart:
              * populated aliases/mounts. Discard them before restarting defaults. */
             nav_reset();
             bootstart();
+            if (!clock_snapshot(&boot_time)) boot_time.year = 0;
             say(SYSOUT_SHELL_RESTORE_FAILED);
         }
         resume_requested = 0;

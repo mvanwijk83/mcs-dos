@@ -4,7 +4,7 @@
 #include <stdlib.h>
 
 static char value[33], key[]="testkey0";
-static const char *systemNames[]={"cd","cwd","ver","build","time","date","country","drive","bootdrive","errorlevel"};
+static const char *systemNames[]={"cd","cwd","ver","build","time","date","country","drive","bootdrive","errorlevel","bootdate","boottime"};
 static unsigned char h;
 static unsigned int got;
 static DosFind entry;
@@ -25,7 +25,7 @@ static unsigned char check(void)
     if (badrequest()!=DOSINVALID ||
         dossetenv((char *)0x7fff,"x")!=DOSINVALID ||
         dossetenv("v",(char *)dosgetmem())!=DOSINVALID) return 1;
-    for (i=0;i<10;i++)
+    for (i=0;i<12;i++)
         if (dossetenv(systemNames[i],"shadow")!=DOSINVALID ||
             dossetenv(systemNames[i],"")!=DOSINVALID) return 2;
     if (dossetenv("","x")!=DOSINVALID || dossetenv("v=x","y")!=DOSINVALID ||

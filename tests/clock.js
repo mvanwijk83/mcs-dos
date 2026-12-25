@@ -24,7 +24,7 @@ int main(void)
     now.year=2026; now.month=12; now.day=17; now.hour=22; now.minute=39;
     locale.order=1; locale.datesep=45; locale.timesep=58; locale.hours=1;
     seed.option[TEXT]=1;seed.option[ACCENT]=7;
-    hours=2;minutes=36;jiffies=5183970UL;
+    seed.elapsedHours=2;seed.minutes=36;jiffies=5183970UL;
     if(event(DOSINIT)||event(DOSPROMPT))return 1;
     for(i=0;i<40;++i) {
         if(row[i]!=cells[i])return 10+i;
@@ -32,33 +32,33 @@ int main(void)
     }
     seed.option[BLINK]=1;
     jiffies=29;event(DOSTIMER);
-    if(seconds || row[20]!=58)return 90;
+    if(seed.seconds || row[20]!=58)return 90;
     jiffies=30;event(DOSTIMER);
-    if(seconds!=1 || row[20]!=32)return 91;
+    if(seed.seconds!=1 || row[20]!=32)return 91;
     jiffies=90;event(DOSTIMER);
-    if(row[20]!=58 || seconds!=2)return 92;
+    if(row[20]!=58 || seed.seconds!=2)return 92;
     jiffies=17970;
-    if(event(DOSTIMER)!=DOSREQUESTIO || minutes!=41 || now.minute!=44 || reads)return 93;
+    if(event(DOSTIMER)!=DOSREQUESTIO || seed.minutes!=41 || now.minute!=44 || reads)return 93;
     fail=1;event(DOSFILEIO);
     if(reads!=1 || pending || now.minute!=44 || row[20]!=46)return 94;
     rtc.year=2024;rtc.month=2;rtc.day=28;rtc.hour=23;rtc.minute=59;rtc.second=59;
     fail=0;locale.order=0;locale.hours=0;event(DOSFILEIO);
-    if(row[23]!=16 || hours!=2 || minutes!=41)return 95;
+    if(row[23]!=16 || seed.elapsedHours!=2 || seed.minutes!=41)return 95;
     jiffies+=60;event(DOSTIMER);
     if(now.day!=29 || row[23]!=1 || row[18]!=49 || row[19]!=50 || row[1]!=84)return 96;
     now.year=2100;now.day=28;now.hour=23;now.minute=59;now.second=59;
     jiffies+=60;event(DOSTIMER);
     if(now.day!=1 || now.month!=3)return 97;
     now.year=2026;now.month=12;now.day=31;now.hour=23;now.minute=59;now.second=59;
-    locale.order=2;hours=999;minutes=59;seconds=59;event(DOSPROMPT);
+    locale.order=2;seed.elapsedHours=999;seed.minutes=59;seed.seconds=59;event(DOSPROMPT);
     if(row[32]!=57 || row[33]!=57 || row[34]!=57 || row[25]!=85)return 98;
     jiffies+=60;event(DOSTIMER);
-    if(hours || minutes || seconds || now.year!=2027 || now.day!=1 || now.month!=1 ||
+    if(seed.elapsedHours || seed.minutes || seed.seconds || now.year!=2027 || now.day!=1 || now.month!=1 ||
         row[1]!=70 || row[8]!=55 || row[27]!=85 || row[34]!=48)return 99;
     jiffies+=2159400UL;event(DOSPROMPT);
-    if(hours!=9 || minutes!=59 || seconds!=50)return 100;
+    if(seed.elapsedHours!=9 || seed.minutes!=59 || seed.seconds!=50)return 100;
     jiffies+=600UL;event(DOSPROMPT);
-    if(hours!=10 || minutes || row[26]!=85 || row[33]!=49 || row[34]!=48)return 101;
+    if(seed.elapsedHours!=10 || seed.minutes || row[26]!=85 || row[33]!=49 || row[34]!=48)return 101;
     Byte values[3]={255,255,255};
     if(option("/TeXt:15",values) || values[TEXT]!=15 ||
        option("/accent:0",values) || values[ACCENT] ||

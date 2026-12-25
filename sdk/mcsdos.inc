@@ -32,6 +32,7 @@ DOSGETDISKFREE  = $29
 DOSSETENV       = $2a
 ; X/Y -> upper IEC address (0 defaults to 15), mask pointer
 DOSGETDRIVES    = $2b
+DOSGETBOOTDATETIME = $2c
 DOSDRIVELEN     = 5
 DOSDRIVELOGICAL = 0
 DOSDRIVEDEVICE  = 1

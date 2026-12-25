@@ -6,6 +6,8 @@ typedef struct ClockSeed {
     DosDateTime time;
     DosCountry country;
     Byte option[OPTIONS];
+    Word elapsedHours;
+    Byte minutes, seconds;
 } ClockSeed;
 /* One table for both callers. Match the first letter to select a
  * keyword, then verify every character, folding PETSCII letter case. */
@@ -36,4 +38,4 @@ static Byte option(const char *p, Byte *values)
     return DOSHANDLED;
 }
 
-typedef char ClockSeedSize[sizeof(ClockSeed)==23 ? 1 : -1];
+typedef char ClockSeedSize[sizeof(ClockSeed)==27 ? 1 : -1];

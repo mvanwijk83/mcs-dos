@@ -11,7 +11,8 @@
 typedef char HistorySessionSize[
     sizeof(History) == SESSION_PROMPT_OFFSET - SESSION_HISTORY_OFFSET ? 1 : -1];
 typedef char SubstSessionSize[
-    sizeof(substitutions) == SESSION_FONT_OFFSET - SESSION_SUBST_OFFSET ? 1 : -1];
+    sizeof(boot_time) == SESSION_FONT_OFFSET - SESSION_BOOT_OFFSET &&
+    sizeof(substitutions) == SESSION_BOOT_OFFSET - SESSION_SUBST_OFFSET ? 1 : -1];
 /* Session validation/persistence has its own bank, leaving RUN/TYPE headroom. */
 #pragma code(session_code)
 #pragma data(session_data)
@@ -76,6 +77,8 @@ static unsigned char statebyte(unsigned int i)
         return ram_byte((const char *)working + i - SESSION_LOCATIONS_OFFSET);
     if (i < SESSION_MOUNTS_OFFSET + sizeof(mounts))
         return ram_byte((const char *)mounts + i - SESSION_MOUNTS_OFFSET);
+    if (i >= SESSION_BOOT_OFFSET)
+        return ((char *)&boot_time)[i - SESSION_BOOT_OFFSET];
     if (i >= SESSION_SUBST_OFFSET)
         return ((char *)substitutions)[i - SESSION_SUBST_OFFSET];
     if (i >= SESSION_CHARSET_OFFSET)
@@ -161,8 +164,10 @@ static void stateput(unsigned int i, unsigned char value)
     }
     else if (i < SESSION_SUBST_OFFSET)
         activecharset[i - SESSION_CHARSET_OFFSET] = value;
-    else if (i < SESSION_FONT_OFFSET)
+    else if (i < SESSION_BOOT_OFFSET)
         ((char *)substitutions)[i - SESSION_SUBST_OFFSET] = value;
+    else if (i < SESSION_FONT_OFFSET)
+        ((char *)&boot_time)[i - SESSION_BOOT_OFFSET] = value;
     else
         POKE(0xe800 + i - SESSION_FONT_OFFSET, value);
 }

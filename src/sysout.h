@@ -309,6 +309,10 @@
 /* Date/time, clock sources and locale information */
 #define SYSOUT_NO_CLOCK_DEVICE "Not a clock device"
 #define SYSOUT_NO_CLOCK_AVAILABLE "No clock device available"
+#define SYSOUT_BOOT_UNAVAILABLE "Boot time unavailable"
+#define SYSOUT_BOOT_FUTURE "Current time precedes boot time"
+#define SYSOUT_BOOT_LINE "System booted on %s at %s"
+#define SYSOUT_UPTIME "Uptime: %s day%s, %u hour%s, %u minute%s"
 #define SYSOUT_CLOCK_NOT_SET "Clock device not set"
 #define SYSOUT_CLOCK_DEVICE_ERROR "Clock device error"
 #define SYSOUT_CANNOT_SET_CLOCK "Cannot set date/time"

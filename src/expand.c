@@ -40,6 +40,11 @@ static __noinline const char *variable(const char *name, char *value, unsigned c
         else if (*clockread == IO_BUSY && *v == '@') { *clockread = IO_BLOCKED; return 0; }
         else displaypath(drive, v, (char *)v);
         v = value;
+    } else if (!strcmp(name, "BOOTDATE") || !strcmp(name, "BOOTTIME")) {
+        if (boot_time.year) {
+            if (name[4] == 'D') date_format(&boot_time, value); else time_format(&boot_time, value);
+            v = value;
+        }
     } else if (!strcmp(name, "DATE") || !strcmp(name, "TIME")) {
         if (*clockread == IO_BUSY) { *clockread = IO_BLOCKED; return 0; }
         if (!*clockread) *clockread = clock_snapshot(dt) ? 1 : 2;

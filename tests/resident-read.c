@@ -20,6 +20,7 @@ static unsigned char verify(void)
         dosgetenv("VER",value,1)!=DOSINVALID || observed[0]!='!') return 24;
     if (dosgetenv("DATE",value,48) || dosgetenv("TIME",value,48)) return 25;
     if (dosgetcountry((DosCountry *)0x8000)!=DOSINVALID ||
+        dosgetbootdatetime((DosDateTime *)0x9fff)!=DOSINVALID ||
         dosgetdatetime((DosDateTime *)0x9fff)!=DOSINVALID) return 31;
     if (dosgetcountry((DosCountry *)buf) || observed[6] || observed[7]>2 || observed[12]>1) return 32;
     buf[2]=0xff;
@@ -39,6 +40,8 @@ static unsigned char verify(void)
     if (dosfopen("0:guard",DOSREPLACE,DOSSEQ,&h)) return 16;
     if (dosgetenv("testvar",value,48) || observed[0]!='9' ||
         dosgetenv("DATE",value,48)!=DOSBUSY || observed[0]!='9') return 26;
+    rc=dosgetbootdatetime((DosDateTime *)buf);
+    if (rc && rc!=2) return 37;
     if (dosgetdatetime((DosDateTime *)buf)!=DOSBUSY || observed[0]!='9') return 34;
     if (dosfseek(h,0)!=DOSDENIED) return 17;
     if (dosfwrite(h,(void *)0x8000,1,&count)!=DOSINVALID || count) return 18;

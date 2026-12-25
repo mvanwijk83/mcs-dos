@@ -102,6 +102,7 @@ LocaleFormat locale;
 char locale_code[7];
 unsigned char dir_dates;
 unsigned char clockkind, clockdevice;
+DateTime boot_time;
 
 /* Both copies run in low RAM while KERNAL and the editor bank are hidden. */
 __noinline void history_recall(char *buf, unsigned char slot)
@@ -121,7 +122,7 @@ const char *const commands[] = {
     "PRINT", "REM",    "REN",    "RUN",    "TYPE",  "VOL",      "VER",      "SET",
     "REBOOT", "ATTRIB", "FIND", "DISKINIT", "TAPECOPY", "SYSINFO", "KEY", "CD",
     "MD", "RD", "MOUNT", "UNMOUNT", "MAKEDISK", "DATE", "TIME", "NLSFUNC",
-    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL", "UNLOAD", "UCTRL"};
+    "CHCP", "PROMPT", "MODE", "SUBST", "IF", "FOR", "GOTO", "CHOICE", "EXIT", "CALL", "UNLOAD", "UCTRL", "UPTIME"};
 
 /* A foreground viewport is temporary. Only a successful KEEPVIEWPORT
  * commits the bounds restored on return to the shell. Rows are inclusive
@@ -1225,6 +1226,10 @@ __noinline void bank_executecommand(char *s)
         break;
     case 12:
         labelcmd();
+        break;
+    case 52:
+        if (argc != 1) error(SYSOUT_INVALID_PARAM);
+        else clockcmd(2, args[0]);
         break;
     case 51:
         uctrlcmd();

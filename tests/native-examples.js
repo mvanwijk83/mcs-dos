@@ -3,6 +3,7 @@ const disk = require('../sdk/examples');
 const entries = require('./disk-image').files(disk);
 const programs = [...entries.keys()].filter(name=>name.endsWith('.COM')).length;
 assert(entries.has('VIEW.COM') && entries.has('CLOCK.COM') && entries.has('STAGE.COM'));
+assert(!entries.has('UPTIME.COM'));
 assert.deepEqual(entries.get('CLOCK.COM').data,fs.readFileSync('apps/clock/clock.com'));
 for (const name of ['hello','chello','sysstat','argprobe','outtest','info','hash','filetest','iotest','xdir','envtest','pathinfo','driveinfo','optest','dirpage'])
     assert.deepEqual([...fs.readFileSync('build/native-examples/'+name+'.com').subarray(10,12)],[1,0],name);

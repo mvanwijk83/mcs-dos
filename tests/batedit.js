@@ -12,7 +12,7 @@ require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter
     await command('detach 8');
     const extra=['for %%f in (*.bat) do type %%f','if not "%1"=="a" goto done',
         'set x=%cd%','rem %x% /s','delete *.txt /p','external test /p',
-        'echo '+'.'.repeat(40)+'%date%','echo %time%'];
+        'echo '+'.'.repeat(40)+'%date%','echo %time%','uptime'];
     const args=[];
     if (process.env.NATIVE_TEST_DISK) fs.copyFileSync(process.env.NATIVE_TEST_DISK,disk);
     else args.push('-write',app,'batedit.com,p');
@@ -76,7 +76,7 @@ require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter
     }
     color(0,'for',7);color(0,'%%f',1);color(0,'do',7);color(0,'type',7);
     color(1,'goto',7);color(1,'%1',1);color(2,'%cd%',1);color(3,'%x%',15);
-    color(4,'delete',7);color(4,'/p',10);color(5,'external',15);
+    color(4,'delete',7);color(4,'/p',10);color(5,'external',15);color(8,'uptime',7);
     await keys('\\x11'.repeat(6));
     await keys('\\x1d'.repeat(46));
     await status('Ln 7 Col 47');

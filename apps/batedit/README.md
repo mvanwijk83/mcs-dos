@@ -35,7 +35,18 @@ supports typing and DEL. An empty name or RUN/STOP there exits without saving.
 On a write failure, R retries and Q discards changes. If DOS reports disk
 full, Y returns to editing.
 
+## Reading the status line
+
+`Ln` and `Col` give the one-based cursor position. `Free:` shows how many
+more bytes the document can hold. Inserting a character or line break
+uses one byte, overwriting costs nothing and deleting releases a byte.
+This is editing space in RAM, independent of free space on the disk.
+
 ## Reading the colours
+
+The editor uses a black background and border, a dark gray frame and
+a white status line. A light gray `>` on the right edge means the line
+continues beyond the visible columns.
 
 | Colour | Meaning |
 |---|---|
@@ -59,7 +70,7 @@ starts another argument reference.
 
 ## Capacity and building
 
-The current binary leaves 2,111 bytes for text in an empty 8 KB arena.
+The current binary leaves 2,055 bytes for text in an empty 8 KB arena.
 Other allocations reduce the available space. The editor rejects oversized
 files. At capacity, overwrite and deletion remain possible but insertions
 cannot grow the document. Loading treats CR, LF and CR/LF as one CR and

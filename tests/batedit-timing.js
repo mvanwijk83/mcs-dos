@@ -2,7 +2,7 @@
 const fs=require('fs'),assert=require('assert/strict');
 const {tool}=require('./setup');
 const getin=fs.readFileSync('build/batedit/batedit.asm','utf8').match(/^(\w+) : .*JSR \$ffe4/m)[1];
-require('./shell')('batedit-cycles',async ({command,disk,keys,until})=>{
+require('./shell')('batedit-cycles',async ({command,disk,keys,until,memory})=>{
     fs.writeFileSync('build/batedit/time.bat',require('../scripts/petscii')(
         'if errorlevel 1 goto start\r'+'echo Press a key to continue\r'.repeat(22)));
     await command('detach 8');
@@ -11,6 +11,15 @@ require('./shell')('batedit-cycles',async ({command,disk,keys,until})=>{
     await command('attach "'+disk+'" 8');
     await keys('batedit time\\x0d');
     await until(s=>s.includes('Ln 1 Col 1'),140);
+    // A final screenshot cannot detect an intermediate blank during a redraw.
+    const watch=(await command('watch store e3cf')).match(/WATCH:\s*(\d+)/i)[1];
+    await keys('\\x1d');
+    assert.equal((await memory(0xe3cf))[0],70,'Free label must never be cleared');
+    await command('delete '+watch);
+    await until(s=>s.includes('Ln 1 Col 2'));
+    await keys('\\x13');
+    await until(s=>s.includes('Ln 1 Col 1'));
+    console.log('PASS direct status update');
     async function probe(seq,values) {
         if(seq)await keys(seq);
         const id=(await command('break exec '+getin)).match(/BREAK:\s*(\d+)/i)[1];

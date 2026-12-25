@@ -26,7 +26,7 @@ this was made for fun and novelty.
 * Date/time support via CMD, SD2IEC and/or Ultimate clocks.
 * Built-in text editor.
 * Run programs and use BASIC, with return to shell (under some conditions).
-* Run [native MCS-DOS programs](NATIVE.md) and return directly to the shell (2.3 development branch).
+* Run [native MCS-DOS programs](PROGRAMMERS.md) and return directly to the shell (2.3 development branch).
 * Command help easily accessible from the shell (`/?` and `HELP`).
 * Customizable shell including prompts, colors and custom character sets.
 * Environment variables, output redirection, file printing, and more.

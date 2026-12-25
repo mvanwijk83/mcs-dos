@@ -1,6 +1,10 @@
 # Native programs in MCS-DOS 2.3
 
-**Development reference · Phase 9B · executable format 1 · API 1.0**
+**Development log · executable format 1 · API 1.0**
+
+For the consolidated SDK, executable, API and resident programming reference,
+see [PROGRAMMERS.md](PROGRAMMERS.md). Earlier milestones below describe the
+implementation as it evolved.
 
 This is the working specification for the 2.3 branch. Update the examples,
 service table, limitations and verification notes together when behaviour
@@ -91,15 +95,29 @@ NIBBLES
 
 [Source](apps/batedit/batedit.c) and [build script](apps/batedit/build.js).
 This standalone editor adapts EDIT's packed CR document to the Oscar64
-workspace layout. The 5,765-byte image, 195 bytes of BSS and padding,
-64 bytes of fixed frames and 32 bytes of stack reserve total 6,056 bytes.
-After the 25-byte DOS descriptor the maximum document is 2,111 bytes.
+workspace layout. The 5,814-byte image, 194 bytes of BSS and padding,
+72 bytes of fixed frames and 32 bytes of stack reserve total 6,112 bytes.
+After the 25-byte DOS descriptor the maximum document is 2,055 bytes.
 GETMEM determines the actual limit on each launch. FOPEN and FREAD load
 SEQ files into that buffer. A separate one-byte EOF probe distinguishes
 an exact fit from overflow. FWRITE, FCLOSE and FABORT handle staged saves.
 On exit the editor restores shell colours, clears the screen with DOSCLS
 and writes the three-line version banner through DOSCONWRITE. The prompt
 supplies the blank line that follows.
+
+The dark Petmate layout uses a black background and border, dark gray
+frame, light gray continuation marks and a white status line. The Free
+counter shows workspace capacity minus the current normalized document
+length. A CR costs one byte. Three- and four-digit line numbers reuse
+the left margin to keep the quit hint fixed. Each key writes the final
+characters and padding directly. Clearing the strip ahead of the redraw
+can expose blank cells while the VIC-II scans the bottom row.
+
+Built-in EDIT also displays free bytes, with its original cyan status
+bar. It counts the 960-byte scratch area plus the largest available
+payload at entry (9,127 bytes total on an empty system). It reserves
+that payload only when needed. The label shortens to F: if the line
+and column together require six or more digits.
 
 The build packs command names and aliases into a PETSCII table with bit
 7 marking each final letter. The scanner follows command positions in IF

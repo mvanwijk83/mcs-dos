@@ -101,6 +101,8 @@
 #define SYSOUT_FILE_TOO_LARGE_OR_UNREADABLE "File too large or unreadable"
 #define SYSOUT_EDIT_INITIAL_POS " Ln 1 Col 1"
 #define SYSOUT_EDIT_POSITION " Ln %u Col %u"
+#define SYSOUT_EDIT_FREE " Free:%u"
+#define SYSOUT_EDIT_FREE_SHORT " F:%u"
 #define SYSOUT_UNTITLED "Untitled"
 #define SYSOUT_RUN_STOP_QUIT "RUN/STOP:quit"
 #define SYSOUT_SAVE_CHANGES "Save changes"

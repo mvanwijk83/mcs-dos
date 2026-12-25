@@ -2,8 +2,8 @@
 const fs=require('fs'), assert=require('assert/strict'), path=require('path');
 const {execFileSync}=require('child_process'), {tool}=require('./setup');
 const petscii=require('../scripts/petscii'), rows=require('./monitor').rows;
-const mock=JSON.parse(fs.readFileSync('assets/batedit.petmate')).framebufs[0].framebuf;
-const source=rows(mock.flat().map(p=>p.code)).slice(1,18).map(s=>s.slice(1,-1).trimEnd()).join('\r')+'\r';
+const mock=JSON.parse(fs.readFileSync('assets/batedit-dark.petmate')).framebufs[0].framebuf;
+const source=rows(mock.flat().map(p=>p.code)).slice(1,18).map(s=>s.slice(1,-1).trimEnd()+(s.endsWith('>')?'.':'')).join('\r')+'\r';
 const app='apps/batedit/batedit.exe', cap=8167-fs.readFileSync(app).readUInt16LE(15);
 assert(cap>=2048);
 require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter})=>{
@@ -50,9 +50,15 @@ require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter
     await open(' test');
     const screen=await cells(),ink=await colors();
     console.log(rows(screen).join('\n'));
+    assert.deepEqual((await memory(0xd020,0xd021)).map(v=>v&15),[0,0]);
+    const free=cap-petscii(source).length;
+    assert.equal(rows(screen)[24],' Ln 1 Col 1    Free:'+free+'  RUN/STOP:quit');
     const mismatches=[];
     mock.flat().forEach(({code,color},i)=>{
         if (i>=12 && i<28) return; // file title
+        if (i===960) code=32; // plain black margin
+        if (i===964 || i===970) code=49; // open at line 1, column 1
+        if (i>=980 && i<984) code=String(free).charCodeAt(i-980);
         if (i>=408 && i<=411) color=5; // GOTO destination
         if (screen[i]!==code || (code!==32 && ink[i]!==color))
             mismatches.push([i,screen[i],code,ink[i],color]);
@@ -61,6 +67,7 @@ require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter
     await command('screenshot "'+path.resolve('build/batedit/preview.png').replaceAll('\\','/')+'" 2');
     assert.equal(mismatches.length,0);
     await keys('\\x1dx');
+    await status('Free:'+free); // overwrite
     assert.equal((await colors())[42],15);
     await keys('\\x9de');
     assert.equal((await colors())[42],7);
@@ -83,14 +90,21 @@ require('./shell')('batedit-editor',async ({command,disk,keys,until,memory,enter
     assert.equal((await colors())[7*40+31],1);
     await keys('\\x13\\x03n');await prompt();
     console.log('PASS batch syntax and horizontal scrolling');
-    await open(' limit');await keys('\\x03n');await prompt();
+    await open(' limit');
+    await status('Free:0 ');
+    await keys('\\x94');await status('Free:0 '); // full, insertion refused
+    await keys('\\x1d\\x14');await status('Free:1 ');
+    await keys('\\x94');await status('Free:0 ');
+    await keys('\\x03n');await prompt();
     console.log('Testing oversized input');
     const err=await enter('batedit big',70);
     assert(err.includes('File too large'),err);
     console.log('PASS exact fit and oversize rejection',cap);
     await open();
+    await status('Free:'+cap);
     assert.deepEqual((await cells()).slice(0,40),mock[0].map(p=>p.code));
     await keys('echo x\\x0d'.repeat(23));await status('Ln 24 Col 1');
+    await status('Free:'+(cap-23*7));
     assert.equal((await colors())[41],7);
     await keys('\\x13\\x03y');await status('File name:');
     await keys('new\\x0d');await prompt();

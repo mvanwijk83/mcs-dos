@@ -1,6 +1,6 @@
 # Native application quick start
 
-See the [2.3 developer guide](../NATIVE.md) for executable layout, API 1.0,
+See the [2.3 programmer’s reference](../PROGRAMMERS.md) for executable layout, API 1.0,
 memory ownership and implementation notes. [status.s](status.s) shows a
 service-free program. [hello.s](hello.s) uses the [API macros](mcsdos.inc).
 
@@ -10,7 +10,7 @@ service number into A and call `JSR DOSAPI`. The gateway remains $09FC.
 
 Run `HELLO` or `RUN HELLO` to launch HELLO.EXE. The shell checks the exact
 local name, then local EXE and BAT files, then cartridge EXE and BAT files.
-Use `8:HELLO` to stay on drive 8. See the [lookup rules](../NATIVE.md#finding-programs-and-batch-files)
+Use `8:HELLO` to stay on drive 8. See the [lookup rules](../PROGRAMMERS.md#launch-and-return)
 for collisions, quoted names and the spelling of argument zero.
 
 ## Staged programs
@@ -50,7 +50,7 @@ node sdk/oscar64/build.js sdk/chello.c
 Store `build/native-c/chello.exe` as a PRG. Running CHELLO.EXE should print
 a greeting and set ERRORLEVEL to 23. See [chello.c](chello.c) for a minimal
 program, [crc16.c](crc16.c) for command-tail processing and [ctest.c](ctest.c)
-for memory and nested API calls. The [C guide](../NATIVE.md#writing-a-c-program-with-oscar64)
+for memory and nested API calls. The [C guide](../PROGRAMMERS.md#oscar64-runtime)
 explains the automatic header, stack and heap settings.
 
 The optional JavaScript build parameter `codeStart` moves the persistent
@@ -74,7 +74,7 @@ node sdk/oscar64/build.js sdk/envtest.c --workspace --stack 256
 
 With this option, `dosgetworkspace()` points beyond the reserved stack.
 Check `dosgetworkspacesize()` before writing any bytes. See the
-[workspace layout](../NATIVE.md#optional-oscar64-workspace).
+[workspace layout](../PROGRAMMERS.md#oscar64-runtime).
 
 [PATHINFO](pathinfo.c) compares the selected executable and current
 directory with the logical and backing paths for an optional argument.
@@ -90,7 +90,7 @@ Write 0x0D to $0286 for light green. Use `dosconwrite` for prompts and
 
 ## File services
 
-See the [request layouts and errors](../NATIVE.md#native-file-services).
+See the [request layouts](../PROGRAMMERS.md#streams) and [errors](../PROGRAMMERS.md#errors).
 Use [INFO](info.c) for metadata, [HASH](hash.c) for a binary reader and
 [FILETEST](filetest.c) for a writer. Each call returns a DOS error code.
 Check the close result. Only a successful explicit close publishes a writer.
@@ -147,7 +147,7 @@ the carry flag before using the result.
 
 ## Resident utilities
 
-See [resident programs](../NATIVE.md#resident-programs) for the phase 10
+See [resident programs](../PROGRAMMERS.md#resident-programs) for the resident
 ABI, memory limits, events and UNLOAD syntax. Run `node sdk/examples.js`
 to build the installer/payload pairs in [tsr-examples.js](tsr-examples.js).
 
@@ -196,7 +196,7 @@ Assembly installers use DOSKEEPMOVE with the same sorted table of word
 offsets, e.g. `.word cursor-payload_base`. Do not overlap another slot
 or a static fixup. Keep inter-resident references as IDs. Use KEEP or
 KEEPVIEWPORT if external code requires a stable address. See the
-[request layout](../NATIVE.md#phase-13--movable-residents).
+[request layout](../PROGRAMMERS.md#installation-records).
 
 All events are synchronous. Ordinary callbacks return DOSBUSY on DOS
 calls. The deferred file I/O exception is described below. See [events.c](events.c) and [events-install.c](events-install.c)
@@ -291,7 +291,7 @@ DosKeep.length.
 
 ## Example disk
 
-To build all 35 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
+To build all 36 programs and DEMO.BAT, configure Oscar64, cc65 and VICE_HOME
 and run `node sdk/examples.js`. This creates `build/native-examples/native.d64`.
 With the development cartridge built, `node tests/native-examples.js --publish`
 rebuilds the image, tests it in VICE and copies the verified disk to

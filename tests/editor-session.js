@@ -29,8 +29,12 @@ require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
     const shell = await memory(0xd020, 0xd021), vector = await memory(0x314, 0x315),
           mask = await memory(0xd01a);
     const foreground = (await memory(0x286))[0] & 15;
-    function status(row, coords = messages.SYSOUT_EDIT_INITIAL_POS.trim()) {
-        assert.equal(row.slice(0, 24), (' ' + coords).padEnd(24));
+    const capacity = require('./source').constant('COMMAND_SCRATCH_SIZE') + 8167;
+    function status(row, coords = messages.SYSOUT_EDIT_INITIAL_POS.trim(), free) {
+        const prefix = (' '+coords).padEnd(14)+' Free:';
+        assert(row.startsWith(prefix),row);
+        assert(/^\d+ *$/.test(row.slice(prefix.length,24)),row);
+        if(free!==undefined) assert.equal(Number(row.slice(prefix.length,24)), free);
         assert.equal(row.slice(26), messages.SYSOUT_RUN_STOP_QUIT.trim());
     }
     function title(row, name) {
@@ -73,6 +77,9 @@ require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
         return Buffer.from(chars);
     });
     const mockText=Buffer.concat(document.flatMap(row=>[row,Buffer.from([13])]));
+    // The historic mockup predates the live counter. Insert its reverse screen codes.
+    mockup[24].splice(15,9,198,18+128,5+128,5+128,58+128,
+        ...[...String(capacity-mockText.length)].map(c=>c.charCodeAt(0)+128));
     fs.writeFileSync('build/editor-mockup.seq',mockText);
     await command('detach 8');
     execFileSync(tool('vice','c1541'),['-attach',session.disk,'-write','build/editor-mockup.seq','readme.txt,s'],
@@ -104,7 +111,7 @@ require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
     console.log('PASS newedit2b screen codes, frame palette, caret, horizontal overflow and marker scrolling');
     if(frameOnly)return;
     let initial = await keys('edit\\x0d');
-    status(initial[24]);
+    status(initial[24],undefined,capacity);
     title(initial[0], messages.SYSOUT_UNTITLED.trim());
     assert.deepEqual(await memory(base, base + 39), mockupTitle,
         'title rails and fixed 16-cell reverse area match the Petmate export');
@@ -118,7 +125,7 @@ require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
     await keys('\\x0d'.repeat(23));
     await keys('last row');
     await keys(' '.repeat(31));
-    status((await screen())[24], 'Ln 24 Col 40');
+    status((await screen())[24], 'Ln 24 Col 40',capacity-88);
     await palette();
     await command(
         'screenshot "' + path.resolve('build/editor-status.png').replaceAll('\\', '/') + '" 2');
@@ -134,7 +141,7 @@ require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
     status((await screen())[24], 'Ln 1 Col 81');
     assert.equal((await screen())[1], 'b'.repeat(32));
     await keys('\\x0d');
-    status((await screen())[24], 'Ln 2 Col 1');
+    status((await screen())[24], 'Ln 2 Col 1',capacity-81);
     await keys('next\\x0d\\x0d tail ');
     await keys('\\x03y');
     await keys('wide.seq\\x0d', 2200);
@@ -157,7 +164,7 @@ require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
     let out = await keys('edit abcdefghijklmnop\\x0d', 1600);
     assert.equal(out[1], 'saved document');
     title(out[0], 'ABCDEFGHIJKLMNOP');
-    status(out[24]);
+    status(out[24],undefined,capacity-14);
     await keys('x'); // Make a change before exercising overwrite refusal.
     await keys('\\x03y', 1500);
     assert.equal((await screen())[24], 'Overwrite existing file (Y/N)?');
@@ -236,6 +243,7 @@ require('./shell')(frameOnly?'editor-frame':'editor-session', async session => {
     await session.until(s => s.includes('EDIT-BATCH-RESUMED') && s.endsWith('8:\\>'));
     assert.deepEqual((await memory(0xd020, 0xd021)).map(v => v & 15), [0, 0]);
     await keys('edit long.seq\\x0d', 1800);
+    status((await screen())[24],undefined,capacity-180*7);
     await moveToRow(160);
     assert.equal((await screen())[22], 'zow160');
     await keys('\\x03n');

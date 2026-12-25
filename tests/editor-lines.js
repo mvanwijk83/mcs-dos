@@ -187,7 +187,7 @@ int main(void){
     /* Hundreds of short lines need no fixed row table or user allocation. */
     if(!load("",0))return 15;
     for(i=0;i<400;++i)editkey(CH_ENTER);
-    if(editextra||editlen!=400||editrownum!=400||editviewrow!=379||editview!=379)return 16;
+    if(editcap!=sizeof(editbuf)+memory_largest()||editextra||editlen!=400||editrownum!=400||editviewrow!=379||editview!=379)return 16;
     editkey(CH_DEL);
     if(editrownum!=399||editline!=399||editview!=379)return 17;
     /* Screen clipping and PETSCII conversion, including short adjacent lines. */
@@ -231,7 +231,7 @@ int main(void){
     if(load((const char *)0,1200)||editextra||memory_free()!=WORKSPACE_SIZE)return 30;
     failread=0;
     batch=memory_alloc(memory_largest(),"FULL",MEMORY_BATCH);
-    if(!load((const char *)0,960)||editextra)return 31;
+    if(!load((const char *)0,960)||editextra||editcap!=960)return 31;
     editpos=960;
     editkey('B');
     if(editlen!=960||editextra)return 32;

@@ -17,9 +17,9 @@ static Word length,capacity,pos,line,top,left,row;
 static char path[DOSPATHSIZE], *name;
 
 #include "../../build/batedit/words.h"
-enum { WHITE=1, ARG=5, CMD=7, SWITCH=10, SPECIAL=14, NORMAL=15, LABEL=143, UNKNOWN=255 };
+enum { WHITE=1, ARG=5, CMD=7, SWITCH=10, FRAME=11, SPECIAL=14, NORMAL=15, LABEL=143, UNKNOWN=255 };
 static const Byte codes[]={128,32,0,64,192,96,64,96};
-/* Keep this call separate. Inlining into the reverse-video status bar
+/* Keep this call separate. Inlining into the status bar
  * loses the PETSCII table lookup with the bundled Oscar64 optimizer. */
 static __noinline Byte code(Byte c)
 {
@@ -167,7 +167,7 @@ static Word draw(Word i,Byte y)
         ++j;
     }
     SCREEN[at+39]=more ? 62 : 93;
-    COLOR[at+39]=more ? 3 : SPECIAL;
+    COLOR[at+39]=more ? NORMAL : FRAME;
     return n<length ? n+1 : length;
 }
 
@@ -279,27 +279,29 @@ static void edit(Byte c)
 static Byte out;
 static void label(const char *s)
 {
-    while (*s && out<39) SCREEN[960+out++]=code(*s++)|128;
+    /* Callers limit text to 38 cells, including the 26-byte filename tail. */
+    while (*s) SCREEN[960+out++]=code(*s++);
+}
+static __noinline void pad(Byte stop)
+{
+    while (out<stop) SCREEN[960+out++]=32;
 }
 static void bar(const char *s)
 {
-    memset(SCREEN+961,160,38);
-    out=1;
-    label(s);
+    out=0; pad(39);
+    out=1; label(s);
 }
 static void number(Word n)
 {
     static const Word places[]={1000,100,10,1};
-    Byte i,started=0;
-    for (i=0;i<4;++i) {
+    Byte i=0;
+    while (i<3 && n<places[i]) ++i;
+    do {
         Word d=places[i];
-        Byte c=176;
+        Byte c=48;
         while (n>=d) { ++c; n-=d; }
-        if (c!=176 || started || i==3) {
-            SCREEN[960+out++]=c;
-            started=1;
-        }
-    }
+        SCREEN[960+out++]=c;
+    } while (++i<4);
 }
 
 static Byte key(void)
@@ -317,9 +319,12 @@ static Byte getedit(void)
     static Byte held;
     Word x=(pos-line-left+4)*8;
     Byte c,t=REG(162);
-    memset(SCREEN+961,160,23);
-    out=1; label("Ln "); number(row+1);
+    /* Write final cells directly. Clearing the strip first causes flicker. */
+    /* Borrow the left margin for three- and four-digit line numbers. */
+    out=0; label(" Ln "+(row>=99)); number(row+1);
     label(" Col "); number(pos-line+1);
+    pad(14); label(" Free:"); number(capacity-length);
+    pad(26);
     REG(0xd000)=x;
     REG(0xd010)=x>>8;
     REG(0xd001)=50+y*8;
@@ -343,8 +348,8 @@ static void frame(void)
 {
     Byte i;
     const char *s=*path ? name : "Untitled";
-    memset(COLOR,14,960);
-    memset(COLOR+960,3,40);
+    memset(COLOR,FRAME,960);
+    memset(COLOR+960,WHITE,40);
     memset(SCREEN,64,40);
     memset(SCREEN+920,64,40);
     SCREEN[0]=112; SCREEN[39]=110;
@@ -357,9 +362,7 @@ static void frame(void)
         if (*path && c>='a' && c<='z') c|=128;
         SCREEN[i++]=code(c)|128;
     }
-    SCREEN[960]=245; SCREEN[984]=221; SCREEN[999]=246;
-    SCREEN[985]=160;
-    out=26; label("RUN/STOP:quit");
+    out=26; label("RUN/STOP:quit ");
     render();
 }
 
@@ -482,7 +485,7 @@ int main(void)
         else { dosgeterrortext(r,path,sizeof(path)); doswrite(path); doswrite("\n"); }
         return r;
     }
-    REG(0xd020)=REG(0xd021)=6;
+    REG(0xd020)=REG(0xd021)=0;
     REG(0xd027)=15;
     /* Use the same underscore sprite as EDIT, also when invoked by a batch. */
     memset((void *)0xe400,0,64);

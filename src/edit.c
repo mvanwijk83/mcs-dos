@@ -194,16 +194,10 @@ static __noinline void editwrite(unsigned int pos, const char *src, unsigned int
 
 static __noinline unsigned char editgrow(unsigned int needed)
 {
-    unsigned int bytes;
-    if (needed <= editcap) return 1;
-    if (!editextra) {
-        bytes = memory_largest();
-        if (bytes) {
-            editextra = memory_alloc(bytes, "EDIT", MEMORY_TEMP);
-            if (editextra) editcap += bytes;
-        }
-    }
-    return needed <= editcap;
+    if (needed > editcap) return 0;
+    if (needed <= sizeof(editbuf) || editextra) return 1;
+    editextra = memory_alloc(editcap - sizeof(editbuf), "EDIT", MEMORY_TEMP);
+    return editextra != 0;
 }
 
 /* Reserve before moving anything, so refusal never loses a byte. */
@@ -323,15 +317,20 @@ static __noinline void editscroll(unsigned char down)
     }
 }
 
-/* Rewrite the counter area so shrinking numbers leave no stale characters. */
+/* Compose the final cells before writing. Keep the divider at column 24,
+ * shortening Free only when the coordinates leave fewer than nine cells. */
 static __noinline void editposition(unsigned int row, unsigned int col)
 {
-    char text[24];
-    unsigned char i, c, n;
+    char text[18], space[11];
+    unsigned char i, c, n, start, count;
     n = snprintf(text, sizeof(text), SYSOUT_EDIT_POSITION, row, col);
+    start = n > 14 ? n : 14;
+    count = snprintf(space, sizeof(space), n > 14 ? SYSOUT_EDIT_FREE_SHORT : SYSOUT_EDIT_FREE,
+                     editcap - editlen);
     for (i = 1; i < 24; ++i) {
         c = i < n ? text[i] : ' ';
-        /* These labels contain only letters, digits and spaces. */
+        if (i >= start && i - start < count) c = space[i - start];
+        /* Convert mixed-case PETSCII to screen codes. */
         if (c >= 64 && c < 96) c -= 64;
         POKE(screenbase + 960 + i, c | 128);
     }
@@ -436,7 +435,9 @@ static __noinline unsigned char editload(void)
     unsigned char c, prevcr = 0, overflow = 0;
     int n = 0, i, exists;
     editextra = (MemoryBlock *)0;
-    editcap = sizeof(editbuf);
+    /* No other owner can grow while EDIT runs. Count the largest usable
+     * gap once, but only claim it when the scratch buffer fills. */
+    editcap = sizeof(editbuf) + memory_largest();
     editlen = editpos = editline = editview = editrownum = editviewrow = editleft = 0;
     if (p1.name[0] && !reserved_device(p1.name)) {
         cachevalid = 0;
@@ -500,7 +501,7 @@ static __noinline void editframe(void)
     ox = 26;
     outs(SYSOUT_RUN_STOP_QUIT);
     POKE(screenbase + 984, 221);
-    editposition(1, 1);
+    editposition(editrownum + 1, editpos - editline + 1);
     screen_reverse(0);
     textcolor(fg);
 }
@@ -649,7 +650,6 @@ __noinline void bank_editcmd(void)
                 break;
             editprompt = 0;
             editframe();
-            editposition(editrownum + 1, editpos - editline + 1);
             continue;
         }
         redraw = editkey(c);
